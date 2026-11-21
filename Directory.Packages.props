@@ -1,7 +1,6 @@
 <Project>
     <!-- https://learn.microsoft.com/nuget/consume-packages/central-package-management -->
     <ItemGroup>
-        <PackageVersion Include="System.Runtime.CompilerServices.Unsafe" Version="6.1.2" />
         <PackageVersion Include="Microsoft.Bcl.HashCode" Version="6.0.0" />
 
         <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.3.4" />
