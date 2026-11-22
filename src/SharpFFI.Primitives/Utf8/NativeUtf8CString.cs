@@ -276,6 +276,13 @@ public sealed unsafe class NativeUtf8CString :
     }
 
     /// <summary>
+    /// Copies this UTF-8 string into a new managed <see cref="Utf8String"/>.
+    /// </summary>
+    /// <returns>A managed <see cref="Utf8String"/> representing the content.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Utf8String ToUtf8String() => Utf8String.FromUtf8Span(Span);
+
+    /// <summary>
     /// Decodes this UTF-8 string into a managed <see cref="string"/>.
     /// </summary>
     /// <returns>A managed string representing the decoded content.</returns>

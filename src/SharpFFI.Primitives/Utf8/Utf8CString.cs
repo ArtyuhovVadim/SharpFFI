@@ -196,6 +196,13 @@ public readonly unsafe struct Utf8CString :
     public override int GetHashCode() => Utf8StringView.GetHashCode(Pointer);
 
     /// <summary>
+    /// Copies the null-terminated UTF-8 string into a new managed <see cref="Utf8String"/>.
+    /// </summary>
+    /// <returns>A managed <see cref="Utf8String"/> representing the content, or <see cref="Utf8String.Empty"/> if <see cref="Pointer"/> is <see langword="null"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Utf8String ToUtf8String() => Utf8String.FromPointer(Pointer);
+
+    /// <summary>
     /// Decodes the null-terminated UTF-8 string into a managed <see cref="string"/>.
     /// </summary>
     /// <returns>A managed string representing the decoded content, or an empty string if <see cref="Pointer"/> is <see langword="null"/>.</returns>

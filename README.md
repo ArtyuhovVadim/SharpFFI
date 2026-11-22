@@ -12,12 +12,12 @@
 ## Ключевые возможности
 
 * 🚀 **Zero-Allocation маршалинг и форматирование**: Прямая работа с нативными буферами через `Span<T>` и `ReadOnlySpan<T>`, реализация `ISpanFormattable` и `IUtf8SpanFormattable` (включая `ref struct` через `allows ref struct`) и безаллокационная строковая интерполяция (`$"..."` и `Utf8.TryWrite`).
-* 🔌 **Интеграция с `[LibraryImport]`**: Встроенные stateless-маршаллеры (`Utf8CStringMarshaller`, `Utf16CStringMarshaller`, `Bool8Marshaller`, `Bool32Marshaller`) с поддержкой всех режимов (`In`, `Ref`, `Out`, `Return` и элементов коллекций/спанов).
+* 🔌 **Интеграция с `[LibraryImport]`**: Встроенные маршаллеры (`Utf8StringMarshaller` с zero-copy пиннингом, `Utf8CStringMarshaller`, `Utf16CStringMarshaller`, `Bool8Marshaller`, `Bool32Marshaller`) с поддержкой режимов `In`, `Ref`, `Out`, `Return` и элементов коллекций/спанов.
 * 🛡️ **Безопасное внутреннее представление и NativeAOT**: Защита от dangling pointer (висячих указателей), полная совместимость с Trimming и NativeAOT (`IsAotCompatible`, `IsTrimmable`).
 * ⚡ **Инкрементальные генераторы Roslyn (`IIncrementalGenerator`)**: Мгновенная кодогенерация с поддержкой кэширования и минимальным потреблением памяти в IDE.
 * 🔍 **Встроенные Roslyn-анализаторы и CodeFixes**: Проверка правил модификаторов типов и корректности объявления структур на этапе компиляции с автоматическими исправлениями.
-* 📦 **Поддержка UTF-8 и UTF-16**: Полный спектр строковых примитивов для работы с C-строками (`StringView`, `CString`, `NativeCString`, `ScopedCString`, `RuneEnumerator`, `CharEnumerator`) и ABI-совместимые булевы примитивы (`Bool8`, `Bool32`).
-* 🎯 **Современный стек .NET и C#**: Таргетинг рантайм-библиотек на `net10.0` и `net11.0` (C# 15) с использованием аппаратной векторизации BCL (`MemoryMarshal`, `Ascii`, `Utf8`, `Rune`, `HashCode`).
+* 📦 **Полная экосистема UTF-8 и UTF-16**: Управляемая компактная строка `Utf8String` для обычного C#-кода и FFI, представления `StringView` с полным набором методов расширения стандартной библиотеки (`MemoryExtensions`), строковые примитивы (`CString`, `NativeCString`, `ScopedCString`), перечислители (`RuneEnumerator`, `CharEnumerator`, `Utf8LineEnumerator`) и булевы примитивы (`Bool8`, `Bool32`).
+* 🎯 **Современный стек .NET и C#**: Таргетинг рантайм-библиотек на `net10.0` и `net11.0` (C# 15, блоки `extension`) с использованием аппаратной векторизации BCL (`MemoryMarshal`, `SearchValues`, `Ascii`, `Utf8`, `Rune`, `HashCode`).
 
 ---
 
@@ -124,10 +124,11 @@ if (handle.IsNull)
 
 ### 5. Примитивы и `[LibraryImport]` в `SharpFFI.Primitives`
 
-* **`Utf8StringView` / `Utf16StringView`**: безаллокационные `ref struct` представления со срезами, валидацией (`IsAscii`, `IsValidUtf8`), `ISpanFormattable` / `IUtf8SpanFormattable` и перечислителями `Rune` / `char`.
+* **`Utf8String`**: неизменяемая нуль-терминированная UTF-8 строка в управляемой куче размером в одну ссылку (`byte[Length + 1]`). Экономит память в обычном C#-коде (поля классов, `List<T>`, ключи `Dictionary<Utf8String, T>`), мгновенно конвертируется в `ReadOnlyUtf8StringView` и передается в синхронные `[LibraryImport]` вызовы через zero-copy пиннинг без копирования и без `Dispose()`.
+* **`Utf8StringView` / `Utf16StringView` (+ `ReadOnly*`)**: безаллокационные `ref struct` представления с поддержкой `fixed` (`GetPinnableReference`), валидацией (`IsAscii`, `IsValidUtf8`), `ISpanFormattable` / `IUtf8SpanFormattable` и полным паритетом методов расширения стандартной библиотеки (`IndexOf*`, `Contains*`, `StartsWith` / `EndsWith`, `Trim*`, `Split*`, `EnumerateLines`, `ToUpper*` / `ToLower*`, `Replace*`, `TryWrite`, `SearchValues`, `StringComparison`).
 * **`Utf8CString` / `ReadOnlyUtf8CString` и `Utf16CString` / `ReadOnlyUtf16CString`**: non-owning обертки над `char*` / `wchar_t*` с атрибутом `[NativeMarshalling]` для прямой передачи в `[LibraryImport]`.
-* **`NativeUtf8CString` / `NativeUtf16CString`**: нуль-терминированные строки в нативной куче (`NativeMemory`) с поддержкой `IDisposable`, `ISpanParsable<T>` и `IUtf8SpanParsable<T>`.
-* **`Utf8ScopedCString` / `Utf16ScopedCString`**: маршалинг в стековый буфер `stackalloc` с автоматическим fallback на нативную кучу при переполнении:
+* **`NativeUtf8CString` / `NativeUtf16CString`**: нуль-терминированные строки со стабильным адресом в нативной куче (`NativeMemory`) для долгоживущих C-структур и асинхронного нативного кода (`IDisposable`, `ISpanParsable<T>`, `IUtf8SpanParsable<T>`).
+* **`Utf8ScopedCString` / `Utf16ScopedCString`**: одноразовый маршалинг UTF-16 `string` или `Span` в стековый буфер `stackalloc` с автоматическим fallback на нативную кучу при переполнении:
 
 ```csharp
 using System.Runtime.InteropServices;
@@ -137,10 +138,17 @@ using SharpFFI.Primitives.Utf8;
 internal static partial class NativeApi
 {
     [LibraryImport("native_lib")]
+    internal static partial Bool8 OpenResource(Utf8String path);
+
+    [LibraryImport("native_lib")]
     internal static partial Bool8 ProcessText(ReadOnlyUtf8CString text);
 }
 
-// Стековый маршалинг: выделение на стеке, если строка помещается, иначе в нативной куче
+// 1. Хранение в управляемой памяти в формате UTF-8 + работа со вьюшками + zero-copy вызов C API:
+Utf8String fullPath = Utf8String.FromString("  /assets/textures/hero.ktx2  ").AsReadOnlyView().Trim().ToUtf8String();
+NativeApi.OpenResource(fullPath);
+
+// 2. Одноразовый стековый маршалинг из обычного UTF-16 string без лишних аллокаций:
 Span<byte> stackBuffer = stackalloc byte[128];
 using var scoped = Utf8ScopedCString.FromString("Текст для нативного API", stackBuffer);
 if (NativeApi.ProcessText(scoped))

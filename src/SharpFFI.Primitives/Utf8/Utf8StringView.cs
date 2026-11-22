@@ -371,6 +371,13 @@ public readonly unsafe ref struct Utf8StringView :
     public Utf8CharEnumerator EnumerateChars() => new(Span);
 
     /// <summary>
+    /// Copies the UTF-8 bytes in this view into a new managed <see cref="Utf8String"/>.
+    /// </summary>
+    /// <returns>A managed <see cref="Utf8String"/> containing a null-terminated copy of this view.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Utf8String ToUtf8String() => Utf8String.FromUtf8Span(Span);
+
+    /// <summary>
     /// Decodes the UTF-8 bytes in this view into a managed <see cref="string"/>.
     /// </summary>
     /// <returns>A managed string representing the decoded content.</returns>

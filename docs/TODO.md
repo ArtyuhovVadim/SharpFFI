@@ -43,7 +43,7 @@
 ---
 
 ### 6. Поддержка современного форматирования в `FixedStringGenerator` (`ISpanFormattable`, `IUtf8SpanFormattable`)
-* **Статус**: В `SharpFFI.Primitives` (`Utf8StringView`, `Utf16StringView`, `*CString`, `Native*CString`, `*ScopedCString`, `Bool8`, `Bool32`) уже полностью реализованы `ISpanFormattable`, `IUtf8SpanFormattable` и безаллокационные обработчики интерполяции. Осталось внедрить генерацию этих интерфейсов в `FixedStringGenerator`.
+* **Статус**: В `SharpFFI.Primitives` (`Utf8String`, `Utf8StringView`, `Utf16StringView`, `*CString`, `Native*CString`, `*ScopedCString`, `Bool8`, `Bool32`) уже полностью реализованы `ISpanFormattable`, `IUtf8SpanFormattable` и безаллокационные обработчики интерполяции. Осталось внедрить генерацию этих интерфейсов в `FixedStringGenerator`.
 * **Проблема**: Генерируемые структуры `[FixedString]` пока поддерживают только стандартный `ToString()`, что приводит к аллокации `System.String` при интерполяции (`$"{fixedStr}"`), `string.Create` и `Utf8.TryWrite`.
 * **Решение**:
   1. Генерировать реализацию `ISpanFormattable` и `IUtf8SpanFormattable` в `FixedStringGenerator` с делегированием в `AsReadOnlyView().TryFormat(...)`.
