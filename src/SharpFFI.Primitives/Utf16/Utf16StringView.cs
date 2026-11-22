@@ -247,6 +247,14 @@ public readonly unsafe ref struct Utf16StringView :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public char[] ToArray() => Span.ToArray();
 
+    /// <summary>
+    /// Returns a reference to the character at index 0, or a null reference if the view is empty, for use with the <see langword="fixed"/> statement.
+    /// </summary>
+    /// <returns>A reference to the first character, or a null reference if empty.</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref char GetPinnableReference() => ref Span.GetPinnableReference();
+
     /// <inheritdoc/>
     [EditorBrowsable(EditorBrowsableState.Never)]
     [Obsolete("Equals(object) on ref struct is not supported.", true)]

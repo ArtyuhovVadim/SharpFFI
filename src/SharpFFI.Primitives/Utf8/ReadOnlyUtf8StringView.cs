@@ -245,6 +245,14 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public byte[] ToArray() => Span.ToArray();
 
+    /// <summary>
+    /// Returns a read-only reference to the byte at index 0, or a null reference if the view is empty, for use with the <see langword="fixed"/> statement.
+    /// </summary>
+    /// <returns>A read-only reference to the first byte, or a null reference if empty.</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref readonly byte GetPinnableReference() => ref Span.GetPinnableReference();
+
     /// <inheritdoc/>
     [EditorBrowsable(EditorBrowsableState.Never)]
     [Obsolete("Equals(object) on ref struct is not supported.", true)]
