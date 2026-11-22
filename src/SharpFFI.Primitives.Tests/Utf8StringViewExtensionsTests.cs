@@ -1,0 +1,292 @@
+using System.Buffers;
+using System.Collections.Immutable;
+using System.Globalization;
+using SharpFFI.Primitives.Utf8;
+using Xunit;
+
+namespace SharpFFI.Primitives.Tests;
+
+public class Utf8StringViewExtensionsTests
+{
+    [Fact]
+    public void SearchAndContains_WorksOnReadOnlyAndMutableUtf8Views()
+    {
+        Span<byte> buf = "  Hello, World! Hello!  "u8.ToArray();
+        var mut = Utf8StringView.FromUtf8Span(buf);
+        ReadOnlyUtf8StringView ro = mut;
+
+        Assert.Equal(2, ro.IndexOf((byte)'H'));
+        Assert.Equal(2, mut.IndexOf((byte)'H'));
+        Assert.Equal(16, ro.LastIndexOf((byte)'H'));
+        Assert.Equal(16, mut.LastIndexOf((byte)'H'));
+
+        Assert.Equal(2, ro.IndexOf("Hello"u8));
+        Assert.Equal(16, mut.LastIndexOf("Hello"u8));
+
+        var svBytes = SearchValues.Create(",!"u8);
+        Assert.Equal(7, ro.IndexOfAny(svBytes));
+        Assert.Equal(21, mut.LastIndexOfAny(svBytes));
+
+        Assert.Equal(2, ro.IndexOfAnyExcept((byte)' '));
+        Assert.Equal(21, mut.LastIndexOfAnyExcept((byte)' '));
+
+        Assert.Equal(2, ro.IndexOfAnyInRange((byte)'A', (byte)'Z'));
+        Assert.Equal(16, mut.LastIndexOfAnyInRange((byte)'A', (byte)'Z'));
+        Assert.Equal(0, ro.IndexOfAnyExceptInRange((byte)'A', (byte)'z'));
+        Assert.Equal(23, mut.LastIndexOfAnyExceptInRange((byte)'A', (byte)'z'));
+
+        Assert.True(ro.Contains((byte)'W'));
+        Assert.True(ro.ContainsAny((byte)'W', (byte)'Z'));
+        Assert.True(mut.ContainsAny((byte)'X', (byte)'Y', (byte)'!'));
+        Assert.True(ro.ContainsAnyExcept((byte)' '));
+        Assert.True(mut.ContainsAnyInRange((byte)'0', (byte)'z'));
+        Assert.True(ro.ContainsAnyExceptInRange((byte)'a', (byte)'z'));
+    }
+
+    [Fact]
+    public void TrimBytesStartsWithEndsWithSplitAndComparison_WorkCorrectly()
+    {
+        Span<byte> buf = "///path/to/file.txt///"u8.ToArray();
+        var mut = Utf8StringView.FromUtf8Span(buf);
+        ReadOnlyUtf8StringView ro = mut;
+
+        ReadOnlyUtf8StringView roTrimmed = ro.Trim((byte)'/');
+        Utf8StringView mutTrimmed = mut.TrimStart((byte)'/').TrimEnd((byte)'/');
+
+        Assert.Equal("path/to/file.txt", roTrimmed.ToString());
+        Assert.Equal("path/to/file.txt", mutTrimmed.ToString());
+
+        Assert.True(roTrimmed.StartsWith((byte)'p'));
+        Assert.True(mutTrimmed.StartsWith("path/"u8));
+        Assert.True(roTrimmed.EndsWith((byte)'t'));
+        Assert.True(mutTrimmed.EndsWith(".txt"u8));
+
+        Assert.True(mutTrimmed.SequenceEqual("path/to/file.txt"u8));
+        Assert.Equal(0, mutTrimmed.SequenceCompareTo("path/to/file.txt"u8));
+        Assert.Equal(8, roTrimmed.CommonPrefixLength("path/to/other"u8));
+        Assert.Equal(2, roTrimmed.Count((byte)'/'));
+        Assert.Equal(3, mutTrimmed.CountAny((byte)'/', (byte)'.'));
+        Assert.True(mut.Overlaps(mutTrimmed, out var offset));
+        Assert.Equal(3, offset);
+
+        var parts = new List<string>();
+        foreach (var range in roTrimmed.Split((byte)'/'))
+        {
+            parts.Add(roTrimmed[range].ToString());
+        }
+        Assert.Equal(["path", "to", "file.txt"], parts);
+
+        ImmutableArray<byte> imm = roTrimmed.Slice(0, 4).ToImmutableArray();
+        Assert.Equal("path"u8.ToArray(), imm.AsSpan().ToArray());
+    }
+
+    [Fact]
+    public void MutableOperations_ReplaceReverseSortBinarySearchTryWrite_WorkCorrectly()
+    {
+        Span<byte> buf = "dcba"u8.ToArray();
+        var mut = Utf8StringView.FromUtf8Span(buf);
+
+        mut.Reverse();
+        Assert.Equal("abcd", mut.ToString());
+        Assert.Equal(2, mut.BinarySearch((byte)'c'));
+
+        mut.Replace((byte)'b', (byte)'z');
+        Assert.Equal("azcd", mut.ToString());
+
+        mut.Sort();
+        Assert.Equal("acdz", mut.ToString());
+
+        var sv = SearchValues.Create("az"u8);
+        mut.ReplaceAny(sv, (byte)'_');
+        Assert.Equal("_cd_", mut.ToString());
+
+        Span<byte> copyDest = stackalloc byte[4];
+        ((ReadOnlyUtf8StringView)mut).ReplaceAnyExcept(copyDest, SearchValues.Create("_"u8), (byte)'*');
+        Assert.Equal("_**_"u8, copyDest);
+
+        Span<byte> writeBuf = stackalloc byte[32];
+        var dest = Utf8StringView.FromUtf8Span(writeBuf);
+        Assert.True(dest.TryWrite($"Val={42}", out var bytesWritten));
+        Assert.Equal("Val=42", dest.Slice(0, bytesWritten).ToString());
+        Assert.True(dest.TryWrite(CultureInfo.InvariantCulture, $"Pi={3.5:F1}", out bytesWritten));
+        Assert.Equal("Pi=3.5", dest.Slice(0, bytesWritten).ToString());
+    }
+
+    [Fact]
+    public void UnicodeWhiteSpaceAndTrim_WorksForAsciiAndMultiByteUtf8()
+    {
+        Assert.True(ReadOnlyUtf8StringView.Empty.IsWhiteSpace());
+        Assert.True(ReadOnlyUtf8StringView.FromUtf8Span(" \t\r\n"u8).IsWhiteSpace());
+        Assert.True(ReadOnlyUtf8StringView.FromUtf8Span(" \u00A0\u2003\u3000 "u8).IsWhiteSpace());
+        Assert.False(ReadOnlyUtf8StringView.FromUtf8Span(" \u00A0Я\u2003 "u8).IsWhiteSpace());
+
+        Span<byte> buf = " \t\u00A0Привет, мир!\u2003\u3000\n "u8.ToArray();
+        var mut = Utf8StringView.FromUtf8Span(buf);
+        ReadOnlyUtf8StringView ro = mut;
+
+        Assert.Equal("Привет, мир!", ro.Trim().ToString());
+        Assert.Equal("Привет, мир!", mut.Trim().ToString());
+        Assert.Equal("Привет, мир!\u2003\u3000\n ", ro.TrimStart().ToString());
+        Assert.Equal(" \t\u00A0Привет, мир!", mut.TrimEnd().ToString());
+        Assert.True(ReadOnlyUtf8StringView.FromUtf8Span(" \u00A0\u2003 "u8).Trim().IsEmpty);
+    }
+
+    [Fact]
+    public void EnumerateLines_MatchesSpanLineEnumeratorSemantics()
+    {
+        static List<string> CollectLines(ReadOnlySpan<byte> utf8)
+        {
+            var list = new List<string>();
+            foreach (var line in ReadOnlyUtf8StringView.FromUtf8Span(utf8).EnumerateLines())
+            {
+                list.Add(line.ToString());
+            }
+            return list;
+        }
+
+        Assert.Equal([""], CollectLines(default));
+        Assert.Equal(["a", ""], CollectLines("a\n"u8));
+        Assert.Equal(["a", "b", "c"], CollectLines("a\r\nb\rc"u8));
+        Assert.Equal(["x", "y", "z", "w"], CollectLines("x\fy\u0085z\u2028w"u8));
+        Assert.Equal(["©€", "Привет"], CollectLines("©€\u2029Привет"u8));
+    }
+
+    [Fact]
+    public void SplitToRanges_MatchesBclBehaviorWithOptionsAndTruncation()
+    {
+        var ro = ReadOnlyUtf8StringView.FromUtf8Span(" , a , , b , "u8);
+        Span<Range> r2 = stackalloc Range[2];
+        int count = ro.Split(r2, (byte)',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(2, count);
+        Assert.Equal("a", ro[r2[0]].ToString());
+        Assert.Equal("b ,", ro[r2[1]].ToString());
+
+        Span<Range> r4 = stackalloc Range[4];
+        count = ro.Split(r4, (byte)',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(2, count);
+        Assert.Equal("a", ro[r4[0]].ToString());
+        Assert.Equal("b", ro[r4[1]].ToString());
+
+        var seqView = ReadOnlyUtf8StringView.FromUtf8Span("one::two::three"u8);
+        count = seqView.Split(r4, "::"u8);
+        Assert.Equal(3, count);
+        Assert.Equal("two", seqView[r4[1]].ToString());
+
+        var wsView = ReadOnlyUtf8StringView.FromUtf8Span("alpha\u00A0\tbeta\u2003gamma"u8);
+        count = wsView.SplitAny(r4, default, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(3, count);
+        Assert.Equal("alpha", wsView[r4[0]].ToString());
+        Assert.Equal("beta", wsView[r4[1]].ToString());
+        Assert.Equal("gamma", wsView[r4[2]].ToString());
+    }
+
+    [Fact]
+    public void CaseConversion_HandlesAsciiUnicodeCultureInPlaceAndBufferTooSmall()
+    {
+        var roAscii = ReadOnlyUtf8StringView.FromUtf8Span("Hello, World!"u8);
+        Span<byte> dest = stackalloc byte[64];
+
+        int written = roAscii.ToUpperInvariant(dest);
+        Assert.Equal(13, written);
+        Assert.Equal("HELLO, WORLD!"u8, dest[..written]);
+
+        written = roAscii.ToLowerInvariant(dest);
+        Assert.Equal(13, written);
+        Assert.Equal("hello, world!"u8, dest[..written]);
+
+        // In-place ASCII
+        Span<byte> inPlaceAscii = "AbCdEf"u8.ToArray();
+        var mutAscii = Utf8StringView.FromUtf8Span(inPlaceAscii);
+        Assert.Equal(6, mutAscii.ToUpperInvariant(inPlaceAscii));
+        Assert.Equal("ABCDEF"u8, inPlaceAscii);
+
+        // Cyrillic Unicode
+        var roCyr = ReadOnlyUtf8StringView.FromUtf8Span("Привет, Мир!"u8);
+        written = roCyr.ToUpperInvariant(dest);
+        Assert.Equal("ПРИВЕТ, МИР!", ReadOnlyUtf8StringView.FromUtf8Span(dest[..written]).ToString());
+        written = roCyr.ToLowerInvariant(dest);
+        Assert.Equal("привет, мир!", ReadOnlyUtf8StringView.FromUtf8Span(dest[..written]).ToString());
+
+        // Turkish 'i' (1 byte -> 2 bytes U+0130 'İ') including overlapping buffer
+        var tr = new CultureInfo("tr-TR");
+        Span<byte> trBuf = new byte[8];
+        "iI"u8.CopyTo(trBuf);
+        var mutTr = Utf8StringView.FromUtf8Span(trBuf[..2]);
+        written = mutTr.ToUpper(trBuf, tr);
+        Assert.Equal(3, written);
+        Assert.Equal("İI", ReadOnlyUtf8StringView.FromUtf8Span(trBuf[..written]).ToString());
+
+        // Destination too small returns -1
+        Span<byte> tiny = stackalloc byte[2];
+        Assert.Equal(-1, roAscii.ToUpperInvariant(tiny));
+        Assert.Equal(-1, roCyr.ToLowerInvariant(tiny));
+    }
+
+    [Fact]
+    public void StringComparisonOverloads_HandleAsciiMultiByteEmojiAndCultures()
+    {
+        // ASCII OrdinalIgnoreCase fast path
+        Span<byte> asciiBuf = "Content-Type: Application/Json; type=json"u8.ToArray();
+        var mutAscii = Utf8StringView.FromUtf8Span(asciiBuf);
+        ReadOnlyUtf8StringView roAscii = mutAscii;
+
+        Assert.True(roAscii.Equals("content-type: application/json; TYPE=JSON"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.False(roAscii.Equals("content-type: application/json; TYPE=JSON"u8, StringComparison.Ordinal));
+        Assert.True(mutAscii.StartsWith("CONTENT-TYPE:"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.True(roAscii.EndsWith("TYPE=JSON"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.True(mutAscii.Contains("APPLICATION/JSON"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(8, roAscii.IndexOf("type"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(32, mutAscii.LastIndexOf("TYPE"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(0, roAscii.CompareTo("CONTENT-TYPE: APPLICATION/JSON; TYPE=JSON"u8, StringComparison.OrdinalIgnoreCase));
+
+        // Verify '_' (0x5F) vs 'a' (0x61 -> 'A' 0x41) ordering matches .NET OrdinalIgnoreCase
+        var roA = ReadOnlyUtf8StringView.FromUtf8Span("a"u8);
+        Assert.True(roA.CompareTo("_"u8, StringComparison.OrdinalIgnoreCase) < 0);
+
+        // Multi-byte UTF-8 + 4-byte emoji (🚀 = 4 bytes in UTF-8, 2 chars in UTF-16)
+        // "🚀Привет, МИР! привет!" -> 🚀(0..4), "Привет"(4..16), ", "(16..18), "МИР"(18..24), "! "(24..26), "привет"(26..38), "!"(38..39)
+        var roUnicode = ReadOnlyUtf8StringView.FromUtf8Span("🚀Привет, МИР! привет!"u8);
+        Assert.True(roUnicode.Equals("🚀привет, мир! ПРИВЕТ!"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.True(roUnicode.StartsWith("🚀ПРИВЕТ"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.True(roUnicode.EndsWith("ПРИВЕТ!"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.True(roUnicode.Contains("мир"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(4, roUnicode.IndexOf("ПРИВЕТ"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(26, roUnicode.LastIndexOf("ПРИВЕТ"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(18, roUnicode.IndexOf("мир"u8, StringComparison.InvariantCultureIgnoreCase));
+    }
+
+#if NET11_0_OR_GREATER
+    [Fact]
+    public void Net11MinMaxWhiteSpaceAndOrdinalCase_WorkCorrectly()
+    {
+        var ro = ReadOnlyUtf8StringView.FromUtf8Span("AbC"u8);
+        Span<byte> buf = "AbC"u8.ToArray();
+        var mut = Utf8StringView.FromUtf8Span(buf);
+
+        Assert.Equal((byte)'A', ro.Min());
+        Assert.Equal((byte)'b', ro.Max());
+        Assert.Equal((byte)'A', mut.Min());
+        Assert.Equal((byte)'b', mut.Max());
+
+        var ws = ReadOnlyUtf8StringView.FromUtf8Span("\u00A0Я\u2003"u8);
+        Assert.True(ws.ContainsAnyWhiteSpace());
+        Assert.False(ReadOnlyUtf8StringView.FromUtf8Span("ЯБ"u8).ContainsAnyWhiteSpace());
+        Assert.Equal(0, ws.IndexOfAnyWhiteSpace());
+        Assert.Equal(2, ws.IndexOfAnyExceptWhiteSpace());
+        Assert.Equal(4, ws.LastIndexOfAnyWhiteSpace());
+        Assert.Equal(2, ws.LastIndexOfAnyExceptWhiteSpace());
+
+        Span<byte> dest = stackalloc byte[32];
+        int written = ro.ToLowerOrdinal(dest);
+        Assert.Equal("abc"u8, dest[..written]);
+        written = mut.ToUpperOrdinal(dest);
+        Assert.Equal("ABC"u8, dest[..written]);
+
+        var roCyr = ReadOnlyUtf8StringView.FromUtf8Span("ПрИвЕт"u8);
+        written = roCyr.ToLowerOrdinal(dest);
+        Assert.Equal("привет", ReadOnlyUtf8StringView.FromUtf8Span(dest[..written]).ToString());
+        written = roCyr.ToUpperOrdinal(dest);
+        Assert.Equal("ПРИВЕТ", ReadOnlyUtf8StringView.FromUtf8Span(dest[..written]).ToString());
+    }
+#endif
+}

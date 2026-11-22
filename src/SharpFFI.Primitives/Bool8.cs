@@ -79,7 +79,7 @@ public readonly struct Bool8 :
     /// <param name="other">A <see cref="Bool8"/> to compare with this instance.</param>
     /// <returns><see langword="true"/> if both instances represent the same truth value; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(Bool8 other) => (Value != 0) == (other.Value != 0);
+    public bool Equals(Bool8 other) => Value != 0 == (other.Value != 0);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -237,14 +237,14 @@ public readonly struct Bool8 :
     {
         while (!utf8Text.IsEmpty)
         {
-            if (Rune.DecodeFromUtf8(utf8Text, out var rune, out var consumed) != System.Buffers.OperationStatus.Done || (!Rune.IsWhiteSpace(rune) && rune.Value != 0))
+            if (Rune.DecodeFromUtf8(utf8Text, out var rune, out var consumed) != System.Buffers.OperationStatus.Done || !Rune.IsWhiteSpace(rune) && rune.Value != 0)
                 break;
             utf8Text = utf8Text[consumed..];
         }
 
         while (!utf8Text.IsEmpty)
         {
-            if (Rune.DecodeLastFromUtf8(utf8Text, out var rune, out var consumed) != System.Buffers.OperationStatus.Done || (!Rune.IsWhiteSpace(rune) && rune.Value != 0))
+            if (Rune.DecodeLastFromUtf8(utf8Text, out var rune, out var consumed) != System.Buffers.OperationStatus.Done || !Rune.IsWhiteSpace(rune) && rune.Value != 0)
                 break;
             utf8Text = utf8Text[..^consumed];
         }
