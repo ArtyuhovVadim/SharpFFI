@@ -148,7 +148,7 @@ public class FixedStringGenerator : IIncrementalGenerator
                            public readonly bool TryCopyTo(Span<byte> destination) => AsReadOnlySpan().Slice(0, Length).TryCopyTo(destination);
 
                            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                           public readonly Utf8CharEnumerator GetEnumerator() => AsReadOnlyView().GetEnumerator();
+                           public readonly Utf8RuneEnumerator GetEnumerator() => AsReadOnlyView().GetEnumerator();
 
                            [MethodImpl(MethodImplOptions.AggressiveInlining)]
                            public readonly bool Equals({{name}} other) => AsReadOnlyView().Equals(other.AsReadOnlyView());

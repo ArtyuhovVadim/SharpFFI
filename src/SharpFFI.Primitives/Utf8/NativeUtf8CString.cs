@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
-using SharpFFI.Primitives.Extensions;
 
 namespace SharpFFI.Primitives.Utf8;
 
@@ -9,8 +11,21 @@ namespace SharpFFI.Primitives.Utf8;
 /// Represents an unmanaged null-terminated UTF-8 string allocated on the native heap.
 /// Owns the underlying native memory and frees it when disposed or finalized.
 /// </summary>
+/// <remarks>
+/// For <see cref="LibraryImportAttribute"/> interop calls, pass this instance to a <see cref="ReadOnlyUtf8CString"/> parameter
+/// (via implicit conversion) while keeping the <see cref="NativeUtf8CString"/> alive for the duration of the native call.
+/// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
-public sealed unsafe class NativeUtf8CString : IEquatable<NativeUtf8CString>, IDisposable
+public sealed unsafe class NativeUtf8CString :
+    IEquatable<NativeUtf8CString>,
+    IComparable<NativeUtf8CString>,
+    IComparable,
+    IComparisonOperators<NativeUtf8CString, NativeUtf8CString, bool>,
+    ISpanFormattable,
+    IUtf8SpanFormattable,
+    ISpanParsable<NativeUtf8CString>,
+    IUtf8SpanParsable<NativeUtf8CString>,
+    IDisposable
 {
     private byte* _pointer;
     private int _length;
@@ -22,7 +37,11 @@ public sealed unsafe class NativeUtf8CString : IEquatable<NativeUtf8CString>, ID
     /// <param name="value">The managed string to encode.</param>
     /// <returns>A new <see cref="NativeUtf8CString"/> containing the null-terminated UTF-8 bytes.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
-    public static NativeUtf8CString FromString(string value) => value is null ? throw new ArgumentNullException(nameof(value)) : FromUtf16Span(value);
+    public static NativeUtf8CString FromString(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return FromUtf16Span(value);
+    }
 
     /// <summary>
     /// Creates a new <see cref="NativeUtf8CString"/> by encoding a UTF-16 character span into UTF-8.
@@ -35,15 +54,17 @@ public sealed unsafe class NativeUtf8CString : IEquatable<NativeUtf8CString>, ID
         var indexOfNullTerminator = value.IndexOf('\0');
 
         if (indexOfNullTerminator >= 0)
-            value = value.Slice(0, indexOfNullTerminator);
+            value = value[..indexOfNullTerminator];
 
         var exactBytesCount = (value.IsEmpty ? 0 : Encoding.UTF8.GetByteCount(value)) + 1;
-        var pointer = FrameworkExtensions.NativeAlloc<byte>((nuint)exactBytesCount);
+        var pointer = (byte*)NativeMemory.Alloc((nuint)exactBytesCount);
         var length = exactBytesCount - 1;
 
         var result = new NativeUtf8CString(pointer, length);
 
-        Encoding.UTF8.GetBytes(value, result.Span);
+        if (length > 0)
+            Encoding.UTF8.GetBytes(value, result.Span);
+
         pointer[length] = 0;
 
         return result;
@@ -60,10 +81,10 @@ public sealed unsafe class NativeUtf8CString : IEquatable<NativeUtf8CString>, ID
         var indexOfNullTerminator = value.IndexOf((byte)0);
 
         if (indexOfNullTerminator >= 0)
-            value = value.Slice(0, indexOfNullTerminator);
+            value = value[..indexOfNullTerminator];
 
         var exactBytesCount = value.Length + 1;
-        var pointer = FrameworkExtensions.NativeAlloc<byte>((nuint)exactBytesCount);
+        var pointer = (byte*)NativeMemory.Alloc((nuint)exactBytesCount);
         var length = value.Length;
 
         var result = new NativeUtf8CString(pointer, length);
@@ -72,6 +93,48 @@ public sealed unsafe class NativeUtf8CString : IEquatable<NativeUtf8CString>, ID
         pointer[length] = 0;
 
         return result;
+    }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static NativeUtf8CString IParsable<NativeUtf8CString>.Parse(string s, IFormatProvider? provider) => FromString(s);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static bool IParsable<NativeUtf8CString>.TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, [MaybeNullWhen(false)] out NativeUtf8CString result)
+    {
+        if (s is null)
+        {
+            result = null;
+            return false;
+        }
+
+        result = FromUtf16Span(s);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static NativeUtf8CString ISpanParsable<NativeUtf8CString>.Parse(ReadOnlySpan<char> s, IFormatProvider? provider) => FromUtf16Span(s);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static bool ISpanParsable<NativeUtf8CString>.TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, [MaybeNullWhen(false)] out NativeUtf8CString result)
+    {
+        result = FromUtf16Span(s);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static NativeUtf8CString IUtf8SpanParsable<NativeUtf8CString>.Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => FromUtf8Span(utf8Text);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static bool IUtf8SpanParsable<NativeUtf8CString>.TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, [MaybeNullWhen(false)] out NativeUtf8CString result)
+    {
+        result = FromUtf8Span(utf8Text);
+        return true;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -99,6 +162,24 @@ public sealed unsafe class NativeUtf8CString : IEquatable<NativeUtf8CString>, ID
     }
 
     /// <summary>
+    /// Gets the raw pointer to the null-terminated UTF-8 byte buffer, or <see langword="null"/> if this instance has been disposed.
+    /// </summary>
+    public byte* Pointer
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _pointer;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the underlying unmanaged memory has been released.
+    /// </summary>
+    public bool IsDisposed
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _pointer is null;
+    }
+
+    /// <summary>
     /// Gets the number of UTF-8 bytes in this string, excluding the null terminator.
     /// </summary>
     public int Length
@@ -122,13 +203,34 @@ public sealed unsafe class NativeUtf8CString : IEquatable<NativeUtf8CString>, ID
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ReadOnlyUtf8StringView AsReadOnlyView() => ReadOnlyUtf8StringView.FromPointerLength(_pointer, _length);
 
+    /// <summary>
+    /// Returns an enumerator that iterates through the Unicode scalar values (<see cref="Rune"/>) decoded from this UTF-8 string.
+    /// </summary>
+    /// <returns>A <see cref="Utf8RuneEnumerator"/> for this string.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Utf8RuneEnumerator GetEnumerator() => AsReadOnlyView().GetEnumerator();
+
+    /// <summary>
+    /// Returns an enumeration of the Unicode scalar values (<see cref="Rune"/>) decoded from this UTF-8 string.
+    /// </summary>
+    /// <returns>A <see cref="Utf8RuneEnumerator"/> usable in a <see langword="foreach"/> loop.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Utf8RuneEnumerator EnumerateRunes() => AsReadOnlyView().EnumerateRunes();
+
+    /// <summary>
+    /// Returns an enumeration that decodes and iterates through the UTF-16 characters (<see cref="char"/>) represented by this UTF-8 string.
+    /// </summary>
+    /// <returns>A <see cref="Utf8CharEnumerator"/> usable in a <see langword="foreach"/> loop.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Utf8CharEnumerator EnumerateChars() => AsReadOnlyView().EnumerateChars();
+
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public override bool Equals(object? obj) => obj is NativeUtf8CString other && Equals(other);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override int GetHashCode() => Utf8StringView.GetHashCode(Span);
+    public override int GetHashCode() => _pointer is null ? 0 : Utf8StringView.GetHashCode(Span);
 
     /// <summary>
     /// Determines whether this instance and another <see cref="NativeUtf8CString"/> have the same byte content.
@@ -146,11 +248,69 @@ public sealed unsafe class NativeUtf8CString : IEquatable<NativeUtf8CString>, ID
     }
 
     /// <summary>
+    /// Compares this instance lexicographically with another <see cref="NativeUtf8CString"/>.
+    /// </summary>
+    /// <param name="other">The string to compare with this instance.</param>
+    /// <returns>A signed integer indicating the relative order of the strings.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int CompareTo(NativeUtf8CString? other) => Compare(this, other);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int CompareTo(object? obj)
+    {
+        if (obj is null) return 1;
+        return obj is NativeUtf8CString other ? CompareTo(other) : throw new ArgumentException($"Object must be of type {nameof(NativeUtf8CString)}", nameof(obj));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int Compare(NativeUtf8CString? left, NativeUtf8CString? right)
+    {
+        if (ReferenceEquals(left, right)) return 0;
+        if (left is null) return -1;
+        if (right is null) return 1;
+        if (left._pointer == right._pointer) return 0;
+        if (left._pointer is null) return -1;
+        if (right._pointer is null) return 1;
+        return left.AsReadOnlyView().CompareTo(right.AsReadOnlyView());
+    }
+
+    /// <summary>
     /// Decodes this UTF-8 string into a managed <see cref="string"/>.
     /// </summary>
     /// <returns>A managed string representing the decoded content.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public override string ToString() => IsEmpty ? string.Empty : Encoding.UTF8.GetString(Span);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
+
+    /// <summary>
+    /// Attempts to decode and format this UTF-8 string into the destination UTF-16 character span.
+    /// </summary>
+    /// <param name="destination">The target character span.</param>
+    /// <param name="charsWritten">When this method returns, contains the number of characters written into <paramref name="destination"/>.</param>
+    /// <returns><see langword="true"/> if the string fit into <paramref name="destination"/>; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryFormat(Span<char> destination, out int charsWritten) => AsReadOnlyView().TryFormat(destination, out charsWritten);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(destination, out charsWritten);
+
+    /// <summary>
+    /// Attempts to copy the UTF-8 bytes of this string (excluding the null terminator) into the destination byte span.
+    /// </summary>
+    /// <param name="utf8Destination">The target UTF-8 byte span.</param>
+    /// <param name="bytesWritten">When this method returns, contains the number of bytes written into <paramref name="utf8Destination"/>.</param>
+    /// <returns><see langword="true"/> if the string fit into <paramref name="utf8Destination"/>; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten) => AsReadOnlyView().TryFormat(utf8Destination, out bytesWritten);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    bool IUtf8SpanFormattable.TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(utf8Destination, out bytesWritten);
 
     /// <summary>
     /// Determines whether two <see cref="NativeUtf8CString"/> instances have the same byte content.
@@ -170,6 +330,30 @@ public sealed unsafe class NativeUtf8CString : IEquatable<NativeUtf8CString>, ID
     public static bool operator !=(NativeUtf8CString? left, NativeUtf8CString? right) => !(left == right);
 
     /// <summary>
+    /// Determines whether one <see cref="NativeUtf8CString"/> is lexicographically less than another.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <(NativeUtf8CString? left, NativeUtf8CString? right) => Compare(left, right) < 0;
+
+    /// <summary>
+    /// Determines whether one <see cref="NativeUtf8CString"/> is lexicographically greater than another.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >(NativeUtf8CString? left, NativeUtf8CString? right) => Compare(left, right) > 0;
+
+    /// <summary>
+    /// Determines whether one <see cref="NativeUtf8CString"/> is lexicographically less than or equal to another.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <=(NativeUtf8CString? left, NativeUtf8CString? right) => Compare(left, right) <= 0;
+
+    /// <summary>
+    /// Determines whether one <see cref="NativeUtf8CString"/> is lexicographically greater than or equal to another.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >=(NativeUtf8CString? left, NativeUtf8CString? right) => Compare(left, right) >= 0;
+
+    /// <summary>
     /// Implicitly converts a <see cref="NativeUtf8CString"/> to an unmanaged <see cref="ReadOnlyUtf8CString"/> pointer wrapper.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -178,7 +362,7 @@ public sealed unsafe class NativeUtf8CString : IEquatable<NativeUtf8CString>, ID
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void ReleaseUnmanagedResources()
     {
-        FrameworkExtensions.NativeFree(_pointer);
+        NativeMemory.Free(_pointer);
         _pointer = null;
         _length = 0;
     }

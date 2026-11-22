@@ -2,7 +2,7 @@
 
 ## Генераторы кода (`SharpFFI.Generators`)
 
-Задачи по развитию и доработке Source Generators и анализаторов.
+Задачи по развитию и доработке Source Generators и анализаторов (базовые типы и маршаллеры в `SharpFFI.Primitives` уже обновлены под .NET 10 / .NET 11 и C# 15).
 
 ---
 
@@ -42,12 +42,11 @@
 
 ---
 
-### 6. Поддержка современного форматирования строк (`IFormattable`, `ISpanFormattable`, `IUtf8SpanFormattable`)
-* **Проблема**: Строковые типы (генерируемые `FixedString` и примитивы `SharpFFI.Primitives`: `NativeUtf8CString`, `Utf8CString`, `ReadOnlyUtf8CString`, `Utf8StringView` и др.) поддерживают только стандартный `ToString()`. При использовании в строковой интерполяции (`$"{str}"`), `string.Create`, `Utf8.TryWrite`, `StringBuilder.Append` или логировании всегда происходит аллокация управляемой строки `System.String`, а также отсутствует возможность прямого безаллокационного форматирования в `Span<char>` и `Span<byte>`.
+### 6. Поддержка современного форматирования в `FixedStringGenerator` (`ISpanFormattable`, `IUtf8SpanFormattable`)
+* **Статус**: В `SharpFFI.Primitives` (`Utf8StringView`, `Utf16StringView`, `*CString`, `Native*CString`, `*ScopedCString`, `Bool8`, `Bool32`) уже полностью реализованы `ISpanFormattable`, `IUtf8SpanFormattable` и безаллокационные обработчики интерполяции. Осталось внедрить генерацию этих интерфейсов в `FixedStringGenerator`.
+* **Проблема**: Генерируемые структуры `[FixedString]` пока поддерживают только стандартный `ToString()`, что приводит к аллокации `System.String` при интерполяции (`$"{fixedStr}"`), `string.Create` и `Utf8.TryWrite`.
 * **Решение**:
-  1. **`IFormattable`**: Реализовать метод `string ToString(string? format, IFormatProvider? formatProvider)` (с поддержкой стандартных форматов и провайдеров).
-  2. **`ISpanFormattable`** (начиная с .NET 6 / .NET Standard 2.1 при наличии полифила): Реализовать `bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)` с прямой декодировкой UTF-8 байтов в `destination` без промежуточных аллокаций.
-  3. **`IUtf8SpanFormattable`** (.NET 8+): Реализовать `bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)` для прямого копирования UTF-8 байтов в целевой буфер без транскодирования в UTF-16.
-  4. Внедрить генерацию этих интерфейсов и методов в `FixedStringGenerator`, а также поддержать их в строковых примитивах библиотеки `SharpFFI.Primitives`.
+  1. Генерировать реализацию `ISpanFormattable` и `IUtf8SpanFormattable` в `FixedStringGenerator` с делегированием в `AsReadOnlyView().TryFormat(...)`.
+  2. Перевести внутренние буферы генерируемых структур (`FixedString`, `FixedArray`, `FixedList`) на `[InlineArray]`.
 
 ---

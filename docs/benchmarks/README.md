@@ -1,6 +1,6 @@
 # Эталонные замеры производительности SharpFFI.Primitives (BenchmarkDotNet)
 
-В данной директории сохранены результаты полного эталонного прогона бенчмарков производительности (CPU) и потребления памяти (GC) библиотеки `SharpFFI.Primitives`.
+В данной директории сохранены результаты эталонного прогона бенчмарков производительности (CPU) и потребления памяти (GC) библиотеки `SharpFFI.Primitives` на современных рантаймах **.NET 10.0** и **.NET 11.0**.
 
 ---
 
@@ -8,26 +8,28 @@
 
 | Параметр | Значение |
 | :--- | :--- |
-| **Дата и время тестирования** | 16 октября 2026 г., 20:46 — 23:08 (MSK / UTC+3) |
-| **Длительность прогона** | ~2 часа 22 минуты (полная матрица всех параметров и рантаймов) |
-| **Git Commit Hash** | `1093ecdec0fc08f34cd0ee80c1aa35d6ac5d414f` |
-| **Git Ветка** | `dev` |
-| **Сообщение коммита** | `Добавлен проект с бенчмарками примитивов` |
-| **Состояние репозитория** | Все 19 примитивов библиотеки `SharpFFI.Primitives` с 100% покрытием unit-тестами |
+| **Дата и время тестирования** | 21 ноября 2026 г., 22:36 — 22:56 (MSK / UTC+3) |
+| **Длительность прогона** | ~20 минут (214 бенчмарков в изолированных процессах `.NET 10.0` и `.NET 11.0`) |
+| **Базовый коммит ветки** | `1e8df23` (`dev`, модернизированная версия `SharpFFI.Primitives` под C# 15 / .NET 10–11) |
+| **Состояние репозитория** | Полный набор UTF-8 / UTF-16 примитивов, маршаллеров и перечислителей (`182 / 182` unit-тестов) |
 
 ---
 
 ## 2. Аппаратное и программное окружение
 
 ```text
-BenchmarkDotNet v0.15.8, Windows 11 (10.0.26300.9711)
+BenchmarkDotNet v0.15.8, Windows 11 (10.0.26300.9974)
 AMD Ryzen 7 9700X 3.80GHz, 1 CPU, 16 logical and 8 physical cores
-.NET SDK 10.0.102
-  [Host]             : .NET 8.0.32 (8.0.32, 8.0.3226.50405), X64 RyuJIT x86-64-v4
-  .NET 10.0          : .NET 10.0.13 (10.0.13, 10.0.1326.50504), X64 RyuJIT x86-64-v4
-  .NET 8.0           : .NET 8.0.32 (8.0.32, 8.0.3226.50405), X64 RyuJIT x86-64-v4
-  .NET 6.0           : .NET 6.0.36 (6.0.36, 6.0.3624.51421), X64 RyuJIT x86-64-v3
-  .NET Framework 4.8 : .NET Framework 4.8 (4.8.10008.0), X64 RyuJIT VectorSize=256
+.NET SDK 11.0.100
+  [Host]    : .NET 11.0.0 (11.0.0, 11.0.26.53018), X64 RyuJIT x86-64-v4
+  .NET 10.0 : .NET 10.0.15 (10.0.15, 10.0.1526.53008), X64 RyuJIT x86-64-v4
+  .NET 11.0 : .NET 11.0.0 (11.0.0, 11.0.26.53018), X64 RyuJIT x86-64-v4
+```
+
+Запуск двух рантаймов одновременно:
+
+```powershell
+dotnet run -c Release --framework net11.0 --project src/SharpFFI.Benchmarks -- --compare-net10-net11 --filter *
 ```
 
 ---
@@ -38,22 +40,25 @@ AMD Ryzen 7 9700X 3.80GHz, 1 CPU, 16 logical and 8 physical cores
 
 | Сьют бенчмарков | Что тестирует | Отчет GitHub (.md) | Интерактивный (.html) | Сырые данные (.csv) |
 | :--- | :--- | :---: | :---: | :---: |
-| **`ScopedCStringBenchmarks`** | Маршалинг входных строк через `stackalloc` буфер, однопроходную эвристику vs fallback на нативную кучу vs `Marshal.StringToCoTaskMemUTF8` | [MD](results/SharpFFI.Benchmarks.ScopedCStringBenchmarks-report-github.md) | [HTML](results/SharpFFI.Benchmarks.ScopedCStringBenchmarks-report.html) | [CSV](results/SharpFFI.Benchmarks.ScopedCStringBenchmarks-report.csv) |
-| **`NativeCStringBenchmarks`** | Жизненный цикл строк в нативной куче (`NativeMemory.Alloc`/`Free` vs `AllocHGlobal`), замер аллокаций и усечение хвоста при наличии `\0` | [MD](results/SharpFFI.Benchmarks.NativeCStringBenchmarks-report-github.md) | [HTML](results/SharpFFI.Benchmarks.NativeCStringBenchmarks-report.html) | [CSV](results/SharpFFI.Benchmarks.NativeCStringBenchmarks-report.csv) |
-| **`NullTerminatedScanAndDecodeBenchmarks`** | Сканирование нуль-терминатора (`strlen`/`wcslen`), декодирование строк с неизвестной vs известной длиной, сравнение с `Marshal.PtrToStringUTF8` | [MD](results/SharpFFI.Benchmarks.NullTerminatedScanAndDecodeBenchmarks-report-github.md) | [HTML](results/SharpFFI.Benchmarks.NullTerminatedScanAndDecodeBenchmarks-report.html) | [CSV](results/SharpFFI.Benchmarks.NullTerminatedScanAndDecodeBenchmarks-report.csv) |
-| **`Utf8CharEnumeratorBenchmarks`** | Декодирование и посимвольный обход UTF-8 без аллокаций (ASCII, Cyrillic, Emoji) против вызова `ToString()` и `ArrayPool` | [MD](results/SharpFFI.Benchmarks.Utf8CharEnumeratorBenchmarks-report-github.md) | [HTML](results/SharpFFI.Benchmarks.Utf8CharEnumeratorBenchmarks-report.html) | [CSV](results/SharpFFI.Benchmarks.Utf8CharEnumeratorBenchmarks-report.csv) |
-| **`HashingAndEqualityBenchmarks`** | Вычисление хэша алгоритмом Marvin (границы 3, 6, 64, 1024 байт), побайтовое сравнение `ReadOnlyUtf8StringView` и `ReadOnlyUtf8CString` | [MD](results/SharpFFI.Benchmarks.HashingAndEqualityBenchmarks-report-github.md) | [HTML](results/SharpFFI.Benchmarks.HashingAndEqualityBenchmarks-report.html) | [CSV](results/SharpFFI.Benchmarks.HashingAndEqualityBenchmarks-report.csv) |
+| **`ScopedCStringBenchmarks`** | Маршалинг входных строк через `stackalloc` буфер, однопроходную эвристику vs fallback на `NativeMemory` vs `Marshal.StringToCoTaskMemUTF8` / `StringToHGlobalUni` | [MD](results/SharpFFI.Benchmarks.ScopedCStringBenchmarks-report-github.md) | [HTML](results/SharpFFI.Benchmarks.ScopedCStringBenchmarks-report.html) | [CSV](results/SharpFFI.Benchmarks.ScopedCStringBenchmarks-report.csv) |
+| **`NativeCStringBenchmarks`** | Жизненный цикл строк в нативной куче (`NativeMemory.Alloc`/`Free`), замер аллокаций и усечение хвоста при наличии `\0` | [MD](results/SharpFFI.Benchmarks.NativeCStringBenchmarks-report-github.md) | [HTML](results/SharpFFI.Benchmarks.NativeCStringBenchmarks-report.html) | [CSV](results/SharpFFI.Benchmarks.NativeCStringBenchmarks-report.csv) |
+| **`NullTerminatedScanAndDecodeBenchmarks`** | Сканирование нуль-терминатора (`MemoryMarshal.CreateReadOnlySpanFromNullTerminated`), декодирование строк с неизвестной vs известной длиной против `Marshal.PtrToStringUTF8` / `PtrToStringUni` | [MD](results/SharpFFI.Benchmarks.NullTerminatedScanAndDecodeBenchmarks-report-github.md) | [HTML](results/SharpFFI.Benchmarks.NullTerminatedScanAndDecodeBenchmarks-report.html) | [CSV](results/SharpFFI.Benchmarks.NullTerminatedScanAndDecodeBenchmarks-report.csv) |
+| **`Utf8CharEnumeratorBenchmarks`** | Безаллокационный обход UTF-8 через `EnumerateRunes()` (`Utf8RuneEnumerator`) и `EnumerateChars()` (`Utf8CharEnumerator`) на ASCII, Cyrillic и Emoji против `ToString()` и `ArrayPool` | [MD](results/SharpFFI.Benchmarks.Utf8CharEnumeratorBenchmarks-report-github.md) | [HTML](results/SharpFFI.Benchmarks.Utf8CharEnumeratorBenchmarks-report.html) | [CSV](results/SharpFFI.Benchmarks.Utf8CharEnumeratorBenchmarks-report.csv) |
+| **`HashingAndEqualityBenchmarks`** | Гибридное хеширование (`HashCode.Combine` fast-path для `<= 16 B` + SIMD `HashCode.AddBytes` для `> 16 B`) на границах `3, 6, 64, 1024 B` и векторное сравнение `StringView` / `CString` | [MD](results/SharpFFI.Benchmarks.HashingAndEqualityBenchmarks-report-github.md) | [HTML](results/SharpFFI.Benchmarks.HashingAndEqualityBenchmarks-report.html) | [CSV](results/SharpFFI.Benchmarks.HashingAndEqualityBenchmarks-report.csv) |
 
 ---
 
 ## 4. Главные выводы по результатам
 
-1. **Zero-Allocation при маршалинге строк (`Utf8ScopedCString`)**:
-   - При использовании стекового буфера (`stackalloc byte[256]`) передача коротких и средних строк занимает **~3.3–5.9 нс** на .NET 10.0 при **0 байт аллокаций в куче GC**.
-   - Стандартный `Marshal.StringToCoTaskMemUTF8` работает в **4–10 раз медленнее** (24–60 нс) и на старых средах выделяет неуправляемую/управляемую память.
-2. **Нулевые аллокации при итерации по UTF-8 (`Utf8CharEnumerator`)**:
-   - Обход UTF-8 байтов напрямую через `foreach (char c in view)` полностью исключает аллокации (0 байт), тогда как конвертация `view.ToString()` аллоцирует строки в куче GC и тратит дополнительное процессорное время на создание `System.String`.
-3. **Эффективность кэширования длины (`NativeUtf8CString`)**:
-   - Наличие известного свойства `Length` позволяет декодировать строку в `string` без предварительного векторного сканирования `\0` (`strlen`), что дает стабильный выигрыш по времени при многократных обращениях.
-4. **Прогресс JIT и BCL от .NET Framework 4.8 к .NET 10.0**:
-   - Переход с `net48` на современные рантаймы (`net8.0` и `net10.0`) дает прирост скорости в **2–5 раз** на строковых операциях за счет векторных инструкций RyuJIT (AVX2/AVX-512) и полифиллов `NativeMemory`.
+1. **Zero-Allocation при маршалинге строк (`Utf8ScopedCString` / `Utf16ScopedCString`)**:
+   - При использовании стекового буфера (`stackalloc`) передача коротких и средних строк занимает **`3.1–6.0 нс`** при **`0 B` аллокаций в куче GC**.
+   - Стандартные `Marshal.StringToCoTaskMemUTF8` и `Marshal.StringToHGlobalUni` работают в **4–14 раз медленнее** (`22–81 нс`).
+2. **Гибридное хеширование без компромиссов (`GetHashCode`)**:
+   - Регистровый fast-path (`<= 16 B`) считает хеш коротких ключей за **`2.15–2.30 нс`** (`NativeUtf8CString`) и **`3.28–3.63 нс`** (`ReadOnlyUtf8CString` вместе со сканированием `\0`), обходя `string.GetHashCode()` уже с 6 байт.
+   - На строках `64–1024 B` векторизованный `HashCode.AddBytes` работает за **`9.45 нс`** и **`80.8 нс`** — в **2.8×–5.8× быстрее** `string.GetHashCode()`.
+3. **Итерация `EnumerateRunes()` и `EnumerateChars()` на `.NET 11.0`**:
+   - Полностью исключает аллокации (`0 B` против `280–4120 B` у `ToString()`).
+   - На `.NET 11.0` за счет улучшений RyuJIT `EnumerateRunes()` ускоряется еще на **11–20%** относительно `.NET 10.0` на ASCII (`598 нс` на 2 КБ), а на строках с эмодзи/суррогатами (`94.8 нс` / `1514 нс`) обгоняет даже пакетную декодировку через `ArrayPool + Encoding.UTF8.GetChars` (`114–122 нс` / `1715 нс`).
+4. **Векторное сканирование `\0` и сравнение (`AVX-512`)**:
+   - Сравнение `ReadOnlyUtf8StringView.Equals` выполняется за **`0.35–0.46 нс`** на коротких строках и за **`6.30 нс`** на `1024 B` в `.NET 11.0` (на 20% быстрее `.NET 10.0`).
+   - Сканирование 2 КБ C-строки (`AsReadOnlyView`) занимает **`7.0–8.1 нс`** (`UTF-8`) и **`16.8 нс`** (`UTF-16`) без аллокаций.

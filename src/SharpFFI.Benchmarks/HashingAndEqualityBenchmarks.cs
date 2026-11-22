@@ -74,7 +74,7 @@ public unsafe class HashingAndEqualityBenchmarks
     }
 
     [Benchmark]
-    public int NativeUtf8_GetHashCode_Marvin() => _nativeUtf8.GetHashCode();
+    public int NativeUtf8_GetHashCode() => _nativeUtf8.GetHashCode();
 
     [Benchmark]
     public int ReadOnlyUtf8CString_GetHashCode() => _cstr.GetHashCode();

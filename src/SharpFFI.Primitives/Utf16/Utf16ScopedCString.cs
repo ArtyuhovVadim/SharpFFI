@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using SharpFFI.Primitives.Extensions;
+using System.Text;
 
 #pragma warning disable CS0809
 
@@ -12,13 +12,27 @@ namespace SharpFFI.Primitives.Utf16;
 /// Represents a scoped, null-terminated UTF-16 string designed for interop scenarios.
 /// Uses a caller-provided pinned or <c>stackalloc</c> buffer, falling back to unmanaged native memory if the buffer is insufficient.
 /// </summary>
+/// <remarks>
+/// Always dispose instances via <see langword="using"/> so any fallback unmanaged allocation is released when leaving the scope.
+/// Implicitly converts to <see cref="ReadOnlyUtf16CString"/> for passing directly to <see cref="LibraryImportAttribute"/> methods.
+/// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [StructLayout(LayoutKind.Sequential)]
-public unsafe ref struct Utf16ScopedCString
+public unsafe ref struct Utf16ScopedCString :
+    IDisposable,
+    IEquatable<Utf16ScopedCString>,
+    IComparable<Utf16ScopedCString>,
+    ISpanFormattable,
+    IUtf8SpanFormattable
 {
     private char* _pointer;
     private int _length;
     private bool _heapAllocated;
+
+    /// <summary>
+    /// Gets a <see cref="Utf16ScopedCString"/> whose pointer is <see langword="null"/>.
+    /// </summary>
+    public static Utf16ScopedCString Null => default;
 
     /// <summary>
     /// Creates a new <see cref="Utf16ScopedCString"/> by copying a managed string.
@@ -29,7 +43,11 @@ public unsafe ref struct Utf16ScopedCString
     /// <param name="pinnedBuffer">An optional destination buffer, typically allocated on the stack via <c>stackalloc</c> or pinned.</param>
     /// <returns>A new <see cref="Utf16ScopedCString"/> instance.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
-    public static Utf16ScopedCString FromString(string value, Span<char> pinnedBuffer = default) => value is null ? throw new ArgumentNullException(nameof(value)) : FromUtf16Span(value, pinnedBuffer);
+    public static Utf16ScopedCString FromString(string value, Span<char> pinnedBuffer = default)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return FromUtf16Span(value, pinnedBuffer);
+    }
 
     /// <summary>
     /// Creates a new <see cref="Utf16ScopedCString"/> by copying a UTF-16 character span.
@@ -44,11 +62,11 @@ public unsafe ref struct Utf16ScopedCString
         var indexOfNullTerminator = value.IndexOf('\0');
 
         if (indexOfNullTerminator >= 0)
-            value = value.Slice(0, indexOfNullTerminator);
+            value = value[..indexOfNullTerminator];
 
         var exactCharsCount = value.Length + 1;
         var heapAllocated = exactCharsCount > pinnedBuffer.Length;
-        var pointer = heapAllocated ? FrameworkExtensions.NativeAlloc<char>((nuint)exactCharsCount * sizeof(char)) : pinnedBuffer.AsPointer();
+        var pointer = heapAllocated ? (char*)NativeMemory.Alloc((nuint)exactCharsCount * sizeof(char)) : (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(pinnedBuffer));
         var length = value.Length;
 
         var result = new Utf16ScopedCString(pointer, length, heapAllocated);
@@ -57,6 +75,46 @@ public unsafe ref struct Utf16ScopedCString
         pointer[length] = '\0';
 
         return result;
+    }
+
+    /// <summary>
+    /// Creates a new <see cref="Utf16ScopedCString"/> by decoding a UTF-8 byte span into UTF-16 characters.
+    /// Uses <paramref name="pinnedBuffer"/> if sufficient; otherwise allocates unmanaged native memory.
+    /// If the span contains embedded null bytes, it is truncated at the first null byte.
+    /// </summary>
+    /// <param name="value">The UTF-8 byte span to decode.</param>
+    /// <param name="pinnedBuffer">An optional destination buffer, typically allocated on the stack via <c>stackalloc</c> or pinned.</param>
+    /// <returns>A new <see cref="Utf16ScopedCString"/> instance.</returns>
+    public static Utf16ScopedCString FromUtf8Span(ReadOnlySpan<byte> value, Span<char> pinnedBuffer = default)
+    {
+        var indexOfNullTerminator = value.IndexOf((byte)0);
+
+        if (indexOfNullTerminator >= 0)
+            value = value[..indexOfNullTerminator];
+
+        if (value.Length < pinnedBuffer.Length)
+        {
+            var length = value.IsEmpty ? 0 : Encoding.UTF8.GetChars(value, pinnedBuffer);
+            pinnedBuffer[length] = '\0';
+
+            return new Utf16ScopedCString((char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(pinnedBuffer)), length, heapAllocated: false);
+        }
+        else
+        {
+            var charCount = value.IsEmpty ? 0 : Encoding.UTF8.GetCharCount(value);
+            var exactCharsCount = charCount + 1;
+            var heapAllocated = exactCharsCount > pinnedBuffer.Length;
+            var pointer = heapAllocated ? (char*)NativeMemory.Alloc((nuint)exactCharsCount * sizeof(char)) : (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(pinnedBuffer));
+
+            var result = new Utf16ScopedCString(pointer, charCount, heapAllocated);
+
+            if (charCount > 0)
+                Encoding.UTF8.GetChars(value, result.Span);
+
+            pointer[charCount] = '\0';
+
+            return result;
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -85,6 +143,24 @@ public unsafe ref struct Utf16ScopedCString
     }
 
     /// <summary>
+    /// Gets the raw pointer to the null-terminated UTF-16 character buffer, or <see langword="null"/> if uninitialized or disposed.
+    /// </summary>
+    public readonly char* Pointer
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _pointer;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the underlying pointer is <see langword="null"/>.
+    /// </summary>
+    public readonly bool IsNull
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _pointer is null;
+    }
+
+    /// <summary>
     /// Gets the number of UTF-16 characters in this string, excluding the null terminator.
     /// </summary>
     public readonly int Length
@@ -108,6 +184,27 @@ public unsafe ref struct Utf16ScopedCString
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly ReadOnlyUtf16StringView AsReadOnlyView() => ReadOnlyUtf16StringView.FromPointerLength(_pointer, _length);
 
+    /// <summary>
+    /// Returns an enumerator that iterates through the Unicode scalar values (<see cref="Rune"/>) decoded from this UTF-16 string.
+    /// </summary>
+    /// <returns>A <see cref="Utf16RuneEnumerator"/> for this string.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly Utf16RuneEnumerator GetEnumerator() => AsReadOnlyView().GetEnumerator();
+
+    /// <summary>
+    /// Returns an enumeration of the Unicode scalar values (<see cref="Rune"/>) decoded from this UTF-16 string.
+    /// </summary>
+    /// <returns>A <see cref="Utf16RuneEnumerator"/> usable in a <see langword="foreach"/> loop.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly Utf16RuneEnumerator EnumerateRunes() => AsReadOnlyView().EnumerateRunes();
+
+    /// <summary>
+    /// Returns an enumeration that iterates through the UTF-16 characters (<see cref="char"/>) in this string.
+    /// </summary>
+    /// <returns>A <see cref="Utf16CharEnumerator"/> usable in a <see langword="foreach"/> loop.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly Utf16CharEnumerator EnumerateChars() => AsReadOnlyView().EnumerateChars();
+
     /// <inheritdoc/>
     [EditorBrowsable(EditorBrowsableState.Never)]
     [Obsolete("Equals(object) on ref struct is not supported.", true)]
@@ -124,7 +221,26 @@ public unsafe ref struct Utf16ScopedCString
     /// <param name="other">The scoped string to compare with this instance.</param>
     /// <returns><see langword="true"/> if both strings have equal character content; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly bool Equals(Utf16ScopedCString other) => AsReadOnlyView().Equals(other.AsReadOnlyView());
+    public readonly bool Equals(Utf16ScopedCString other)
+    {
+        if (_pointer == other._pointer) return _length == other._length;
+        if (_pointer is null || other._pointer is null) return false;
+        return AsReadOnlyView().Equals(other.AsReadOnlyView());
+    }
+
+    /// <summary>
+    /// Compares this instance lexicographically with another <see cref="Utf16ScopedCString"/> (<see cref="Null"/> precedes non-null instances).
+    /// </summary>
+    /// <param name="other">The scoped string to compare with this instance.</param>
+    /// <returns>A signed integer indicating the relative order of the strings.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly int CompareTo(Utf16ScopedCString other)
+    {
+        if (_pointer == other._pointer && _length == other._length) return 0;
+        if (_pointer is null) return -1;
+        if (other._pointer is null) return 1;
+        return AsReadOnlyView().CompareTo(other.AsReadOnlyView());
+    }
 
     /// <summary>
     /// Converts this UTF-16 string into a managed <see cref="string"/>.
@@ -132,6 +248,36 @@ public unsafe ref struct Utf16ScopedCString
     /// <returns>A managed string representing the content.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly override string ToString() => IsEmpty ? string.Empty : Span.ToString();
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    readonly string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
+
+    /// <summary>
+    /// Attempts to copy the UTF-16 characters of this string (excluding the null terminator) into the destination character span.
+    /// </summary>
+    /// <param name="destination">The target character span.</param>
+    /// <param name="charsWritten">When this method returns, contains the number of characters written into <paramref name="destination"/>.</param>
+    /// <returns><see langword="true"/> if the string fit into <paramref name="destination"/>; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly bool TryFormat(Span<char> destination, out int charsWritten) => AsReadOnlyView().TryFormat(destination, out charsWritten);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    readonly bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(destination, out charsWritten);
+
+    /// <summary>
+    /// Attempts to encode and format this UTF-16 string as UTF-8 bytes into the destination byte span.
+    /// </summary>
+    /// <param name="utf8Destination">The target UTF-8 byte span.</param>
+    /// <param name="bytesWritten">When this method returns, contains the number of bytes written into <paramref name="utf8Destination"/>.</param>
+    /// <returns><see langword="true"/> if the encoded bytes fit into <paramref name="utf8Destination"/>; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly bool TryFormat(Span<byte> utf8Destination, out int bytesWritten) => AsReadOnlyView().TryFormat(utf8Destination, out bytesWritten);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    readonly bool IUtf8SpanFormattable.TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(utf8Destination, out bytesWritten);
 
     /// <summary>
     /// Determines whether two <see cref="Utf16ScopedCString"/> instances have the same character content.
@@ -144,6 +290,30 @@ public unsafe ref struct Utf16ScopedCString
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator !=(Utf16ScopedCString left, Utf16ScopedCString right) => !left.Equals(right);
+
+    /// <summary>
+    /// Determines whether one <see cref="Utf16ScopedCString"/> is lexicographically less than another.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <(Utf16ScopedCString left, Utf16ScopedCString right) => left.CompareTo(right) < 0;
+
+    /// <summary>
+    /// Determines whether one <see cref="Utf16ScopedCString"/> is lexicographically greater than another.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >(Utf16ScopedCString left, Utf16ScopedCString right) => left.CompareTo(right) > 0;
+
+    /// <summary>
+    /// Determines whether one <see cref="Utf16ScopedCString"/> is lexicographically less than or equal to another.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <=(Utf16ScopedCString left, Utf16ScopedCString right) => left.CompareTo(right) <= 0;
+
+    /// <summary>
+    /// Determines whether one <see cref="Utf16ScopedCString"/> is lexicographically greater than or equal to another.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >=(Utf16ScopedCString left, Utf16ScopedCString right) => left.CompareTo(right) >= 0;
 
     /// <summary>
     /// Implicitly converts a <see cref="Utf16ScopedCString"/> to an unmanaged <see cref="ReadOnlyUtf16CString"/> pointer wrapper.
@@ -159,7 +329,7 @@ public unsafe ref struct Utf16ScopedCString
     {
         if (_heapAllocated)
         {
-            FrameworkExtensions.NativeFree(_pointer);
+            NativeMemory.Free(_pointer);
             _heapAllocated = false;
         }
 

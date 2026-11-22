@@ -175,9 +175,10 @@ public unsafe class Utf16CStringTests
         Utf16StringView.GetHashCode((char*)null).ShouldBe(0);
         Utf16StringView.GetHashCode((nint)0).ShouldBe(0);
 
-        // Empty span
+        // Empty span vs empty null-terminated string
+        var zero = '\0';
         Utf16StringView.GetLength(ReadOnlySpan<char>.Empty).ShouldBe(0);
-        Utf16StringView.GetHashCode(ReadOnlySpan<char>.Empty).ShouldBe(0);
+        Utf16StringView.GetHashCode(ReadOnlySpan<char>.Empty).ShouldBe(Utf16StringView.GetHashCode(&zero));
 
         // Terminated string
         var chars = "Hello, World!\0Extra".ToCharArray();

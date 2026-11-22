@@ -175,9 +175,10 @@ public unsafe class Utf8CStringTests
         Utf8StringView.GetHashCode((byte*)null).ShouldBe(0);
         Utf8StringView.GetHashCode((nint)0).ShouldBe(0);
 
-        // Empty span
+        // Empty span vs empty null-terminated string
+        byte zero = 0;
         Utf8StringView.GetLength(ReadOnlySpan<byte>.Empty).ShouldBe(0);
-        Utf8StringView.GetHashCode(ReadOnlySpan<byte>.Empty).ShouldBe(0);
+        Utf8StringView.GetHashCode(ReadOnlySpan<byte>.Empty).ShouldBe(Utf8StringView.GetHashCode(&zero));
 
         // Terminated string
         var bytes = "Hello, World!\0Extra"u8.ToArray();

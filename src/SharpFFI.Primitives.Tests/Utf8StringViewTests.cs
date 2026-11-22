@@ -176,21 +176,21 @@ public unsafe class Utf8StringViewTests
     }
 
     [Fact]
-    public void GetEnumerator_IteratesCharacters()
+    public void GetEnumerator_IteratesRunes()
     {
         // Arrange
         var arr = "hello"u8.ToArray();
         var view = Utf8StringView.FromUtf8Span(arr);
-        var chars = new List<char>();
+        var runes = new List<System.Text.Rune>();
 
         // Act
-        foreach (var c in view)
+        foreach (var r in view)
         {
-            chars.Add(c);
+            runes.Add(r);
         }
 
         // Assert
-        chars.ShouldBe(['h', 'e', 'l', 'l', 'o']);
+        runes.ShouldBe("hello".EnumerateRunes().ToArray());
     }
 
     [Fact]

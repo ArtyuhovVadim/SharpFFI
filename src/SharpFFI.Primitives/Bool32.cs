@@ -1,14 +1,42 @@
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 
 namespace SharpFFI.Primitives;
 
 /// <summary>
 /// Represents a 32-bit boolean value compatible with Win32 <c>BOOL</c> and C/C++ 4-byte boolean ABIs.
 /// </summary>
+/// <remarks>
+/// Occupies 4 bytes in memory. Any non-zero underlying integer value is treated as <see langword="true"/>,
+/// and marshalling via <see cref="Bool32Marshaller"/> in <see cref="LibraryImportAttribute"/> signatures normalizes non-zero unmanaged values to <c>1</c>.
+/// </remarks>
+[DebuggerDisplay("{ToString(),raw}")]
 [StructLayout(LayoutKind.Sequential)]
-public readonly struct Bool32 : IEquatable<Bool32>, IComparable<Bool32>, IComparable
+[NativeMarshalling(typeof(Bool32Marshaller))]
+public readonly struct Bool32 :
+    IEquatable<Bool32>,
+    IComparable<Bool32>,
+    IComparable,
+    IComparisonOperators<Bool32, Bool32, bool>,
+    ISpanFormattable,
+    IUtf8SpanFormattable,
+    ISpanParsable<Bool32>,
+    IUtf8SpanParsable<Bool32>
 {
+    /// <summary>
+    /// Gets the canonical <see langword="false"/> value (<c>0</c>).
+    /// </summary>
+    public static Bool32 False => default;
+
+    /// <summary>
+    /// Gets the canonical <see langword="true"/> value (<c>1</c>).
+    /// </summary>
+    public static Bool32 True => new(true);
+
     /// <summary>
     /// Gets the underlying 32-bit unsigned integer value (1 for <see langword="true"/>, 0 for <see langword="false"/>).
     /// </summary>
@@ -25,9 +53,17 @@ public readonly struct Bool32 : IEquatable<Bool32>, IComparable<Bool32>, ICompar
     /// Initializes a new instance of the <see cref="Bool32"/> struct from a raw 32-bit unsigned integer value.
     /// Non-zero values are normalized to 1 (<see langword="true"/>).
     /// </summary>
-    /// <param name="value">The integer value to convert.</param>
+    /// <param name="value">The unsigned integer value to convert.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Bool32(uint value) => Value = value != 0 ? 1u : 0u;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Bool32"/> struct from a raw 32-bit signed integer value (such as Win32 <c>BOOL</c>).
+    /// Non-zero values are normalized to 1 (<see langword="true"/>).
+    /// </summary>
+    /// <param name="value">The signed integer value to convert.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Bool32(int value) => Value = value != 0 ? 1u : 0u;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Bool32"/> struct from a <see cref="Bool8"/> value.
@@ -42,7 +78,7 @@ public readonly struct Bool32 : IEquatable<Bool32>, IComparable<Bool32>, ICompar
     /// <param name="other">A <see cref="Bool32"/> to compare with this instance.</param>
     /// <returns><see langword="true"/> if both instances represent the same truth value; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(Bool32 other) => Value != 0 == (other.Value != 0);
+    public bool Equals(Bool32 other) => (Value != 0) == (other.Value != 0);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -54,7 +90,163 @@ public readonly struct Bool32 : IEquatable<Bool32>, IComparable<Bool32>, ICompar
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override string ToString() => Value != 0 ? "True" : "False";
+    public override string ToString() => Value != 0 ? bool.TrueString : bool.FalseString;
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
+
+    /// <summary>
+    /// Attempts to format the value of the current <see cref="Bool32"/> instance into the provided span of characters.
+    /// </summary>
+    /// <param name="destination">The span in which to write this instance's value formatted as a span of characters.</param>
+    /// <param name="charsWritten">When this method returns, contains the number of characters that were written in <paramref name="destination"/>.</param>
+    /// <returns><see langword="true"/> if the formatting was successful; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryFormat(Span<char> destination, out int charsWritten) => (Value != 0).TryFormat(destination, out charsWritten);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(destination, out charsWritten);
+
+    /// <summary>
+    /// Attempts to format the value of the current <see cref="Bool32"/> instance as UTF-8 bytes into the provided span.
+    /// </summary>
+    /// <param name="utf8Destination">The span in which to write this instance's value formatted as UTF-8 bytes.</param>
+    /// <param name="bytesWritten">When this method returns, contains the number of bytes that were written in <paramref name="utf8Destination"/>.</param>
+    /// <returns><see langword="true"/> if the formatting was successful; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten)
+    {
+        var literal = Value != 0 ? "True"u8 : "False"u8;
+        if (!literal.TryCopyTo(utf8Destination))
+        {
+            bytesWritten = 0;
+            return false;
+        }
+
+        bytesWritten = literal.Length;
+        return true;
+    }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    bool IUtf8SpanFormattable.TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(utf8Destination, out bytesWritten);
+
+    /// <summary>
+    /// Converts the specified string representation of a logical value to its <see cref="Bool32"/> equivalent.
+    /// </summary>
+    /// <param name="value">A string containing the value to convert.</param>
+    /// <returns>A <see cref="Bool32"/> equivalent to the value contained in <paramref name="value"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="value"/> is not equivalent to <see cref="bool.TrueString"/> or <see cref="bool.FalseString"/>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Bool32 Parse(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return new Bool32(bool.Parse(value));
+    }
+
+    /// <summary>
+    /// Converts the specified span representation of a logical value to its <see cref="Bool32"/> equivalent.
+    /// </summary>
+    /// <param name="value">A character span containing the value to convert.</param>
+    /// <returns>A <see cref="Bool32"/> equivalent to the value contained in <paramref name="value"/>.</returns>
+    /// <exception cref="FormatException"><paramref name="value"/> is not equivalent to <see cref="bool.TrueString"/> or <see cref="bool.FalseString"/>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Bool32 Parse(ReadOnlySpan<char> value) => new(bool.Parse(value));
+
+    /// <summary>
+    /// Converts the specified UTF-8 byte span representation of a logical value to its <see cref="Bool32"/> equivalent.
+    /// </summary>
+    /// <param name="utf8Text">A UTF-8 byte span containing the value to convert.</param>
+    /// <returns>A <see cref="Bool32"/> equivalent to the value contained in <paramref name="utf8Text"/>.</returns>
+    /// <exception cref="FormatException"><paramref name="utf8Text"/> is not equivalent to <c>"True"</c> or <c>"False"</c>.</exception>
+    [OverloadResolutionPriority(-1)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Bool32 Parse(ReadOnlySpan<byte> utf8Text) => TryParse(utf8Text, out var result) ? result : throw new FormatException("String was not recognized as a valid Boolean.");
+
+    /// <summary>
+    /// Tries to convert the specified string representation of a logical value to its <see cref="Bool32"/> equivalent.
+    /// </summary>
+    /// <param name="value">A string containing the value to convert.</param>
+    /// <param name="result">When this method returns, contains the parsed <see cref="Bool32"/> value if conversion succeeded, or <see langword="default"/> if it failed.</param>
+    /// <returns><see langword="true"/> if <paramref name="value"/> was converted successfully; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TryParse([NotNullWhen(true)] string? value, out Bool32 result)
+    {
+        if (bool.TryParse(value, out var parsed))
+        {
+            result = new Bool32(parsed);
+            return true;
+        }
+
+        result = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Tries to convert the specified character span representation of a logical value to its <see cref="Bool32"/> equivalent.
+    /// </summary>
+    /// <param name="value">A character span containing the value to convert.</param>
+    /// <param name="result">When this method returns, contains the parsed <see cref="Bool32"/> value if conversion succeeded, or <see langword="default"/> if it failed.</param>
+    /// <returns><see langword="true"/> if <paramref name="value"/> was converted successfully; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TryParse(ReadOnlySpan<char> value, out Bool32 result)
+    {
+        if (bool.TryParse(value, out var parsed))
+        {
+            result = new Bool32(parsed);
+            return true;
+        }
+
+        result = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Tries to convert the specified UTF-8 byte span representation of a logical value to its <see cref="Bool32"/> equivalent.
+    /// </summary>
+    /// <param name="utf8Text">A UTF-8 byte span containing the value to convert.</param>
+    /// <param name="result">When this method returns, contains the parsed <see cref="Bool32"/> value if conversion succeeded, or <see langword="default"/> if it failed.</param>
+    /// <returns><see langword="true"/> if <paramref name="utf8Text"/> was converted successfully; otherwise, <see langword="false"/>.</returns>
+    [OverloadResolutionPriority(-1)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TryParse(ReadOnlySpan<byte> utf8Text, out Bool32 result)
+    {
+        if (Bool8.TryParse(utf8Text, out var bool8))
+        {
+            result = new Bool32(bool8);
+            return true;
+        }
+
+        result = default;
+        return false;
+    }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static Bool32 IParsable<Bool32>.Parse(string s, IFormatProvider? provider) => Parse(s);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static bool IParsable<Bool32>.TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out Bool32 result) => TryParse(s, out result);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static Bool32 ISpanParsable<Bool32>.Parse(ReadOnlySpan<char> s, IFormatProvider? provider) => Parse(s);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static bool ISpanParsable<Bool32>.TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out Bool32 result) => TryParse(s, out result);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static Bool32 IUtf8SpanParsable<Bool32>.Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => Parse(utf8Text);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static bool IUtf8SpanParsable<Bool32>.TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out Bool32 result) => TryParse(utf8Text, out result);
 
     /// <summary>
     /// Compares this instance to another <see cref="Bool32"/>.
@@ -69,7 +261,7 @@ public readonly struct Bool32 : IEquatable<Bool32>, IComparable<Bool32>, ICompar
     public int CompareTo(object? obj)
     {
         if (obj is null) return 1;
-        return obj is Bool32 other ? CompareTo(other) : throw new ArgumentException($"Object must be of type {nameof(Bool32)}");
+        return obj is Bool32 other ? CompareTo(other) : throw new ArgumentException($"Object must be of type {nameof(Bool32)}", nameof(obj));
     }
 
     /// <summary>

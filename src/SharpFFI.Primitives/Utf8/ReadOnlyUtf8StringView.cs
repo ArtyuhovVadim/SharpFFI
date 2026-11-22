@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
-using SharpFFI.Primitives.Extensions;
 
 #pragma warning disable CS0809
 
@@ -19,7 +18,11 @@ namespace SharpFFI.Primitives.Utf8;
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [StructLayout(LayoutKind.Sequential)]
-public readonly unsafe ref struct ReadOnlyUtf8StringView
+public readonly unsafe ref struct ReadOnlyUtf8StringView :
+    IEquatable<ReadOnlyUtf8StringView>,
+    IComparable<ReadOnlyUtf8StringView>,
+    ISpanFormattable,
+    IUtf8SpanFormattable
 {
     /// <summary>
     /// Gets an empty <see cref="ReadOnlyUtf8StringView"/>.
@@ -61,7 +64,7 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView
     /// The caller is responsible for ensuring that the memory at <paramref name="pointer"/> remains valid, accessible, and pinned (if allocated on the managed GC heap) for the entire lifetime of this view.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8StringView FromPointerLength(nint pointer, int length) => new((byte*)pointer, length);
+    public static ReadOnlyUtf8StringView FromPointerLength(nint pointer, int length) => FromPointerLength((byte*)pointer, length);
 
     /// <summary>
     /// Creates a <see cref="ReadOnlyUtf8StringView"/> from a null-terminated byte pointer by scanning for the null terminator.
@@ -72,7 +75,7 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView
     /// The caller is responsible for ensuring that the memory at <paramref name="pointer"/> remains valid, accessible, and pinned (if allocated on the managed GC heap) for the entire lifetime of this view.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8StringView FromPointer(byte* pointer) => new(FrameworkExtensions.CreateSpanFromNullTerminated(pointer));
+    public static ReadOnlyUtf8StringView FromPointer(byte* pointer) => new(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer));
 
     /// <summary>
     /// Creates a <see cref="ReadOnlyUtf8StringView"/> from a null-terminated unmanaged integer pointer by scanning for the null terminator.
@@ -83,7 +86,7 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView
     /// The caller is responsible for ensuring that the memory at <paramref name="pointer"/> remains valid, accessible, and pinned (if allocated on the managed GC heap) for the entire lifetime of this view.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8StringView FromPointer(nint pointer) => new(FrameworkExtensions.CreateSpanFromNullTerminated((byte*)pointer));
+    public static ReadOnlyUtf8StringView FromPointer(nint pointer) => FromPointer((byte*)pointer);
 
     /// <summary>
     /// Creates a <see cref="ReadOnlyUtf8StringView"/> from a <see cref="Utf8CString"/> by scanning for the null terminator.
@@ -91,7 +94,7 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView
     /// <param name="value">The null-terminated UTF-8 C string.</param>
     /// <returns>A new <see cref="ReadOnlyUtf8StringView"/> instance.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8StringView FromUtf8CString(Utf8CString value) => new(FrameworkExtensions.CreateSpanFromNullTerminated(value.Pointer));
+    public static ReadOnlyUtf8StringView FromUtf8CString(Utf8CString value) => FromPointer(value.Pointer);
 
     /// <summary>
     /// Creates a <see cref="ReadOnlyUtf8StringView"/> from a <see cref="ReadOnlyUtf8CString"/> by scanning for the null terminator.
@@ -99,7 +102,55 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView
     /// <param name="value">The read-only null-terminated UTF-8 C string.</param>
     /// <returns>A new <see cref="ReadOnlyUtf8StringView"/> instance.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8StringView FromUtf8CString(ReadOnlyUtf8CString value) => new(FrameworkExtensions.CreateSpanFromNullTerminated(value.Pointer));
+    public static ReadOnlyUtf8StringView FromUtf8CString(ReadOnlyUtf8CString value) => FromPointer(value.Pointer);
+
+    /// <summary>
+    /// Computes the length in bytes of a null-terminated UTF-8 string at the specified pointer.
+    /// </summary>
+    /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
+    /// <returns>The number of bytes up to the null terminator, or 0 if <paramref name="pointer"/> is <see langword="null"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int GetLength(byte* pointer) => Utf8StringView.GetLength(pointer);
+
+    /// <summary>
+    /// Computes the length in bytes of a null-terminated UTF-8 string at the specified pointer.
+    /// </summary>
+    /// <param name="pointer">The unmanaged integer pointer to the null-terminated UTF-8 string.</param>
+    /// <returns>The number of bytes up to the null terminator, or 0 if <paramref name="pointer"/> is 0.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int GetLength(nint pointer) => Utf8StringView.GetLength(pointer);
+
+    /// <summary>
+    /// Computes the length in bytes of a UTF-8 string within the specified span up to the first null terminator.
+    /// </summary>
+    /// <param name="span">The span to scan for a null terminator.</param>
+    /// <returns>The number of bytes before the first null terminator, or the full length of the span if no null terminator is present.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int GetLength(ReadOnlySpan<byte> span) => Utf8StringView.GetLength(span);
+
+    /// <summary>
+    /// Computes a 32-bit hash code for the specified UTF-8 byte span.
+    /// </summary>
+    /// <param name="span">The UTF-8 byte span to hash.</param>
+    /// <returns>A 32-bit signed integer hash code.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int GetHashCode(ReadOnlySpan<byte> span) => Utf8StringView.GetHashCode(span);
+
+    /// <summary>
+    /// Computes a 32-bit hash code for the null-terminated UTF-8 string at the specified pointer.
+    /// </summary>
+    /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
+    /// <returns>A 32-bit signed integer hash code, or 0 if <paramref name="pointer"/> is <see langword="null"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int GetHashCode(byte* pointer) => Utf8StringView.GetHashCode(pointer);
+
+    /// <summary>
+    /// Computes a 32-bit hash code for the null-terminated UTF-8 string at the specified pointer.
+    /// </summary>
+    /// <param name="pointer">The unmanaged integer pointer to the null-terminated UTF-8 string.</param>
+    /// <returns>A 32-bit signed integer hash code, or 0 if <paramref name="pointer"/> is 0.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int GetHashCode(nint pointer) => Utf8StringView.GetHashCode(pointer);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ReadOnlyUtf8StringView(ReadOnlySpan<byte> value) => Span = value;
@@ -137,6 +188,24 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView
     }
 
     /// <summary>
+    /// Gets a value indicating whether all bytes in this view are valid ASCII (<c>&lt;= 0x7F</c>).
+    /// </summary>
+    public bool IsAscii
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => Ascii.IsValid(Span);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether this view contains a well-formed UTF-8 byte sequence.
+    /// </summary>
+    public bool IsValidUtf8
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => System.Text.Unicode.Utf8.IsValid(Span);
+    }
+
+    /// <summary>
     /// Copies the contents of this view into a destination mutable view.
     /// </summary>
     /// <param name="destination">The target view.</param>
@@ -158,7 +227,7 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView
     /// <param name="start">The zero-based start index.</param>
     /// <returns>A sliced view.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyUtf8StringView Slice(int start) => new(Span.Slice(start));
+    public ReadOnlyUtf8StringView Slice(int start) => new(Span[start..]);
 
     /// <summary>
     /// Forms a slice out of the current view starting at a specified index for a specified length.
@@ -195,11 +264,33 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView
     public bool Equals(ReadOnlyUtf8StringView other) => Span == other.Span || Span.SequenceEqual(other.Span);
 
     /// <summary>
-    /// Returns an enumerator that iterates through the UTF-8 bytes as decoded UTF-16 characters.
+    /// Compares this view lexicographically with another <see cref="ReadOnlyUtf8StringView"/> by byte sequence.
     /// </summary>
-    /// <returns>A <see cref="Utf8CharEnumerator"/> for this view.</returns>
+    /// <param name="other">The view to compare with this instance.</param>
+    /// <returns>A signed integer indicating the relative order of the views.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Utf8CharEnumerator GetEnumerator() => new(Span);
+    public int CompareTo(ReadOnlyUtf8StringView other) => Span.SequenceCompareTo(other.Span);
+
+    /// <summary>
+    /// Returns an enumerator that iterates through the Unicode scalar values (<see cref="Rune"/>) decoded from this UTF-8 view.
+    /// </summary>
+    /// <returns>A <see cref="Utf8RuneEnumerator"/> for this view.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Utf8RuneEnumerator GetEnumerator() => new(Span);
+
+    /// <summary>
+    /// Returns an enumeration of the Unicode scalar values (<see cref="Rune"/>) decoded from this UTF-8 view.
+    /// </summary>
+    /// <returns>A <see cref="Utf8RuneEnumerator"/> usable in a <see langword="foreach"/> loop.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Utf8RuneEnumerator EnumerateRunes() => new(Span);
+
+    /// <summary>
+    /// Returns an enumeration that decodes and iterates through the UTF-16 characters (<see cref="char"/>) represented by this UTF-8 view.
+    /// </summary>
+    /// <returns>A <see cref="Utf8CharEnumerator"/> usable in a <see langword="foreach"/> loop.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Utf8CharEnumerator EnumerateChars() => new(Span);
 
     /// <summary>
     /// Decodes the UTF-8 bytes in this view into a managed <see cref="string"/>.
@@ -207,6 +298,46 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView
     /// <returns>A managed string representing the decoded content.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public override string ToString() => IsEmpty ? string.Empty : Encoding.UTF8.GetString(Span);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
+
+    /// <summary>
+    /// Attempts to decode and format this UTF-8 view into the destination UTF-16 character span.
+    /// </summary>
+    /// <param name="destination">The target character span.</param>
+    /// <param name="charsWritten">When this method returns, contains the number of characters written into <paramref name="destination"/>.</param>
+    /// <returns><see langword="true"/> if the view fit into <paramref name="destination"/>; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryFormat(Span<char> destination, out int charsWritten) => Encoding.UTF8.TryGetChars(Span, destination, out charsWritten);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(destination, out charsWritten);
+
+    /// <summary>
+    /// Attempts to copy the UTF-8 bytes of this view into the destination byte span.
+    /// </summary>
+    /// <param name="utf8Destination">The target UTF-8 byte span.</param>
+    /// <param name="bytesWritten">When this method returns, contains the number of bytes written into <paramref name="utf8Destination"/>.</param>
+    /// <returns><see langword="true"/> if the view fit into <paramref name="utf8Destination"/>; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten)
+    {
+        if (!Span.TryCopyTo(utf8Destination))
+        {
+            bytesWritten = 0;
+            return false;
+        }
+
+        bytesWritten = Span.Length;
+        return true;
+    }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    bool IUtf8SpanFormattable.TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(utf8Destination, out bytesWritten);
 
     /// <summary>
     /// Determines whether two <see cref="ReadOnlyUtf8StringView"/> instances contain the same byte sequence.
@@ -221,6 +352,30 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView
     public static bool operator !=(ReadOnlyUtf8StringView left, ReadOnlyUtf8StringView right) => !left.Equals(right);
 
     /// <summary>
+    /// Determines whether one <see cref="ReadOnlyUtf8StringView"/> is lexicographically less than another.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <(ReadOnlyUtf8StringView left, ReadOnlyUtf8StringView right) => left.CompareTo(right) < 0;
+
+    /// <summary>
+    /// Determines whether one <see cref="ReadOnlyUtf8StringView"/> is lexicographically greater than another.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >(ReadOnlyUtf8StringView left, ReadOnlyUtf8StringView right) => left.CompareTo(right) > 0;
+
+    /// <summary>
+    /// Determines whether one <see cref="ReadOnlyUtf8StringView"/> is lexicographically less than or equal to another.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <=(ReadOnlyUtf8StringView left, ReadOnlyUtf8StringView right) => left.CompareTo(right) <= 0;
+
+    /// <summary>
+    /// Determines whether one <see cref="ReadOnlyUtf8StringView"/> is lexicographically greater than or equal to another.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >=(ReadOnlyUtf8StringView left, ReadOnlyUtf8StringView right) => left.CompareTo(right) >= 0;
+
+    /// <summary>
     /// Implicitly converts a <see cref="ReadOnlyUtf8StringView"/> to a <see cref="ReadOnlySpan{Byte}"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -231,4 +386,10 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static implicit operator ReadOnlyUtf8StringView(ReadOnlySpan<byte> span) => new(span);
+
+    /// <summary>
+    /// Implicitly converts a <see cref="Span{Byte}"/> to a <see cref="ReadOnlyUtf8StringView"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static implicit operator ReadOnlyUtf8StringView(Span<byte> span) => new(span);
 }

@@ -73,17 +73,7 @@ public unsafe class NullTerminatedScanAndDecodeBenchmarks
     public string NativeUtf8CString_ToString_KnownLength() => _nativeStr.ToString();
 
     [Benchmark]
-    public string? Baseline_Marshal_PtrToStringUTF8()
-    {
-#if NET6_0_OR_GREATER
-        return Marshal.PtrToStringUTF8((IntPtr)_cstr.Pointer);
-#else
-        byte* p = _cstr.Pointer;
-        int len = 0;
-        while (p[len] != 0) len++;
-        return Encoding.UTF8.GetString(p, len);
-#endif
-    }
+    public string? Baseline_Marshal_PtrToStringUTF8() => Marshal.PtrToStringUTF8((IntPtr)_cstr.Pointer);
 
     [Benchmark]
     public string Utf16CString_ToString() => _utf16Cstr.ToString();

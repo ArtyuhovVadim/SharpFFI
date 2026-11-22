@@ -1,6 +1,6 @@
 # SharpFFI
 
-[![.NET](https://img.shields.io/badge/.NET-netstandard2.1%20%7C%20net6.0%20%7C%20net8.0%20%7C%20net10.0-blue.svg)](https://dotnet.microsoft.com/)
+[![.NET](https://img.shields.io/badge/.NET-net10.0%20%7C%20net11.0-blue.svg)](https://dotnet.microsoft.com/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 **SharpFFI** — это высокопроизводительная модульная экосистема для бесшовного, типобезопасного и безаллокационного (Zero-Allocation) взаимодействия между **C#** и нативным кодом (**C / C++**).
@@ -11,12 +11,13 @@
 
 ## Ключевые возможности
 
-* 🚀 **Zero-Allocation маршалинг**: Прямая работа с нативными буферами через `Span<T>` и `ReadOnlySpan<T>` без выделения промежуточных объектов в управляемой куче (GC).
-* 🛡️ **Безопасное внутреннее представление**: Защита от dangling pointer (висячих указателей) благодаря safe buffer абстракциям вместо небезопасных fixed-буферов.
-* ⚡ **Инкрементальные генераторы Roslyn (IIncrementalGenerator)**: Мгновенная кодогенерация с поддержкой кэширования и минимальным потреблением памяти в IDE.
+* 🚀 **Zero-Allocation маршалинг и форматирование**: Прямая работа с нативными буферами через `Span<T>` и `ReadOnlySpan<T>`, реализация `ISpanFormattable` и `IUtf8SpanFormattable` (включая `ref struct` через `allows ref struct`) и безаллокационная строковая интерполяция (`$"..."` и `Utf8.TryWrite`).
+* 🔌 **Интеграция с `[LibraryImport]`**: Встроенные stateless-маршаллеры (`Utf8CStringMarshaller`, `Utf16CStringMarshaller`, `Bool8Marshaller`, `Bool32Marshaller`) с поддержкой всех режимов (`In`, `Ref`, `Out`, `Return` и элементов коллекций/спанов).
+* 🛡️ **Безопасное внутреннее представление и NativeAOT**: Защита от dangling pointer (висячих указателей), полная совместимость с Trimming и NativeAOT (`IsAotCompatible`, `IsTrimmable`).
+* ⚡ **Инкрементальные генераторы Roslyn (`IIncrementalGenerator`)**: Мгновенная кодогенерация с поддержкой кэширования и минимальным потреблением памяти в IDE.
 * 🔍 **Встроенные Roslyn-анализаторы и CodeFixes**: Проверка правил модификаторов типов и корректности объявления структур на этапе компиляции с автоматическими исправлениями.
-* 📦 **Поддержка UTF-8 и UTF-16**: Полный спектр строковых примитивов для работы с C-строками (`View`, `CString`, `NativeCString`, `ScopedCString`, `CharEnumerator`).
-* 🎯 **Широкая поддержка рантаймов**: Таргетинг на `netstandard2.1`, `net6.0`, `net8.0` и современный `net10.0`.
+* 📦 **Поддержка UTF-8 и UTF-16**: Полный спектр строковых примитивов для работы с C-строками (`StringView`, `CString`, `NativeCString`, `ScopedCString`, `RuneEnumerator`, `CharEnumerator`) и ABI-совместимые булевы примитивы (`Bool8`, `Bool32`).
+* 🎯 **Современный стек .NET и C#**: Таргетинг рантайм-библиотек на `net10.0` и `net11.0` (C# 15) с использованием аппаратной векторизации BCL (`MemoryMarshal`, `Ascii`, `Utf8`, `Rune`, `HashCode`).
 
 ---
 
@@ -28,14 +29,14 @@
 SharpFFI/
 ├── src/
 │   ├── SharpFFI.Annotations/          # Легковесные атрибуты ([FixedString], [FixedArray], [FixedList], [Handle])
-│   ├── SharpFFI.Primitives/           # Высокопроизводительные примитивы (UTF-8/UTF-16 строки, Bool8/Bool32)
+│   ├── SharpFFI.Primitives/           # Примитивы и маршаллеры (UTF-8/UTF-16 строки, Bool8/Bool32)
 │   ├── SharpFFI.Generators.Core/      # Модели генераторов, анализаторы FFI0001–FFI0004, инфраструктура
 │   ├── SharpFFI.Generators.CodeFixes/ # Автоматические CodeFix-провайдеры для Visual Studio и Rider
 │   ├── SharpFFI.Generators.C/         # C# генераторы: FixedString, FixedArray, FixedList, Handle
 │   ├── SharpFFI.Generators.Cpp/       # Расширение генераторов под C++
 │   ├── SharpFFI.Demo/                 # Демонстрационное консольное приложение
 │   ├── SharpFFI.Benchmarks/           # Эталонные замеры производительности BenchmarkDotNet
-│   └── SharpFFI.Primitives.Tests/     # Комплект Unit-тестов со 100% покрытием
+│   └── SharpFFI.Primitives.Tests/     # Комплект Unit-тестов
 └── docs/                              # Документация, архитектурные отчеты и планы
 ```
 
@@ -121,18 +122,31 @@ if (handle.IsNull)
 }
 ```
 
-### 5. Строковые примитивы `SharpFFI.Primitives`
+### 5. Примитивы и `[LibraryImport]` в `SharpFFI.Primitives`
 
-* **`Utf8StringView` / `Utf16StringView`**: безаллокационные `ref struct` представления с поддержкой срезов, поиска и статических методов `GetLength` и `GetHashCode`.
-* **`NativeUtf8CString` / `NativeUtf16CString`**: нуль-терминированные строки в нативной куче с автоматическим освобождением памяти при `Dispose()`.
-* **`Utf8ScopedCString` / `Utf16ScopedCString`**: маршалинг в стековый буфер `stackalloc` с fallback на нативную кучу при переполнении:
+* **`Utf8StringView` / `Utf16StringView`**: безаллокационные `ref struct` представления со срезами, валидацией (`IsAscii`, `IsValidUtf8`), `ISpanFormattable` / `IUtf8SpanFormattable` и перечислителями `Rune` / `char`.
+* **`Utf8CString` / `ReadOnlyUtf8CString` и `Utf16CString` / `ReadOnlyUtf16CString`**: non-owning обертки над `char*` / `wchar_t*` с атрибутом `[NativeMarshalling]` для прямой передачи в `[LibraryImport]`.
+* **`NativeUtf8CString` / `NativeUtf16CString`**: нуль-терминированные строки в нативной куче (`NativeMemory`) с поддержкой `IDisposable`, `ISpanParsable<T>` и `IUtf8SpanParsable<T>`.
+* **`Utf8ScopedCString` / `Utf16ScopedCString`**: маршалинг в стековый буфер `stackalloc` с автоматическим fallback на нативную кучу при переполнении:
 
 ```csharp
+using System.Runtime.InteropServices;
+using SharpFFI.Primitives;
 using SharpFFI.Primitives.Utf8;
 
+internal static partial class NativeApi
+{
+    [LibraryImport("native_lib")]
+    internal static partial Bool8 ProcessText(ReadOnlyUtf8CString text);
+}
+
 // Стековый маршалинг: выделение на стеке, если строка помещается, иначе в нативной куче
-using var scoped = new Utf8ScopedCString("Текст для нативного API");
-NativeApi.CallFunction(scoped.Pointer);
+Span<byte> stackBuffer = stackalloc byte[128];
+using var scoped = Utf8ScopedCString.FromString("Текст для нативного API", stackBuffer);
+if (NativeApi.ProcessText(scoped))
+{
+    Console.WriteLine($"Отправлено без лишних аллокаций: {scoped}");
+}
 ```
 
 ---
@@ -152,11 +166,11 @@ NativeApi.CallFunction(scoped.Pointer);
 
 ## Производительность и бенчмарки
 
-Библиотека `SharpFFI.Primitives` протестирована полным набором эталонных тестов производительности (BenchmarkDotNet) на рантаймах .NET 6.0, .NET 8.0 и .NET 10.0:
+Библиотека `SharpFFI.Primitives` протестирована набором эталонных тестов производительности (BenchmarkDotNet):
 
-* **0 байт аллокаций в управляемой куче (GC 0 Gen0/Gen1/Gen2)** при сканировании нуль-терминатора, перечислении символов `Rune` и хешировании алгоритмом Marvin.
-* В разы меньший оверхед по сравнению со стандартным `Marshal.PtrToStringUTF8` и `Marshal.StringToCoTaskMemUTF8`.
-* Подробные отчеты с интерактивными графиками и сырыми данными доступны в папке [`docs/benchmarks/`](docs/benchmarks/README.md).
+* **0 байт аллокаций в управляемой куче (GC 0 Gen0/Gen1/Gen2)** при сканировании нуль-терминатора (`MemoryMarshal.CreateReadOnlySpanFromNullTerminated`), перечислении символов `Rune`/`char`, форматировании в спаны и хешировании (`System.HashCode.AddBytes`).
+* Минимальный оверхед по сравнению с копирующим маршалингом `Marshal.PtrToStringUTF8` и `Marshal.StringToCoTaskMemUTF8`.
+* Подробные исторические отчеты и замеры доступны в папке [`docs/benchmarks/`](docs/benchmarks/README.md).
 
 ---
 

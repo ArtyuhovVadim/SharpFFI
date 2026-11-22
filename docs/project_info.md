@@ -1,32 +1,32 @@
 # Архитектура и описание проекта SharpFFI
 
 ## Главная идея и философия
-**SharpFFI** решает проблему сложного interop-взаимодействия между C/C++ и C#. Существующие генераторы часто требуют сложных и нестандартных конфигурационных файлов, а анализ C/C++ кода — это нестабильный и тяжелый процесс. 
+**SharpFFI** решает проблему сложного interop-взаимодействия между C/C++ и C#. Существующие генераторы часто требуют сложных и нестандартных конфигурационных файлов, а анализ C/C++ кода — это нестабильный и тяжелый процесс.
 
 SharpFFI «переворачивает» этот подход:
 * **C# как Source of Truth (источник истины)**: Анализируется не C/C++ код, а сам C# код. Вся конфигурация задается через C#-атрибуты (`[FixedString]`, `[FixedArray]`, `[FixedList]`, `[Handle]`), что избавляет от боли внешних конфигурационных файлов.
 * **Максимальная производительность и Zero-Allocation**: Упор на ручной контроль, маппинг памяти 1 к 1 и отсутствие скрытых аллокаций мусора (GC).
-* **Безопасность и предсказуемость**: Использование safe buffer шаблонов вместо небезопасных fixed-буферов с висячими указателями, валидация сигнатур на уровне компилятора через собственные Roslyn-анализаторы.
+* **Безопасность и предсказуемость**: Использование safe buffer шаблонов вместо небезопасных fixed-буферов с висячими указателями, полная совместимость с NativeAOT/Trimming и валидация сигнатур на уровне компилятора через собственные Roslyn-анализаторы.
 * **Лучше написать чуть больше кода в C#, но получить 100% контроль** и прозрачный API, чем бороться с черным ящиком чужого генератора.
 
 ---
 
 ## Структура решения
-Проект разбит на модули со строгим разделением ответственности:
+Проект разбит на модули со строгим разделением ответственности (рантайм-проекты таргетятся на `net10.0` и `net11.0`, анализаторы и генераторы Roslyn — на `netstandard2.0`):
 
 1. **`SharpFFI.Annotations`**
    * Содержит легковесные декларативные атрибуты для разметки структур: `[FixedString]`, `[FixedArray]`, `[FixedList]`, `[Handle]`.
    * Не содержит логики рантайма, подключается без лишних зависимостей.
 
 2. **`SharpFFI.Primitives`**
-   * Высокопроизводительные типы (примитивы) для маппинга нативных данных в C#.
+   * Высокопроизводительные примитивы и кастомные маршаллеры для маппинга нативных данных в C#.
    * **Строки**: Полная система zero-allocation строк, разделенная по кодировкам (`Utf8` и `Utf16`):
-     - `Utf8CString` / `ReadOnlyUtf8CString`, `Utf16CString` / `ReadOnlyUtf16CString`: тонкие non-owning указатели на нуль-терминированные строки.
-     - `Utf8StringView` / `ReadOnlyUtf8StringView`, `Utf16StringView` / `ReadOnlyUtf16StringView`: `ref struct` представления со спанами и расширенными методами (`GetLength`, `GetHashCode`, `IndexOf`, `Split`, `Trim`).
-     - `NativeUtf8CString` / `NativeUtf16CString`: строки, владеющие памятью в нативной куче (`NativeMemory` / `Marshal.AllocHGlobal`).
-     - `Utf8ScopedCString` / `Utf16ScopedCString`: стековый маршалинг входных строк через эвристику `stackalloc` с автоматическим fallback на нативную кучу.
-     - `Utf8CharEnumerator` / `Utf16CharEnumerator`: безаллокационные перечислители символов (`Rune`).
-   * **Булевы типы**: Примитивы с фиксированным бинарным размером (`Bool8`, `Bool32`) для корректного маппинга `bool` и `BOOL`.
+     - `Utf8CString` / `ReadOnlyUtf8CString`, `Utf16CString` / `ReadOnlyUtf16CString`: тонкие non-owning указатели на нуль-терминированные строки с `[NativeMarshalling]` (`Utf8CStringMarshaller`, `Utf16CStringMarshaller`), операторами сравнения и форматированием (`ISpanFormattable`, `IUtf8SpanFormattable`).
+     - `Utf8StringView` / `ReadOnlyUtf8StringView`, `Utf16StringView` / `ReadOnlyUtf16StringView`: `ref struct` представления со спанами, проверками (`IsAscii`, `IsValidUtf8`), методами `GetLength`, `GetHashCode` и реализацией интерфейсов (`IEquatable<T>`, `IComparable<T>`, `ISpanFormattable`, `IUtf8SpanFormattable` для generic-методов с `allows ref struct`).
+     - `NativeUtf8CString` / `NativeUtf16CString`: строки, владеющие памятью в нативной куче (`NativeMemory`), реализующие `IDisposable`, `ISpanFormattable`, `IUtf8SpanFormattable`, `ISpanParsable<T>` и `IUtf8SpanParsable<T>`.
+     - `Utf8ScopedCString` / `Utf16ScopedCString`: стековый маршалинг входных строк через `stackalloc` с автоматическим fallback на `NativeMemory`, реализацией `IDisposable`, `IEquatable<T>`, `IComparable<T>`, `ISpanFormattable` и `IUtf8SpanFormattable`.
+     - `Utf8RuneEnumerator` / `Utf16RuneEnumerator` и `Utf8CharEnumerator` / `Utf16CharEnumerator`: безаллокационные перечислители Unicode-скаляров (`Rune`) и UTF-16 кодовых единиц (`char`), поддерживающие `foreach` напрямую через `EnumerateRunes()` и `EnumerateChars()`.
+   * **Булевы типы**: ABI-совместимые примитивы с фиксированным бинарным размером (`Bool8`, `Bool32`), stateless-маршаллерами (`Bool8Marshaller`, `Bool32Marshaller`) и полным набором современных интерфейсов BCL (`IEqualityOperators`, `IComparisonOperators`, `ISpanFormattable`, `IUtf8SpanFormattable`, `ISpanParsable`, `IUtf8SpanParsable`).
 
 3. **`SharpFFI.Generators.Core`**
    * Фундамент для инкрементальных генераторов и анализаторов:
@@ -49,25 +49,25 @@ SharpFFI «переворачивает» этот подход:
    * Расширение генерации для сценариев C++.
 
 7. **`SharpFFI.Demo`**
-   * Консольное приложение, демонстрирующее сценарии использования всех примитивов и сгенерированных типов на рантаймах `netcoreapp3.1`, `net6.0`, `net10.0`.
+   * Консольное приложение, демонстрирующее сценарии использования всех примитивов и сгенерированных типов на рантаймах `net10.0` и `net11.0`.
 
 8. **`SharpFFI.Benchmarks`**
-   * Комплексный набор бенчмарков (BenchmarkDotNet) для замера скорости (CPU) и распределения памяти (GC) примитивов на различных платформах (`net6.0`, `net8.0`, `net10.0`).
+   * Комплексный набор бенчмарков (BenchmarkDotNet) для замера скорости (CPU) и распределения памяти (GC) примитивов на `net10.0` и `net11.0`.
 
 9. **`SharpFFI.Primitives.Tests`**
-   * Набор модульных тестов с полным покрытием функциональности примитивов.
+   * Набор модульных тестов с полным покрытием функциональности примитивов, операторов, форматирования, парсинга и маршаллеров.
 
 ---
 
 ## Roadmap и статус задач
 
 ### Базовые типы (Primitives & Runtime)
-* [x] Поддержка UTF-8 и UTF-16 примитивов (View, CString, NativeCString, ScopedCString, Enumerator).
-* [x] Публичные статические методы `GetLength` и `GetHashCode` в `Utf8StringView` и `Utf16StringView`.
-* [ ] Реализовать поддержку современного форматирования `IFormattable`, `ISpanFormattable`, `IUtf8SpanFormattable` (см. [TODO.md](TODO.md#6-поддержка-современного-форматирования-строк-iformattable-ispanformattable-iutf8spanformattable)).
-* [ ] Поддержка массивов строк.
-* [ ] Обеспечить полную поддержку NativeAOT.
-* [ ] Интеграция со стандартным генератором marshaller'ов (`LibraryImport`).
+* [x] Поддержка UTF-8 и UTF-16 примитивов (`StringView`, `CString`, `NativeCString`, `ScopedCString`, `RuneEnumerator`, `Utf8CharEnumerator`).
+* [x] Публичные статические методы `GetLength` и `GetHashCode` в `Utf8StringView` и `Utf16StringView` на базе современных SIMD-примитивов BCL.
+* [x] Поддержка современного форматирования и парсинга в `SharpFFI.Primitives` (`ISpanFormattable`, `IUtf8SpanFormattable`, `ISpanParsable`, `IUtf8SpanParsable`, `allows ref struct`, безаллокационная интерполяция `$"..."` и `Utf8.TryWrite`).
+* [x] Поддержка NativeAOT и Trimming (`IsAotCompatible`, `IsTrimmable`).
+* [x] Интеграция со стандартным генератором marshaller'ов (`[LibraryImport]` / `[NativeMarshalling]`): `Utf8CStringMarshaller`, `Utf16CStringMarshaller`, `Bool8Marshaller`, `Bool32Marshaller` (включая маршалинг элементов массивов и `Span<T>`).
+* [ ] Специализированные владельцы/обертки для нативных массивов строк (`char**` / `wchar_t**`).
 
 ### Кодогенерация (Source Generators)
 * [x] Генерация фиксированных строк (`[FixedString]`) с безопасным внутренним представлением без dangling pointer.
@@ -75,6 +75,7 @@ SharpFFI «переворачивает» этот подход:
 * [x] Генерация фиксированных списков (`[FixedList]`).
 * [x] Генерация Opaque Handles (`[Handle]`) со свойством `Null`.
 * [x] Вынос моделей генерации в чистые DTO без удержания `Location` / `SyntaxTree`.
+* [ ] Генерация `[InlineArray]`, `ISpanFormattable`, `IUtf8SpanFormattable` и generic math / operator интерфейсов в генераторах (см. [TODO.md](TODO.md)).
 * [ ] Поддержка вложенных структур (Nested Types) через `GetContainingTypes()`.
 * [ ] Валидация дженерик-арности для `[FixedList]` и `[FixedArray]` (`FFI0005`).
 * [ ] Запрет модификатора `readonly` для `[FixedList]` (`FFI0006`).

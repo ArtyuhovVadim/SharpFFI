@@ -23,11 +23,23 @@ public class Utf8CharEnumeratorBenchmarks
     }
 
     [Benchmark]
+    public int Foreach_Utf8StringView_RuneEnumerator()
+    {
+        var view = ReadOnlyUtf8StringView.FromUtf8Span(_utf8Bytes);
+        int sum = 0;
+        foreach (Rune r in view.EnumerateRunes())
+        {
+            sum += r.Value;
+        }
+        return sum;
+    }
+
+    [Benchmark]
     public int Foreach_Utf8StringView_CharEnumerator()
     {
         var view = ReadOnlyUtf8StringView.FromUtf8Span(_utf8Bytes);
         int sum = 0;
-        foreach (char c in view)
+        foreach (char c in view.EnumerateChars())
         {
             sum += c;
         }

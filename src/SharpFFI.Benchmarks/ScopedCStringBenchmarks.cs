@@ -47,7 +47,6 @@ public class ScopedCStringBenchmarks
     [Benchmark]
     public int Baseline_Marshal_Utf8()
     {
-#if NET6_0_OR_GREATER
         IntPtr ptr = Marshal.StringToCoTaskMemUTF8(_str);
         try
         {
@@ -57,21 +56,6 @@ public class ScopedCStringBenchmarks
         {
             Marshal.FreeCoTaskMem(ptr);
         }
-#else
-        int byteCount = Encoding.UTF8.GetByteCount(_str);
-        IntPtr ptr = Marshal.AllocHGlobal(byteCount + 1);
-        try
-        {
-            byte[] bytes = Encoding.UTF8.GetBytes(_str);
-            Marshal.Copy(bytes, 0, ptr, bytes.Length);
-            Marshal.WriteByte(ptr, byteCount, 0);
-            return byteCount;
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(ptr);
-        }
-#endif
     }
 
     [Benchmark]

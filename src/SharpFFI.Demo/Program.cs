@@ -1,4 +1,3 @@
-using System;
 using System.Text;
 using SharpFFI.Annotations;
 using SharpFFI.Primitives;
@@ -117,18 +116,18 @@ namespace SharpFFI.Demo
 
         private static void DemoUtf8Enumeration()
         {
-            Console.WriteLine("6. UTF-8 Character Enumeration");
+            Console.WriteLine("6. UTF-8 Rune Enumeration");
 
-            // Decoding UTF-8 bytes to UTF-16 chars, including multi-byte emoji
+            // Decoding UTF-8 bytes to Unicode scalar values (Rune), including multi-byte emoji
             var sampleText = "C# 🚀 FFI";
             var bytes = Encoding.UTF8.GetBytes(sampleText);
             var roView = ReadOnlyUtf8StringView.FromUtf8Span(bytes);
 
             Console.WriteLine($"Source: {sampleText}");
             Console.Write("Decoded stream: ");
-            foreach (char c in roView)
+            foreach (Rune rune in roView)
             {
-                Console.Write(char.IsSurrogate(c) ? $"'\\u{(int)c:X4}' " : $"'{c}' ");
+                Console.Write($"'{rune}' (U+{rune.Value:X4}) ");
             }
             Console.WriteLine();
         }
