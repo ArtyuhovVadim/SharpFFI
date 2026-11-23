@@ -47,6 +47,18 @@
 * **Проблема**: Генерируемые структуры `[FixedString]` пока поддерживают только стандартный `ToString()`, что приводит к аллокации `System.String` при интерполяции (`$"{fixedStr}"`), `string.Create` и `Utf8.TryWrite`.
 * **Решение**:
   1. Генерировать реализацию `ISpanFormattable` и `IUtf8SpanFormattable` в `FixedStringGenerator` с делегированием в `AsReadOnlyView().TryFormat(...)`.
-  2. Перевести внутренние буферы генерируемых структур (`FixedString`, `FixedArray`, `FixedList`) на `[InlineArray]`.
+  2. Перевести внутренний буфер `FixedString` на `[InlineArray]`.
+
+---
+
+### 7. Интеграция `FixedArrayGenerator` и `FixedListGenerator` с `[InlineArray]`, `IInlineArray` и `InlineListView`
+* **Статус**: В `SharpFFI.Primitives.Collections` уже реализованы `IInlineArray<TSelf, TItem>`, готовые буферы `InlineBuffer2<T>`–`InlineBuffer256<T>`, `InlineList<TItem, TBuffer>` и универсальная вьюшка `InlineListView<TItem>`.
+* **Проблема**:
+  1. `FixedArrayGenerator` и `FixedListGenerator` всё ещё генерируют вложенную структуру `Buffer` с полями `Item0..ItemN` вместо `[InlineArray(N)]`.
+  2. Структуры с `[FixedArray(N)]` не реализуют `IInlineArray<TSelf, T>`, поэтому их нельзя использовать как буфер `TBuffer` в `InlineList<T, TBuffer>`.
+  3. Структуры с `[FixedList(N)]` не предоставляют метод `AsView()` для проекции в универсальную `InlineListView<T>`, а в `Insert(int index, in T item)` в генераторе отсутствует защита от self-aliasing (`var itemCopy = item;` перед сдвигом элементов).
+* **Решение**:
+  1. Перевести `FixedArrayGenerator` на `[InlineArray(Length)]` и генерировать реализацию `IInlineArray<TSelf, T>`, чтобы кастомный буфер любого размера объявлялся в одну строку (`[FixedArray(12)] public partial struct Buffer12<T>;`).
+  2. Перевести внутренний буфер `FixedListGenerator` на `[InlineArray(Capacity)]`, добавить `[UnscopedRef] public InlineListView<T> AsView()` (при 32-битном счётчике `_count`) и синхронизировать безопасность методов (`Insert` с self-aliasing / overlap, `GetPinnableReference`) с `InlineList`.
 
 ---

@@ -28,6 +28,10 @@ SharpFFI «переворачивает» этот подход:
      - `Utf8ScopedCString` / `Utf16ScopedCString`: стековый маршалинг входных строк через `stackalloc` с автоматическим fallback на `NativeMemory`, реализацией `IDisposable`, `IEquatable<T>`, `IComparable<T>`, `ISpanFormattable` и `IUtf8SpanFormattable`.
      - `Utf8RuneEnumerator` / `Utf16RuneEnumerator`, `Utf8CharEnumerator` / `Utf16CharEnumerator` и `Utf8LineEnumerator`: безаллокационные перечислители Unicode-скаляров (`Rune`), UTF-16 кодовых единиц (`char`) и строк текста (`EnumerateLines()`), поддерживающие `foreach` напрямую.
    * **Булевы типы**: ABI-совместимые примитивы с фиксированным бинарным размером (`Bool8`, `Bool32`), stateless-маршаллерами (`Bool8Marshaller`, `Bool32Marshaller`) и полным набором современных интерфейсов BCL (`IEqualityOperators`, `IComparisonOperators`, `ISpanFormattable`, `IUtf8SpanFormattable`, `ISpanParsable`, `IUtf8SpanParsable`).
+   * **Инлайн-коллекции (`SharpFFI.Primitives.Collections`)**: Безаллокационные коллекции фиксированной ёмкости для прикладных структур данных и FFI:
+     - `IInlineArray<TSelf, TItem>` и набор готовых буферов `InlineBuffer2<T>`–`InlineBuffer256<T>` на базе `[InlineArray]`.
+     - `InlineList<TItem, TBuffer>` (+ `InlineListBuilder`): список переменной длины с инлайн-буфером внутри самого значения (подходит как для `unmanaged`, так и для ссылочных GC-типов с автоматической очисткой удалённых слотов), поддержкой выражений коллекций `[...]`, `fixed` (`GetPinnableReference`) и проекции `.AsView()`.
+     - `InlineListView<TItem>` (+ фабрика `InlineListView`): универсальная `readonly ref struct` проекция поверх произвольного `Span<TItem>` и внешнего счётчика (`ref int` / `ref uint` или сырых указателей `TItem*` + `int*` / `uint*`), стирающая тип `TBuffer` и позволяющая работать напрямую поверх `InlineList`, `stackalloc`, массивов и нативных C/C++ структур.
 
 3. **`SharpFFI.Generators.Core`**
    * Фундамент для инкрементальных генераторов и анализаторов:
@@ -70,6 +74,7 @@ SharpFFI «переворачивает» этот подход:
 * [x] Интеграция со стандартным генератором marshaller'ов (`[LibraryImport]` / `[NativeMarshalling]`): `Utf8StringMarshaller`, `Utf8CStringMarshaller`, `Utf16CStringMarshaller`, `Bool8Marshaller`, `Bool32Marshaller` (включая маршалинг элементов массивов и `Span<T>`).
 * [x] Управляемая неизменяемая нуль-терминированная строка `Utf8String` с zero-copy пиннингом и конвертацией `.ToUtf8String()`.
 * [x] Полная поддержка методов расширения стандартной библиотеки (`Utf8StringViewExtensions`, `Utf16StringViewExtensions`), `Utf8LineEnumerator` и `GetPinnableReference()` для всех `StringView`.
+* [x] Безаллокационные инлайн-коллекции в `SharpFFI.Primitives.Collections`: `IInlineArray<TSelf, TItem>`, `InlineBuffer2<T>`–`InlineBuffer256<T>`, `InlineList<TItem, TBuffer>` и универсальная вьюшка `InlineListView<TItem>`.
 * [ ] Специализированные владельцы/обертки для нативных массивов строк (`char**` / `wchar_t**`).
 
 ### Кодогенерация (Source Generators)
@@ -78,7 +83,7 @@ SharpFFI «переворачивает» этот подход:
 * [x] Генерация фиксированных списков (`[FixedList]`).
 * [x] Генерация Opaque Handles (`[Handle]`) со свойством `Null`.
 * [x] Вынос моделей генерации в чистые DTO без удержания `Location` / `SyntaxTree`.
-* [ ] Генерация `[InlineArray]`, `ISpanFormattable`, `IUtf8SpanFormattable` и generic math / operator интерфейсов в генераторах (см. [TODO.md](TODO.md)).
+* [ ] Перевод генераторов на `[InlineArray]`, интеграция `[FixedArray]` с `IInlineArray`, `[FixedList]` с `InlineListView` (`.AsView()`), а также `ISpanFormattable` / `IUtf8SpanFormattable` в `[FixedString]` (см. [TODO.md](TODO.md)).
 * [ ] Поддержка вложенных структур (Nested Types) через `GetContainingTypes()`.
 * [ ] Валидация дженерик-арности для `[FixedList]` и `[FixedArray]` (`FFI0005`).
 * [ ] Запрет модификатора `readonly` для `[FixedList]` (`FFI0006`).

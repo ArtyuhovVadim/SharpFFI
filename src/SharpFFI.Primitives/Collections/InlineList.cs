@@ -1,0 +1,649 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace SharpFFI.Primitives.Collections;
+
+/// <summary>
+/// A zero-allocation, variable-length list backed by an inline fixed-capacity buffer.
+/// </summary>
+/// <typeparam name="TItem">The element type.</typeparam>
+/// <typeparam name="TBuffer">The inline buffer struct implementing <see cref="IInlineArray{TSelf, TItem}"/>.</typeparam>
+/// <remarks>
+/// <list type="bullet">
+/// <item><description><b>Pass by reference:</b> Embeds the entire <typeparamref name="TBuffer"/> inline; pass by <c>in</c> or <c>ref</c> on hot paths, or project via <see cref="AsView"/> to erase <typeparamref name="TBuffer"/> and avoid copying the buffer.</description></item>
+/// <item><description><b>Read-only by default:</b> Non-mutating members are <c>readonly</c> (no defensive copies), and <c>this[int]</c> returns <c>ref readonly</c> — use <see cref="GetMutRef"/> or <see cref="AsSpan"/> to mutate elements in place.</description></item>
+/// <item><description><b>Span queries &amp; lifetime:</b> Use <see cref="AsReadOnlySpan"/> with <see cref="MemoryExtensions"/> for search/equality (<c>Contains</c>, <c>IndexOf</c>, <c>SequenceEqual</c>). Returned <c>ref</c>s, views, and spans point into this variable's inline storage, must not outlive it, and are not thread-safe.</description></item>
+/// </list>
+/// </remarks>
+[CollectionBuilder(typeof(InlineListBuilder), nameof(InlineListBuilder.Create))]
+[DebuggerDisplay("{ToString(),raw}")]
+[StructLayout(LayoutKind.Sequential)]
+public struct InlineList<TItem, TBuffer> where TBuffer : struct, IInlineArray<TBuffer, TItem>
+{
+    private TBuffer _buffer;
+
+    private int _count;
+
+    /// <summary>
+    /// Gets an empty list (<c>default</c>), zero-initializing the entire inline buffer.
+    /// </summary>
+    /// <remarks>
+    /// Complexity: <c>O(Capacity)</c>. Prefer <c>[]</c> when <typeparamref name="TItem"/> has no GC references to skip zeroing unused slots (<c>O(1)</c>).
+    /// </remarks>
+    public static InlineList<TItem, TBuffer> Empty
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => default;
+    }
+
+    /// <summary>
+    /// Initializes a list by copying elements from <paramref name="items"/>.
+    /// </summary>
+    /// <param name="items">The initial elements to copy into the list.</param>
+    /// <exception cref="InvalidOperationException"><paramref name="items"/> exceeds <see cref="Capacity"/>.</exception>
+    /// <remarks>
+    /// Complexity: <c>O(items.Length)</c> without GC references (skips zeroing unused slots), or <c>O(Capacity)</c> when <typeparamref name="TItem"/> contains GC references.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public InlineList(scoped ReadOnlySpan<TItem> items)
+    {
+        if (items.Length > TBuffer.Length)
+            ThrowCapacityExceeded();
+
+        if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
+            _buffer = default;
+        else
+            Unsafe.SkipInit(out _buffer);
+
+        _count = items.Length;
+        items.CopyTo(TBuffer.AsSpan(ref _buffer, items.Length));
+    }
+
+    /// <summary>
+    /// Gets the number of elements in the list.
+    /// </summary>
+    public readonly int Count
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _count;
+    }
+
+    /// <summary>
+    /// Gets the maximum number of elements the list can hold.
+    /// </summary>
+    public static int Capacity
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => TBuffer.Length;
+    }
+
+    /// <summary>
+    /// Gets the number of unused element slots remaining before reaching <see cref="Capacity"/>.
+    /// </summary>
+    public readonly int RemainingCapacity
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => TBuffer.Length - _count;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the list is empty (<c>Count == 0</c>).
+    /// </summary>
+    public readonly bool IsEmpty
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _count == 0;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the list has reached <see cref="Capacity"/>.
+    /// </summary>
+    public readonly bool IsFull
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _count >= TBuffer.Length;
+    }
+
+    /// <summary>
+    /// Gets a read-only reference to the element at <paramref name="index"/>.
+    /// </summary>
+    /// <param name="index">The zero-based index of the element to retrieve.</param>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is outside <c>[0..Count)</c>.</exception>
+    /// <remarks>
+    /// Complexity: <c>O(1)</c>. Supports <c>^index</c> syntax; use <see cref="GetMutRef"/> to mutate an element in place.
+    /// </remarks>
+    [UnscopedRef]
+    public readonly ref readonly TItem this[int index]
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get
+        {
+            EnsureElementIndex(index);
+            return ref TBuffer.GetReadOnlyItemRef(in _buffer, index);
+        }
+    }
+
+    /// <summary>
+    /// Returns a mutable reference to the element at <paramref name="index"/>.
+    /// </summary>
+    /// <param name="index">The zero-based index of the element to retrieve.</param>
+    /// <returns>A mutable reference to the element at <paramref name="index"/>.</returns>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is outside <c>[0..Count)</c>.</exception>
+    /// <remarks>Complexity: <c>O(1)</c>.</remarks>
+    [UnscopedRef]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref TItem GetMutRef(int index)
+    {
+        EnsureElementIndex(index);
+        return ref TBuffer.GetItemRef(ref _buffer, index);
+    }
+
+    /// <summary>
+    /// Reserves an uninitialized slot at the end of the list and returns a mutable reference to it.
+    /// </summary>
+    /// <returns>A mutable reference to the newly reserved slot.</returns>
+    /// <exception cref="InvalidOperationException">The list is full.</exception>
+    /// <remarks>
+    /// Complexity: <c>O(1)</c>. For types without GC references, the slot is not cleared and may contain stale or uninitialized data — overwrite the entire element.
+    /// </remarks>
+    [UnscopedRef]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref TItem Append()
+    {
+        EnsureNotFull();
+
+        return ref TBuffer.GetItemRef(ref _buffer, _count++);
+    }
+
+    /// <summary>
+    /// Appends <paramref name="item"/> to the end of the list.
+    /// </summary>
+    /// <param name="item">The element to append.</param>
+    /// <exception cref="InvalidOperationException">The list is full.</exception>
+    /// <remarks>Complexity: <c>O(1)</c>. Safe when <paramref name="item"/> aliases an element in this list.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Append(scoped in TItem item)
+    {
+        EnsureNotFull();
+
+        TBuffer.GetItemRef(ref _buffer, _count++) = item;
+    }
+
+    /// <summary>
+    /// Appends <paramref name="item"/> if capacity permits.
+    /// </summary>
+    /// <param name="item">The element to append.</param>
+    /// <returns><see langword="true"/> if appended; <see langword="false"/> if the list is full.</returns>
+    /// <remarks>Complexity: <c>O(1)</c>.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryAppend(scoped in TItem item)
+    {
+        if (IsFull)
+            return false;
+
+        TBuffer.GetItemRef(ref _buffer, _count++) = item;
+        return true;
+    }
+
+    /// <summary>
+    /// Appends <paramref name="items"/> to the end of the list.
+    /// </summary>
+    /// <param name="items">The elements to append.</param>
+    /// <exception cref="InvalidOperationException">Remaining capacity is insufficient.</exception>
+    /// <remarks>Complexity: <c>O(items.Length)</c>. Safe when <paramref name="items"/> slices this list.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Append(scoped ReadOnlySpan<TItem> items)
+    {
+        EnsureHasCapacityFor(items.Length);
+
+        items.CopyTo(TBuffer.AsSpan(ref _buffer, _count, items.Length));
+        _count += items.Length;
+    }
+
+    /// <summary>
+    /// Appends <paramref name="items"/> to the end of the list if remaining capacity permits.
+    /// </summary>
+    /// <param name="items">The elements to append.</param>
+    /// <returns><see langword="true"/> if all elements were appended; <see langword="false"/> if remaining capacity is insufficient.</returns>
+    /// <remarks>Complexity: <c>O(items.Length)</c> on success, or <c>O(1)</c> if capacity is insufficient. Safe when <paramref name="items"/> slices this list.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryAppend(scoped ReadOnlySpan<TItem> items)
+    {
+        if ((long)(uint)items.Length + (uint)_count > TBuffer.Length)
+            return false;
+
+        items.CopyTo(TBuffer.AsSpan(ref _buffer, _count, items.Length));
+        _count += items.Length;
+        return true;
+    }
+
+    /// <summary>
+    /// Reserves <paramref name="count"/> uninitialized slots at the end of the list and returns a mutable span over them.
+    /// </summary>
+    /// <param name="count">The number of slots to reserve.</param>
+    /// <returns>A mutable span over the reserved slots.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="count"/> is negative or exceeds remaining capacity.</exception>
+    /// <remarks>
+    /// Complexity: <c>O(1)</c>. For types without GC references, the span may contain stale or uninitialized data — initialize all elements.
+    /// </remarks>
+    [UnscopedRef]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Span<TItem> AppendUninitialized(int count)
+    {
+        EnsureHasCapacityFor(count);
+
+        var uninitialized = TBuffer.AsSpan(ref _buffer, _count, count);
+        _count += count;
+
+        return uninitialized;
+    }
+
+    /// <summary>
+    /// Inserts <paramref name="item"/> at <paramref name="index"/>, shifting subsequent elements right.
+    /// </summary>
+    /// <param name="index">The zero-based insertion index in <c>[0..Count]</c>.</param>
+    /// <param name="item">The element to insert.</param>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is outside <c>[0..Count]</c>.</exception>
+    /// <exception cref="InvalidOperationException">The list is full.</exception>
+    /// <remarks>
+    /// Complexity: <c>O(1)</c> at <c>index == Count</c>; otherwise <c>O(Count - index)</c>. Safe against self-aliasing.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Insert(int index, scoped in TItem item)
+    {
+        EnsureInsertionIndex(index);
+        EnsureNotFull();
+
+        var count = _count;
+        _count = count + 1;
+
+        if (index == count)
+        {
+            TBuffer.GetItemRef(ref _buffer, count) = item;
+            return;
+        }
+
+        var itemCopy = item;
+        var moveCount = count - index;
+
+        TBuffer.AsSpan(ref _buffer, index, moveCount).CopyTo(TBuffer.AsSpan(ref _buffer, index + 1, moveCount));
+        TBuffer.GetItemRef(ref _buffer, index) = itemCopy;
+    }
+
+    /// <summary>
+    /// Inserts <paramref name="items"/> at <paramref name="index"/>, shifting subsequent elements right.
+    /// </summary>
+    /// <param name="index">The zero-based insertion index in <c>[0..Count]</c>.</param>
+    /// <param name="items">The elements to insert.</param>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is outside <c>[0..Count]</c>.</exception>
+    /// <exception cref="InvalidOperationException">Remaining capacity is insufficient.</exception>
+    /// <remarks>
+    /// Complexity: <c>O(1)</c> when empty; otherwise <c>O((Count - index) + items.Length)</c>. Self-overlapping slices are handled safely via a stack copy.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Insert(int index, scoped ReadOnlySpan<TItem> items)
+    {
+        EnsureInsertionIndex(index);
+
+        if (items.IsEmpty)
+            return;
+
+        EnsureHasCapacityFor(items.Length);
+
+        if (items.Overlaps(AsReadOnlySpan()))
+        {
+            InsertOverlapping(index, items);
+            return;
+        }
+
+        InsertNoOverlap(index, items);
+    }
+
+    /// <summary>
+    /// Removes and returns the last element.
+    /// </summary>
+    /// <returns>The removed element.</returns>
+    /// <exception cref="IndexOutOfRangeException">The list is empty.</exception>
+    /// <remarks>Complexity: <c>O(1)</c>.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public TItem Pop()
+    {
+        EnsureNotEmpty();
+
+        ref var item = ref TBuffer.GetItemRef(ref _buffer, --_count);
+
+        if (!RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
+            return item;
+
+        var result = item;
+        item = default!;
+
+        return result;
+    }
+
+    /// <summary>
+    /// Removes and returns the last element if the list is non-empty.
+    /// </summary>
+    /// <param name="item">When this method returns, contains the removed element if non-empty; otherwise, <see langword="default"/>.</param>
+    /// <returns><see langword="true"/> if an element was removed; <see langword="false"/> if empty.</returns>
+    /// <remarks>Complexity: <c>O(1)</c>.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryPop([MaybeNullWhen(false)] out TItem item)
+    {
+        if (IsEmpty)
+        {
+            item = default!;
+            return false;
+        }
+
+        ref var element = ref TBuffer.GetItemRef(ref _buffer, --_count);
+        item = element;
+        if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
+            element = default!;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Removes <paramref name="count"/> elements from the end of the list.
+    /// </summary>
+    /// <param name="count">The number of elements to remove.</param>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="count"/> is outside <c>[0..Count]</c>.</exception>
+    /// <remarks>Complexity: <c>O(1)</c> without GC references, or <c>O(count)</c> when clearing GC references.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Pop(int count)
+    {
+        EnsureCountForPop(count);
+
+        var newCount = _count - count;
+        _count = newCount;
+
+        if (!RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
+            return;
+
+        TBuffer.AsSpan(ref _buffer, newCount, count).Clear();
+    }
+
+    /// <summary>
+    /// Removes the element at <paramref name="index"/>, shifting subsequent elements left.
+    /// </summary>
+    /// <param name="index">The zero-based index of the element to remove.</param>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is outside <c>[0..Count)</c>.</exception>
+    /// <remarks>
+    /// Complexity: <c>O(Count - index)</c> (<c>O(1)</c> at the end). Use <see cref="RemoveSwap"/> for <c>O(1)</c> unordered removal.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void RemoveAt(int index)
+    {
+        EnsureElementIndex(index);
+
+        var moveCount = _count - index - 1;
+
+        if (moveCount > 0)
+            TBuffer.AsSpan(ref _buffer, index + 1, moveCount).CopyTo(TBuffer.AsSpan(ref _buffer, index, moveCount));
+
+        var newCount = _count - 1;
+        _count = newCount;
+
+        if (!RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
+            return;
+
+        TBuffer.GetItemRef(ref _buffer, newCount) = default!;
+    }
+
+    /// <summary>
+    /// Removes <paramref name="count"/> elements starting at <paramref name="index"/>, shifting subsequent elements left.
+    /// </summary>
+    /// <param name="index">The zero-based starting index.</param>
+    /// <param name="count">The number of elements to remove.</param>
+    /// <exception cref="IndexOutOfRangeException">The range exceeds <c>[0..Count)</c>.</exception>
+    /// <remarks>
+    /// Complexity: <c>O(Count - index - count)</c> without GC references, or <c>O(Count - index)</c> with GC references.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void RemoveRange(int index, int count)
+    {
+        EnsureRange(index, count);
+
+        if (count == 0)
+            return;
+
+        var moveCount = _count - index - count;
+
+        if (moveCount > 0)
+            TBuffer.AsSpan(ref _buffer, index + count, moveCount).CopyTo(TBuffer.AsSpan(ref _buffer, index, moveCount));
+
+        var newCount = _count - count;
+        _count = newCount;
+
+        if (!RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
+            return;
+
+        TBuffer.AsSpan(ref _buffer, newCount, count).Clear();
+    }
+
+    /// <summary>
+    /// Removes and returns the element at <paramref name="index"/> by moving the last element into its slot (does not preserve order).
+    /// </summary>
+    /// <param name="index">The zero-based index of the element to remove.</param>
+    /// <returns>The removed element.</returns>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is outside <c>[0..Count)</c>.</exception>
+    /// <remarks>Complexity: <c>O(1)</c>.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public TItem RemoveSwap(int index)
+    {
+        EnsureElementIndex(index);
+
+        var newCount = _count - 1;
+        _count = newCount;
+        ref var target = ref TBuffer.GetItemRef(ref _buffer, index);
+        var removed = target;
+
+        if (index != newCount)
+        {
+            ref var last = ref TBuffer.GetItemRef(ref _buffer, newCount);
+            target = last;
+
+            if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
+                last = default!;
+        }
+        else if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
+        {
+            target = default!;
+        }
+
+        return removed;
+    }
+
+    /// <summary>
+    /// Removes all elements from the list.
+    /// </summary>
+    /// <remarks>Complexity: <c>O(1)</c> without GC references, or <c>O(Count)</c> when clearing GC references.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Clear()
+    {
+        if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
+            AsSpan().Clear();
+
+        _count = 0;
+    }
+
+    /// <summary>
+    /// Returns a universal <see cref="InlineListView{TItem}"/> over this list's inline buffer and count, erasing <typeparamref name="TBuffer"/>.
+    /// </summary>
+    /// <returns>A mutable <see cref="InlineListView{TItem}"/> bound to this list.</returns>
+    [UnscopedRef]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public InlineListView<TItem> AsView() => new(TBuffer.AsSpan(ref _buffer, TBuffer.Length), ref _count);
+
+    /// <summary>
+    /// Returns a mutable span over the active elements (<c>[0..Count)</c>).
+    /// </summary>
+    /// <returns>A mutable span over the active elements.</returns>
+    [UnscopedRef]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Span<TItem> AsSpan() => TBuffer.AsSpan(ref _buffer, _count);
+
+    /// <summary>
+    /// Returns a read-only span over the active elements (<c>[0..Count)</c>).
+    /// </summary>
+    /// <returns>A read-only span over the active elements.</returns>
+    /// <remarks>Prefer over <c>list[..]</c> (skips bounds checking).</remarks>
+    [UnscopedRef]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly ReadOnlySpan<TItem> AsReadOnlySpan() => TBuffer.AsReadOnlySpan(in _buffer, _count);
+
+    /// <summary>
+    /// Returns a read-only span over <c>[start..Count)</c>.
+    /// </summary>
+    /// <param name="start">The zero-based start index.</param>
+    /// <returns>A read-only span over the requested slice.</returns>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="start"/> is outside <c>[0..Count]</c>.</exception>
+    /// <remarks>Prefer over <c>list[start..]</c> (single bounds check).</remarks>
+    [UnscopedRef]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly ReadOnlySpan<TItem> Slice(int start)
+    {
+        EnsureStartIndex(start);
+        return TBuffer.AsReadOnlySpan(in _buffer, start, _count - start);
+    }
+
+    /// <summary>
+    /// Returns a read-only span of <paramref name="length"/> elements starting at <paramref name="start"/>.
+    /// </summary>
+    /// <param name="start">The zero-based start index.</param>
+    /// <param name="length">The number of elements in the slice.</param>
+    /// <returns>A read-only span over the requested slice.</returns>
+    /// <exception cref="IndexOutOfRangeException">The range exceeds <c>[0..Count)</c>.</exception>
+    [UnscopedRef]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly ReadOnlySpan<TItem> Slice(int start, int length)
+    {
+        EnsureRange(start, length);
+        return TBuffer.AsReadOnlySpan(in _buffer, start, length);
+    }
+
+    /// <summary>
+    /// Copies all active elements to <paramref name="destination"/>.
+    /// </summary>
+    /// <param name="destination">The target span.</param>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> is shorter than <see cref="Count"/>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly void CopyTo(scoped Span<TItem> destination) => AsReadOnlySpan().CopyTo(destination);
+
+    /// <summary>
+    /// Copies all active elements to <paramref name="destination"/> if it is large enough.
+    /// </summary>
+    /// <param name="destination">The target span.</param>
+    /// <returns><see langword="true"/> if copied; <see langword="false"/> if <paramref name="destination"/> is shorter than <see cref="Count"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly bool TryCopyTo(scoped Span<TItem> destination) => AsReadOnlySpan().TryCopyTo(destination);
+
+    /// <summary>
+    /// Returns a read-only reference to the first active element, or a null reference if empty, for use with the <see langword="fixed"/> statement.
+    /// </summary>
+    /// <returns>A read-only reference to element <c>0</c>, or a null reference if <see cref="IsEmpty"/> is <see langword="true"/>.</returns>
+    [UnscopedRef]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly ref readonly TItem GetPinnableReference() => ref AsReadOnlySpan().GetPinnableReference();
+
+    /// <summary>
+    /// Returns a zero-allocation read-only enumerator (supports <c>foreach (ref readonly var item in list)</c>).
+    /// </summary>
+    /// <returns>A span enumerator over the active elements.</returns>
+    [UnscopedRef]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly ReadOnlySpan<TItem>.Enumerator GetEnumerator() => AsReadOnlySpan().GetEnumerator();
+
+    /// <summary>
+    /// Returns a diagnostic string formatted as <c>InlineList&lt;TItem&gt;[Count/Capacity]</c> (allocates).
+    /// </summary>
+    /// <returns>A diagnostic string representation of this list.</returns>
+    public readonly override string ToString() => $"InlineList<{typeof(TItem).Name}>[{_count}/{Capacity}]";
+
+    // [NoInlining] keeps the temporary InlineList buffer out of hot callers' stack frames.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void InsertOverlapping(int index, scoped ReadOnlySpan<TItem> items)
+    {
+        var temp = new InlineList<TItem, TBuffer>(items);
+        InsertNoOverlap(index, temp.AsReadOnlySpan());
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void InsertNoOverlap(int index, scoped ReadOnlySpan<TItem> items)
+    {
+        var moveCount = _count - index;
+
+        if (moveCount > 0)
+            TBuffer.AsSpan(ref _buffer, index, moveCount).CopyTo(TBuffer.AsSpan(ref _buffer, index + items.Length, moveCount));
+
+        items.CopyTo(TBuffer.AsSpan(ref _buffer, index, items.Length));
+        _count += items.Length;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private readonly void EnsureNotFull()
+    {
+        if (IsFull)
+            ThrowCapacityExceeded();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private readonly void EnsureHasCapacityFor(int additionalCount)
+    {
+        if ((long)(uint)additionalCount + (uint)_count > TBuffer.Length)
+            ThrowCapacityExceeded();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private readonly void EnsureElementIndex(int index)
+    {
+        if ((uint)index >= (uint)_count)
+            ThrowIndexOutOfRange();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private readonly void EnsureInsertionIndex(int index)
+    {
+        if ((uint)index > (uint)_count)
+            ThrowIndexOutOfRange();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private readonly void EnsureStartIndex(int start)
+    {
+        if ((uint)start > (uint)_count)
+            ThrowIndexOutOfRange();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private readonly void EnsureRange(int start, int length)
+    {
+        if ((ulong)(uint)start + (uint)length > (uint)_count)
+            ThrowIndexOutOfRange();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private readonly void EnsureNotEmpty()
+    {
+        if (IsEmpty)
+            ThrowIndexOutOfRange();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private readonly void EnsureCountForPop(int count)
+    {
+        if ((uint)count > (uint)_count)
+            ThrowIndexOutOfRange();
+    }
+
+    [DoesNotReturn]
+    private static void ThrowIndexOutOfRange() => throw new IndexOutOfRangeException("Index was outside the bounds of the InlineList<T>.");
+
+    [DoesNotReturn]
+    private static void ThrowCapacityExceeded() => throw new InvalidOperationException("Item count exceeds the capacity of InlineList<T>.");
+}

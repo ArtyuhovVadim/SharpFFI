@@ -16,7 +16,7 @@
 * 🛡️ **Безопасное внутреннее представление и NativeAOT**: Защита от dangling pointer (висячих указателей), полная совместимость с Trimming и NativeAOT (`IsAotCompatible`, `IsTrimmable`).
 * ⚡ **Инкрементальные генераторы Roslyn (`IIncrementalGenerator`)**: Мгновенная кодогенерация с поддержкой кэширования и минимальным потреблением памяти в IDE.
 * 🔍 **Встроенные Roslyn-анализаторы и CodeFixes**: Проверка правил модификаторов типов и корректности объявления структур на этапе компиляции с автоматическими исправлениями.
-* 📦 **Полная экосистема UTF-8 и UTF-16**: Управляемая компактная строка `Utf8String` для обычного C#-кода и FFI, представления `StringView` с полным набором методов расширения стандартной библиотеки (`MemoryExtensions`), строковые примитивы (`CString`, `NativeCString`, `ScopedCString`), перечислители (`RuneEnumerator`, `CharEnumerator`, `Utf8LineEnumerator`) и булевы примитивы (`Bool8`, `Bool32`).
+* 📦 **Полная экосистема примитивов (UTF-8 / UTF-16, инлайн-коллекции, булевы типы)**: Управляемая компактная строка `Utf8String`, представления `StringView` с полным набором методов расширения стандартной библиотеки (`MemoryExtensions`), строковые примитивы (`CString`, `NativeCString`, `ScopedCString`), инлайн-списки без аллокаций (`InlineList<T, TBuffer>`, универсальная вьюшка `InlineListView<T>`, `InlineBuffer2..256<T>`), перечислители (`RuneEnumerator`, `CharEnumerator`, `Utf8LineEnumerator`) и булевы примитивы (`Bool8`, `Bool32`).
 * 🎯 **Современный стек .NET и C#**: Таргетинг рантайм-библиотек на `net10.0` и `net11.0` (C# 15, блоки `extension`) с использованием аппаратной векторизации BCL (`MemoryMarshal`, `SearchValues`, `Ascii`, `Utf8`, `Rune`, `HashCode`).
 
 ---
@@ -128,7 +128,8 @@ if (handle.IsNull)
 * **`Utf8StringView` / `Utf16StringView` (+ `ReadOnly*`)**: безаллокационные `ref struct` представления с поддержкой `fixed` (`GetPinnableReference`), валидацией (`IsAscii`, `IsValidUtf8`), `ISpanFormattable` / `IUtf8SpanFormattable` и полным паритетом методов расширения стандартной библиотеки (`IndexOf*`, `Contains*`, `StartsWith` / `EndsWith`, `Trim*`, `Split*`, `EnumerateLines`, `ToUpper*` / `ToLower*`, `Replace*`, `TryWrite`, `SearchValues`, `StringComparison`).
 * **`Utf8CString` / `ReadOnlyUtf8CString` и `Utf16CString` / `ReadOnlyUtf16CString`**: non-owning обертки над `char*` / `wchar_t*` с атрибутом `[NativeMarshalling]` для прямой передачи в `[LibraryImport]`.
 * **`NativeUtf8CString` / `NativeUtf16CString`**: нуль-терминированные строки со стабильным адресом в нативной куче (`NativeMemory`) для долгоживущих C-структур и асинхронного нативного кода (`IDisposable`, `ISpanParsable<T>`, `IUtf8SpanParsable<T>`).
-* **`Utf8ScopedCString` / `Utf16ScopedCString`**: одноразовый маршалинг UTF-16 `string` или `Span` в стековый буфер `stackalloc` с автоматическим fallback на нативную кучу при переполнении:
+* **`Utf8ScopedCString` / `Utf16ScopedCString`**: одноразовый маршалинг UTF-16 `string` или `Span` в стековый буфер `stackalloc` с автоматическим fallback на нативную кучу при переполнении.
+* **`InlineList<T, TBuffer>` и `InlineListView<T>` (`SharpFFI.Primitives.Collections`)**: безаллокационный список переменной длины с инлайн-буфером (`IInlineArray<TSelf, T>`, готовые `InlineBuffer2<T>`–`InlineBuffer256<T>`), поддержкой литералов `[...]`, `fixed` и универсальной `ref struct` вьюшкой `InlineListView<T>`, работающей поверх `InlineList`, `stackalloc`, массивов и C/C++ структур (`Span<T>` + `ref int` / `ref uint`):
 
 ```csharp
 using System.Runtime.InteropServices;
