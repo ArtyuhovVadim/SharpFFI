@@ -275,6 +275,12 @@ public readonly unsafe struct Utf8String :
             : default;
     }
 
+    internal ReadOnlySpan<byte> NullTerminatedSpan
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _bytes ?? EmptyBytes;
+    }
+
     /// <summary>
     /// Gets a read-only reference to the UTF-8 byte at the specified index.
     /// </summary>

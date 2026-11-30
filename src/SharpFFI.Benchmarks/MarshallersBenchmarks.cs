@@ -211,7 +211,7 @@ public unsafe class MarshallersBenchmarks
         return ConsumeUtf8(Utf8CStringMarshaller.ReadOnly.ConvertToUnmanaged(scoped));
     }
 
-    // 3. SharpFFI Utf8StringMarshaller non-pinnable (ConvertToUnmanaged + Free) & ConvertToManaged vs BCL
+    // 3. SharpFFI Utf8StringMarshaller non-pinnable ElementIn (ConvertToUnmanaged + Free) & ReadOnlyUtf8CString -> Utf8String vs BCL
     [Benchmark]
     public byte SharpUtf8String_NonPinnable_AllocFree_16()
     {
@@ -241,16 +241,16 @@ public unsafe class MarshallersBenchmarks
     }
 
     [Benchmark]
-    public Utf8String SharpUtf8String_ConvertToManaged_16()
-        => SharpUtf8StringMarshaller.ConvertToManaged(_nativeUtf8Ptr16);
+    public Utf8String SharpUtf8String_FromReturnedCString_16()
+        => Utf8CStringMarshaller.ReadOnly.ConvertToManaged(_nativeUtf8Ptr16).ToUtf8String();
 
     [Benchmark]
     public string? BclUtf8StringMarshaller_ConvertToManaged_16()
         => BclUtf8StringMarshaller.ConvertToManaged(_nativeUtf8Ptr16);
 
     [Benchmark]
-    public Utf8String SharpUtf8String_ConvertToManaged_256()
-        => SharpUtf8StringMarshaller.ConvertToManaged(_nativeUtf8Ptr256);
+    public Utf8String SharpUtf8String_FromReturnedCString_256()
+        => Utf8CStringMarshaller.ReadOnly.ConvertToManaged(_nativeUtf8Ptr256).ToUtf8String();
 
     [Benchmark]
     public string? BclUtf8StringMarshaller_ConvertToManaged_256()

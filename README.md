@@ -12,7 +12,7 @@
 ## Ключевые возможности
 
 * 🚀 **Zero-Allocation маршалинг и форматирование**: Прямая работа с нативными буферами через `Span<T>` и `ReadOnlySpan<T>`, реализация `ISpanFormattable` и `IUtf8SpanFormattable` (включая `ref struct` через `allows ref struct`) и безаллокационная строковая интерполяция (`$"..."` и `Utf8.TryWrite`).
-* 🔌 **Интеграция с `[LibraryImport]`**: Встроенные маршаллеры (`Utf8StringMarshaller` с zero-copy пиннингом, `Utf8CStringMarshaller`, `Utf16CStringMarshaller`, `Bool8Marshaller`, `Bool32Marshaller`) с поддержкой режимов `In`, `Ref`, `Out`, `Return` и элементов коллекций/спанов.
+* 🔌 **Интеграция с `[LibraryImport]`**: Встроенные маршаллеры (`Utf8StringMarshaller` с zero-copy пиннингом для входных параметров, `NativeUtf8CStringMarshaller` / `NativeUtf16CStringMarshaller` с защитой от преждевременной финализации, а также non-owning `Utf8CStringMarshaller`, `Utf16CStringMarshaller` и `Bool8Marshaller`, `Bool32Marshaller` с поддержкой режимов `In`, `Ref`, `Out`, `Return` и элементов коллекций/спанов).
 * 🛡️ **Безопасное внутреннее представление и NativeAOT**: Защита от dangling pointer (висячих указателей), полная совместимость с Trimming и NativeAOT (`IsAotCompatible`, `IsTrimmable`).
 * ⚡ **Инкрементальные генераторы Roslyn (`IIncrementalGenerator`)**: Мгновенная кодогенерация с поддержкой кэширования и минимальным потреблением памяти в IDE.
 * 🔍 **Встроенные Roslyn-анализаторы и CodeFixes**: Проверка правил модификаторов типов и корректности объявления структур на этапе компиляции с автоматическими исправлениями.

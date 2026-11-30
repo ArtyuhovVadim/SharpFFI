@@ -11,6 +11,9 @@ public static unsafe partial class Utf8StringTests
     [LibraryImport("ucrtbase", EntryPoint = "strstr")]
     private static partial ReadOnlyUtf8CString UcrtStrStrManaged(Utf8String haystack, Utf8String needle);
 
+    [LibraryImport("SharpFFI_MockNative")]
+    private static partial void MockUtf8StringElementsIn(ReadOnlySpan<Utf8String> items, int count);
+
     [Fact]
     public static void LayoutAndEmptyInvariants_MatchSingleReferenceAndNullTermination()
     {
@@ -132,6 +135,28 @@ public static unsafe partial class Utf8StringTests
             Assert.Equal("managed Utf8String interop", found.ToString());
             // Prove zero-copy pinning: strstr returned an interior pointer into haystack's own byte[]!
             Assert.Equal((nint)(pHaystack + 9), (nint)found.Pointer);
+        }
+
+        // Verify ElementIn / non-pinnable ConvertToUnmanaged + Free for both non-empty and default instances
+        var nonEmptyPtr = Utf8StringMarshaller.ConvertToUnmanaged(needle);
+        try
+        {
+            Assert.Equal("managed", ReadOnlyUtf8CString.FromPointer(nonEmptyPtr).ToString());
+            Assert.Equal((byte)0, nonEmptyPtr[needle.Length]);
+        }
+        finally
+        {
+            Utf8StringMarshaller.Free(nonEmptyPtr);
+        }
+
+        var emptyPtr = Utf8StringMarshaller.ConvertToUnmanaged(default);
+        try
+        {
+            Assert.Equal((byte)0, *emptyPtr);
+        }
+        finally
+        {
+            Utf8StringMarshaller.Free(emptyPtr);
         }
     }
 }
