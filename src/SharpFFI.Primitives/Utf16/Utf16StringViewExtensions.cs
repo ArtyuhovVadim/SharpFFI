@@ -14,8 +14,6 @@ public static class Utf16StringViewExtensions
 {
     extension(ReadOnlyUtf16StringView view)
     {
-        // --- IndexOf / LastIndexOf ---
-
         /// <summary>Searches for the specified character and returns the index of its first occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int IndexOf(char value) => view.Span.IndexOf(value);
@@ -55,8 +53,6 @@ public static class Utf16StringViewExtensions
         /// <summary>Searches for the specified character sequence using the specified <see cref="StringComparison"/> and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int LastIndexOf(ReadOnlySpan<char> value, StringComparison comparisonType) => view.Span.LastIndexOf(value, comparisonType);
-
-        // --- IndexOfAny / LastIndexOfAny ---
 
         /// <summary>Searches for the first occurrence of either of the two specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -117,8 +113,6 @@ public static class Utf16StringViewExtensions
         /// <summary>Searches for the last occurrence of any character in the specified <see cref="SearchValues{Char}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int LastIndexOfAny(SearchValues<char> values) => view.Span.LastIndexOfAny(values);
-
-        // --- IndexOfAnyExcept / LastIndexOfAnyExcept ---
 
         /// <summary>Searches for the first occurrence of any character other than the specified character.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -192,8 +186,6 @@ public static class Utf16StringViewExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int LastIndexOfAnyExcept(SearchValues<char> values) => view.Span.LastIndexOfAnyExcept(values);
 
-        // --- InRange / WhiteSpace IndexOf ---
-
         /// <summary>Searches for the first occurrence of any character in the inclusive range.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int IndexOfAnyInRange(char lowInclusive, char highInclusive) => view.Span.IndexOfAnyInRange(lowInclusive, highInclusive);
@@ -227,8 +219,6 @@ public static class Utf16StringViewExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int LastIndexOfAnyExceptWhiteSpace() => view.Span.LastIndexOfAnyExceptWhiteSpace();
 #endif
-
-        // --- Contains / StartsWith / EndsWith / IsWhiteSpace ---
 
         /// <summary>Determines whether the view contains the specified character.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -368,8 +358,6 @@ public static class Utf16StringViewExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool EndsWith(ReadOnlySpan<char> value, StringComparison comparisonType) => view.Span.EndsWith(value, comparisonType);
 
-        // --- Equality / Comparison / Prefix / Count / Min / Max / BinarySearch / Overlaps ---
-
         /// <summary>Determines whether this view and the specified character sequence are equal using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Equals(ReadOnlySpan<char> other, StringComparison comparisonType) => view.Span.Equals(other, comparisonType);
@@ -454,15 +442,11 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches an entire sorted view for a value using the specified comparable instance.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int BinarySearch<TComparable>(TComparable comparable)
-            where TComparable : IComparable<char>, allows ref struct
-            => view.Span.BinarySearch(comparable);
+        public int BinarySearch<TComparable>(TComparable comparable) where TComparable : IComparable<char>, allows ref struct => view.Span.BinarySearch(comparable);
 
         /// <summary>Searches an entire sorted view for the specified character using the specified comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int BinarySearch<TComparer>(char value, TComparer comparer)
-            where TComparer : IComparer<char>, allows ref struct
-            => view.Span.BinarySearch(value, comparer);
+        public int BinarySearch<TComparer>(char value, TComparer comparer) where TComparer : IComparer<char>, allows ref struct => view.Span.BinarySearch(value, comparer);
 
         /// <summary>Determines whether this view overlaps in memory with the specified character span.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -471,8 +455,6 @@ public static class Utf16StringViewExtensions
         /// <summary>Determines whether this view overlaps in memory with the specified character span and outputs the element offset.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Overlaps(ReadOnlySpan<char> other, out int elementOffset) => view.Span.Overlaps(other, out elementOffset);
-
-        // --- Trim / TrimStart / TrimEnd ---
 
         /// <summary>Removes all leading and trailing white-space characters from the view.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -509,8 +491,6 @@ public static class Utf16StringViewExtensions
         /// <summary>Removes all trailing occurrences of a set of characters from the view.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ReadOnlyUtf16StringView TrimEnd(ReadOnlySpan<char> trimChars) => ReadOnlyUtf16StringView.FromUtf16Span(view.Span.TrimEnd(trimChars));
-
-        // --- Split / SplitAny / EnumerateLines ---
 
         /// <summary>Returns an enumerator that iterates through ranges split by the specified character separator.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -549,8 +529,6 @@ public static class Utf16StringViewExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public SpanLineEnumerator EnumerateLines() => view.Span.EnumerateLines();
 
-        // --- Case Conversion ---
-
         /// <summary>Copies the characters from this view to <paramref name="destination"/>, converting each to lowercase using the specified culture.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int ToLower(Span<char> destination, CultureInfo? culture) => view.Span.ToLower(destination, culture);
@@ -579,8 +557,6 @@ public static class Utf16StringViewExtensions
         public int ToUpperOrdinal(Span<char> destination) => view.Span.ToUpperOrdinal(destination);
 #endif
 
-        // --- Copying Replace ---
-
         /// <summary>Copies the view to <paramref name="destination"/>, replacing all occurrences of <paramref name="oldValue"/> with <paramref name="newValue"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Replace(Span<char> destination, char oldValue, char newValue) => view.Span.Replace(destination, oldValue, newValue);
@@ -597,8 +573,6 @@ public static class Utf16StringViewExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void ReplaceAnyExcept(Span<char> destination, SearchValues<char> values, char newValue) => view.Span.ReplaceAnyExcept(destination, values, newValue);
 
-        // --- Unicode Normalization ---
-
         /// <summary>Indicates whether this view is in the specified Unicode normalization form.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool IsNormalized(NormalizationForm normalizationForm = NormalizationForm.FormC) => view.Span.IsNormalized(normalizationForm);
@@ -611,8 +585,6 @@ public static class Utf16StringViewExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryNormalize(Span<char> destination, out int charsWritten, NormalizationForm normalizationForm = NormalizationForm.FormC) => view.Span.TryNormalize(destination, out charsWritten, normalizationForm);
 
-        // --- Collections ---
-
         /// <summary>Copies the contents of this view into a new <see cref="ImmutableArray{Char}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ImmutableArray<char> ToImmutableArray() => view.Span.ToImmutableArray();
@@ -620,8 +592,6 @@ public static class Utf16StringViewExtensions
 
     extension(Utf16StringView view)
     {
-        // --- IndexOf / LastIndexOf ---
-
         /// <summary>Searches for the specified character and returns the index of its first occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int IndexOf(char value) => view.Span.IndexOf(value);
@@ -661,8 +631,6 @@ public static class Utf16StringViewExtensions
         /// <summary>Searches for the specified character sequence using the specified <see cref="StringComparison"/> and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int LastIndexOf(ReadOnlySpan<char> value, StringComparison comparisonType) => ((ReadOnlySpan<char>)view.Span).LastIndexOf(value, comparisonType);
-
-        // --- IndexOfAny / LastIndexOfAny ---
 
         /// <summary>Searches for the first occurrence of either of the two specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -723,8 +691,6 @@ public static class Utf16StringViewExtensions
         /// <summary>Searches for the last occurrence of any character in the specified <see cref="SearchValues{Char}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int LastIndexOfAny(SearchValues<char> values) => view.Span.LastIndexOfAny(values);
-
-        // --- IndexOfAnyExcept / LastIndexOfAnyExcept ---
 
         /// <summary>Searches for the first occurrence of any character other than the specified character.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -798,8 +764,6 @@ public static class Utf16StringViewExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int LastIndexOfAnyExcept(SearchValues<char> values) => view.Span.LastIndexOfAnyExcept(values);
 
-        // --- InRange / WhiteSpace IndexOf ---
-
         /// <summary>Searches for the first occurrence of any character in the inclusive range.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int IndexOfAnyInRange(char lowInclusive, char highInclusive) => view.Span.IndexOfAnyInRange(lowInclusive, highInclusive);
@@ -833,8 +797,6 @@ public static class Utf16StringViewExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int LastIndexOfAnyExceptWhiteSpace() => ((ReadOnlySpan<char>)view.Span).LastIndexOfAnyExceptWhiteSpace();
 #endif
-
-        // --- Contains / StartsWith / EndsWith / IsWhiteSpace ---
 
         /// <summary>Determines whether the view contains the specified character.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -974,8 +936,6 @@ public static class Utf16StringViewExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool EndsWith(ReadOnlySpan<char> value, StringComparison comparisonType) => ((ReadOnlySpan<char>)view.Span).EndsWith(value, comparisonType);
 
-        // --- Equality / Comparison / Prefix / Count / Min / Max / BinarySearch / Overlaps ---
-
         /// <summary>Determines whether this view and the specified character sequence are equal using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Equals(ReadOnlySpan<char> other, StringComparison comparisonType) => ((ReadOnlySpan<char>)view.Span).Equals(other, comparisonType);
@@ -1060,15 +1020,11 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches an entire sorted view for a value using the specified comparable instance.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int BinarySearch<TComparable>(TComparable comparable)
-            where TComparable : IComparable<char>, allows ref struct
-            => view.Span.BinarySearch(comparable);
+        public int BinarySearch<TComparable>(TComparable comparable) where TComparable : IComparable<char>, allows ref struct => view.Span.BinarySearch(comparable);
 
         /// <summary>Searches an entire sorted view for the specified character using the specified comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int BinarySearch<TComparer>(char value, TComparer comparer)
-            where TComparer : IComparer<char>, allows ref struct
-            => view.Span.BinarySearch(value, comparer);
+        public int BinarySearch<TComparer>(char value, TComparer comparer) where TComparer : IComparer<char>, allows ref struct => view.Span.BinarySearch(value, comparer);
 
         /// <summary>Determines whether this view overlaps in memory with the specified character span.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1077,8 +1033,6 @@ public static class Utf16StringViewExtensions
         /// <summary>Determines whether this view overlaps in memory with the specified character span and outputs the element offset.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Overlaps(ReadOnlySpan<char> other, out int elementOffset) => view.Span.Overlaps(other, out elementOffset);
-
-        // --- Trim / TrimStart / TrimEnd ---
 
         /// <summary>Removes all leading and trailing white-space characters from the view.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1115,8 +1069,6 @@ public static class Utf16StringViewExtensions
         /// <summary>Removes all trailing occurrences of a set of characters from the view.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Utf16StringView TrimEnd(ReadOnlySpan<char> trimChars) => Utf16StringView.FromUtf16Span(view.Span.TrimEnd(trimChars));
-
-        // --- Split / SplitAny / EnumerateLines ---
 
         /// <summary>Returns an enumerator that iterates through ranges split by the specified character separator.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1155,8 +1107,6 @@ public static class Utf16StringViewExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public SpanLineEnumerator EnumerateLines() => view.Span.EnumerateLines();
 
-        // --- Case Conversion ---
-
         /// <summary>Copies the characters from this view to <paramref name="destination"/>, converting each to lowercase using the specified culture.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int ToLower(Span<char> destination, CultureInfo? culture) => ((ReadOnlySpan<char>)view.Span).ToLower(destination, culture);
@@ -1184,8 +1134,6 @@ public static class Utf16StringViewExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int ToUpperOrdinal(Span<char> destination) => ((ReadOnlySpan<char>)view.Span).ToUpperOrdinal(destination);
 #endif
-
-        // --- In-Place & Copying Replace / Reverse / Sort ---
 
         /// <summary>Replaces all occurrences of <paramref name="oldValue"/> with <paramref name="newValue"/> in place.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1229,9 +1177,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Sorts the characters in the view in place using the specified comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Sort<TComparer>(TComparer comparer)
-            where TComparer : IComparer<char>
-            => view.Span.Sort(comparer);
+        public void Sort<TComparer>(TComparer comparer) where TComparer : IComparer<char> => view.Span.Sort(comparer);
 
         /// <summary>Sorts the characters in the view in place using the specified comparison delegate.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1243,15 +1189,11 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Sorts a pair of spans in place using the specified key comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Sort<TValue, TComparer>(Span<TValue> items, TComparer comparer)
-            where TComparer : IComparer<char>
-            => view.Span.Sort(items, comparer);
+        public void Sort<TValue, TComparer>(Span<TValue> items, TComparer comparer) where TComparer : IComparer<char> => view.Span.Sort(items, comparer);
 
         /// <summary>Sorts a pair of spans in place using the specified key comparison delegate.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Sort<TValue>(Span<TValue> items, Comparison<char> comparison) => view.Span.Sort(items, comparison);
-
-        // --- Unicode Normalization ---
 
         /// <summary>Indicates whether this view is in the specified Unicode normalization form.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1265,8 +1207,6 @@ public static class Utf16StringViewExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryNormalize(Span<char> destination, out int charsWritten, NormalizationForm normalizationForm = NormalizationForm.FormC) => ((ReadOnlySpan<char>)view.Span).TryNormalize(destination, out charsWritten, normalizationForm);
 
-        // --- Collections ---
-
         /// <summary>Copies the contents of this view into a new <see cref="ImmutableArray{Char}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ImmutableArray<char> ToImmutableArray() => view.Span.ToImmutableArray();
@@ -1274,47 +1214,33 @@ public static class Utf16StringViewExtensions
 
     extension(Utf16StringView destination)
     {
-        // --- TryWrite ---
-
         /// <summary>Writes the specified interpolated string into the character view.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryWrite(
-            [InterpolatedStringHandlerArgument("destination")] ref MemoryExtensions.TryWriteInterpolatedStringHandler handler,
-            out int charsWritten)
-            => destination.Span.TryWrite(ref handler, out charsWritten);
+        public bool TryWrite([InterpolatedStringHandlerArgument("destination")] ref MemoryExtensions.TryWriteInterpolatedStringHandler handler, out int charsWritten) => destination.Span.TryWrite(ref handler, out charsWritten);
 
         /// <summary>Writes the specified interpolated string into the character view using the specified format provider.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryWrite(
-            IFormatProvider? provider,
-            [InterpolatedStringHandlerArgument("destination", "provider")] ref MemoryExtensions.TryWriteInterpolatedStringHandler handler,
-            out int charsWritten)
-            => destination.Span.TryWrite(provider, ref handler, out charsWritten);
+        public bool TryWrite(IFormatProvider? provider, [InterpolatedStringHandlerArgument("destination", "provider")] ref MemoryExtensions.TryWriteInterpolatedStringHandler handler, out int charsWritten) => destination.Span.TryWrite(provider, ref handler, out charsWritten);
 
         /// <summary>Writes the formatted representation of one argument into the character view using a <see cref="CompositeFormat"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryWrite<TArg0>(IFormatProvider? provider, CompositeFormat format, out int charsWritten, TArg0 arg0)
-            => destination.Span.TryWrite(provider, format, out charsWritten, arg0);
+        public bool TryWrite<TArg0>(IFormatProvider? provider, CompositeFormat format, out int charsWritten, TArg0 arg0) => destination.Span.TryWrite(provider, format, out charsWritten, arg0);
 
         /// <summary>Writes the formatted representation of two arguments into the character view using a <see cref="CompositeFormat"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryWrite<TArg0, TArg1>(IFormatProvider? provider, CompositeFormat format, out int charsWritten, TArg0 arg0, TArg1 arg1)
-            => destination.Span.TryWrite(provider, format, out charsWritten, arg0, arg1);
+        public bool TryWrite<TArg0, TArg1>(IFormatProvider? provider, CompositeFormat format, out int charsWritten, TArg0 arg0, TArg1 arg1) => destination.Span.TryWrite(provider, format, out charsWritten, arg0, arg1);
 
         /// <summary>Writes the formatted representation of three arguments into the character view using a <see cref="CompositeFormat"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryWrite<TArg0, TArg1, TArg2>(IFormatProvider? provider, CompositeFormat format, out int charsWritten, TArg0 arg0, TArg1 arg1, TArg2 arg2)
-            => destination.Span.TryWrite(provider, format, out charsWritten, arg0, arg1, arg2);
+        public bool TryWrite<TArg0, TArg1, TArg2>(IFormatProvider? provider, CompositeFormat format, out int charsWritten, TArg0 arg0, TArg1 arg1, TArg2 arg2) => destination.Span.TryWrite(provider, format, out charsWritten, arg0, arg1, arg2);
 
         /// <summary>Writes the formatted representation of an object array into the character view using a <see cref="CompositeFormat"/>.</summary>
         [OverloadResolutionPriority(-1)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryWrite(IFormatProvider? provider, CompositeFormat format, out int charsWritten, params object?[] args)
-            => destination.Span.TryWrite(provider, format, out charsWritten, args);
+        public bool TryWrite(IFormatProvider? provider, CompositeFormat format, out int charsWritten, params object?[] args) => destination.Span.TryWrite(provider, format, out charsWritten, args);
 
         /// <summary>Writes the formatted representation of a span of objects into the character view using a <see cref="CompositeFormat"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryWrite(IFormatProvider? provider, CompositeFormat format, out int charsWritten, params scoped ReadOnlySpan<object?> args)
-            => destination.Span.TryWrite(provider, format, out charsWritten, args);
+        public bool TryWrite(IFormatProvider? provider, CompositeFormat format, out int charsWritten, params scoped ReadOnlySpan<object?> args) => destination.Span.TryWrite(provider, format, out charsWritten, args);
     }
 }

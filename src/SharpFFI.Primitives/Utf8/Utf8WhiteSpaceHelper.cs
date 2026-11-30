@@ -1,0 +1,223 @@
+using System.Buffers;
+using System.Runtime.CompilerServices;
+using System.Text;
+
+namespace SharpFFI.Primitives.Utf8;
+
+internal static class Utf8WhiteSpaceHelper
+{
+    private const byte AsciiUpperBound = 0x80;
+    private const byte SpaceByte = (byte)' ';
+    private const byte HorizontalTabByte = (byte)'\t';
+    private const byte CarriageReturnByte = (byte)'\r';
+
+    private const byte Latin1LeadByte = 0xC2;
+    private const byte OghamLeadByte = 0xE1;
+    private const byte GeneralPunctuationLeadByte = 0xE2;
+    private const byte CjkSymbolsLeadByte = 0xE3;
+
+    private static readonly SearchValues<byte> AsciiWhiteSpace = SearchValues.Create(" \t\n\v\f\r"u8);
+
+    private static readonly SearchValues<byte> WhiteSpaceLeadBytes = SearchValues.Create(
+        SpaceByte, (byte)'\t', (byte)'\n', (byte)'\v', (byte)'\f', (byte)'\r',
+        Latin1LeadByte, OghamLeadByte, GeneralPunctuationLeadByte, CjkSymbolsLeadByte);
+
+    public static int IndexOfAnyWhiteSpace(ReadOnlySpan<byte> span)
+    {
+        var offset = 0;
+        while (offset < span.Length)
+        {
+            var rel = span[offset..].IndexOfAny(WhiteSpaceLeadBytes);
+            if (rel < 0)
+                return -1;
+
+            var idx = offset + rel;
+            if (span[idx] < AsciiUpperBound)
+                return idx;
+
+            if (Rune.DecodeFromUtf8(span[idx..], out var rune, out var consumed) == OperationStatus.Done && Rune.IsWhiteSpace(rune))
+                return idx;
+
+            offset = idx + consumed;
+        }
+
+        return -1;
+    }
+
+#if NET11_0_OR_GREATER
+    public static int LastIndexOfAnyWhiteSpace(ReadOnlySpan<byte> span)
+    {
+        var end = span.Length;
+        while (end > 0)
+        {
+            var idx = span[..end].LastIndexOfAny(WhiteSpaceLeadBytes);
+            if (idx < 0)
+                return -1;
+
+            if (span[idx] < AsciiUpperBound)
+                return idx;
+
+            if (Rune.DecodeFromUtf8(span[idx..], out var rune, out _) == OperationStatus.Done && Rune.IsWhiteSpace(rune))
+                return idx;
+
+            end = idx;
+        }
+
+        return -1;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int LastIndexOfAnyExceptWhiteSpace(ReadOnlySpan<byte> span)
+        => FindLastNonWhiteSpace(span, out _);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool ContainsAnyWhiteSpace(ReadOnlySpan<byte> span)
+        => IndexOfAnyWhiteSpace(span) >= 0;
+#endif
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsWhiteSpace(ReadOnlySpan<byte> span)
+        => IndexOfAnyExceptWhiteSpace(span) < 0;
+
+    public static int IndexOfAnyExceptWhiteSpace(ReadOnlySpan<byte> span)
+    {
+        var idx = span.IndexOfAnyExcept(AsciiWhiteSpace);
+        if (idx < 0)
+            return -1;
+
+        if (span[idx] < AsciiUpperBound)
+            return idx;
+
+        while (idx < span.Length)
+        {
+            var b = span[idx];
+            if (b < AsciiUpperBound)
+            {
+                if (b != SpaceByte && (uint)(b - HorizontalTabByte) > (CarriageReturnByte - HorizontalTabByte))
+                    return idx;
+
+                idx++;
+            }
+            else
+            {
+                if (Rune.DecodeFromUtf8(span[idx..], out var rune, out var consumed) != OperationStatus.Done || !Rune.IsWhiteSpace(rune))
+                    return idx;
+
+                idx += consumed;
+            }
+        }
+
+        return -1;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlySpan<byte> TrimStart(ReadOnlySpan<byte> span)
+    {
+        var start = IndexOfAnyExceptWhiteSpace(span);
+        return start < 0 ? default : span[start..];
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Span<byte> TrimStart(Span<byte> span)
+    {
+        var start = IndexOfAnyExceptWhiteSpace(span);
+        return start < 0 ? default : span[start..];
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlySpan<byte> TrimEnd(ReadOnlySpan<byte> span)
+    {
+        _ = FindLastNonWhiteSpace(span, out var len);
+        return span[..len];
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Span<byte> TrimEnd(Span<byte> span)
+    {
+        _ = FindLastNonWhiteSpace(span, out var len);
+        return span[..len];
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlySpan<byte> Trim(ReadOnlySpan<byte> span)
+    {
+        var start = IndexOfAnyExceptWhiteSpace(span);
+        if (start < 0)
+            return default;
+
+        var sliced = span[start..];
+        _ = FindLastNonWhiteSpace(sliced, out var len);
+        return sliced[..len];
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Span<byte> Trim(Span<byte> span)
+    {
+        var start = IndexOfAnyExceptWhiteSpace(span);
+        if (start < 0)
+            return default;
+
+        var sliced = span[start..];
+        _ = FindLastNonWhiteSpace(sliced, out var len);
+        return sliced[..len];
+    }
+
+    public static Range TrimRange(ReadOnlySpan<byte> source, int start, int end)
+    {
+        var slice = source[start..end];
+        var relStart = IndexOfAnyExceptWhiteSpace(slice);
+        if (relStart < 0)
+            return end..end;
+
+        var afterStart = slice[relStart..];
+        _ = FindLastNonWhiteSpace(afterStart, out var len);
+        var finalStart = start + relStart;
+        return finalStart..(finalStart + len);
+    }
+
+    private static int FindLastNonWhiteSpace(ReadOnlySpan<byte> span, out int trimEndLength)
+    {
+        var idx = span.LastIndexOfAnyExcept(AsciiWhiteSpace);
+        if (idx < 0)
+        {
+            trimEndLength = 0;
+            return -1;
+        }
+
+        if (span[idx] < AsciiUpperBound)
+        {
+            trimEndLength = idx + 1;
+            return idx;
+        }
+
+        var end = idx + 1;
+        while (end > 0)
+        {
+            var b = span[end - 1];
+            if (b < AsciiUpperBound)
+            {
+                if (b != SpaceByte && (uint)(b - HorizontalTabByte) > (CarriageReturnByte - HorizontalTabByte))
+                {
+                    trimEndLength = end;
+                    return end - 1;
+                }
+
+                end--;
+            }
+            else
+            {
+                var status = Rune.DecodeLastFromUtf8(span[..end], out var rune, out var consumed);
+                if (status != OperationStatus.Done || !Rune.IsWhiteSpace(rune))
+                {
+                    trimEndLength = end;
+                    return end - consumed;
+                }
+
+                end -= consumed;
+            }
+        }
+
+        trimEndLength = 0;
+        return -1;
+    }
+}
