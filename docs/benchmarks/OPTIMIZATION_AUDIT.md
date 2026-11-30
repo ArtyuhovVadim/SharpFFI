@@ -332,13 +332,3 @@
 2. **Отдельный перечислитель строк только по `\n` (`EnumerateAsciiLines` / `EnumerateLfLines`)**: отменён ради сохранения строгого паритета API 1:1 с `System.MemoryExtensions` между UTF-8 и UTF-16. Основной `EnumerateLines()` уже векторизован в `Utf8LineHelper` без просадки на типографике `0xC2`/`0xE2`, а для простого разбиения по байту `'\n'` штатно работает `Split((byte)'\n')`.
 3. **Пропуск пред-скана `IndexOf('\0')` (`truncateAtEmbeddedNull` / `*Unsafe` перегрузки) в `NativeCString` и `ScopedCString`**: отменён, чтобы не ломать ключевой инвариант типов. В отличие от сырого `byte*`, `Native*CString` и `*ScopedCString` хранят точную длину `_length` и предоставляют `.Span`; отказ от поиска внутреннего `\0` привёл бы к расхождению между строкой со стороны C и `.Span` в C# при минимальном выигрыше относительно одного SIMD-прохода `IndexOf('\0')` и раздувании 12 сигнатур фабрик.
 4. **Кастомный метод `TryReplace` для UTF-8 подстрок**: отменён для сохранения консистентности расширений `StringView` со стандартным `System.MemoryExtensions`, в котором присутствуют только поэлементные перегрузки `Replace` и `ReplaceAny*`.
-
-### 7.3. Что ещё осталось сделать
-
-По самой рантайм-библиотеке `SharpFFI.Primitives` незакрытых задач из аудита не осталось. Дальнейшие шаги на уровне репозитория:
-
-1. **Повторный контрольный замер бенчмарков (`SharpFFI.Benchmarks`)**: при необходимости перезапустить сьюты на `.NET 10.0` и `.NET 11.0` и обновить первичные выгрузки в [`RAW_RESULTS.md`](RAW_RESULTS.md) и папке [`results/`](results/), которые сейчас отражают исходный baseline до оптимизаций.
-2. **Доработка кодогенераторов и анализаторов `SharpFFI.Generators` (см. [`docs/TODO.md`](../TODO.md))**:
-   - перевод `FixedArrayGenerator` и `FixedListGenerator` со сгенерированных полей `Item0..ItemN` на `[InlineArray]`, реализация `IInlineArray<TSelf, T>` на `[FixedArray]` и проекции `.AsView()` (`InlineListView<T>`) + безопасного `Insert` (self-aliasing / overlap) на `[FixedList]`;
-   - перевод `FixedStringGenerator` на `[InlineArray]` и генерация `ISpanFormattable` / `IUtf8SpanFormattable`;
-   - поддержка вложенных типов (`Nested Structs`), настраиваемого базового типа в `[Handle]`, настраиваемого типа счётчика в `[FixedList]`, а также диагностик `FFI0005`–`FFI0006` и анализатора контроля `Dispose`/`using` для `ScopedCString`.

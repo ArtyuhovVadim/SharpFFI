@@ -23,7 +23,7 @@ SharpFFI «переворачивает» этот подход:
    * **Строки**: Полная система строковых примитивов для прикладного C#-кода и FFI, разделенная по кодировкам (`Utf8` и `Utf16`):
      - `Utf8String`: неизменяемая управляемая нуль-терминированная UTF-8 строка размером в одну ссылку (`byte[Length + 1]`), поддерживающая `Utf8String.Create`, конкатенацию (`+`), срезы `ReadOnlyUtf8StringView`, `fixed`, zero-copy входной пиннинг в `[LibraryImport]` через `Utf8StringMarshaller` (`ManagedToUnmanagedIn`, `ElementIn`) и конвертацию `.ToUtf8String()` со всех UTF-8 типов.
      - `Utf8CString` / `ReadOnlyUtf8CString`, `Utf16CString` / `ReadOnlyUtf16CString`: тонкие non-owning указатели на нуль-терминированные строки с `[NativeMarshalling]` (`Utf8CStringMarshaller`, `Utf16CStringMarshaller`), операторами сравнения и форматированием (`ISpanFormattable`, `IUtf8SpanFormattable`).
-     - `Utf8StringView` / `ReadOnlyUtf8StringView`, `Utf16StringView` / `ReadOnlyUtf16StringView`: `ref struct` представления со спанами, поддержкой `fixed` (`GetPinnableReference`), проверками (`IsAscii`, `IsValidUtf8`), методами `GetLength`, `GetHashCode`, реализацией интерфейсов (`IEquatable<T>`, `IComparable<T>`, `ISpanFormattable`, `IUtf8SpanFormattable` с `allows ref struct`) и полным набором методов расширения стандартной библиотеки (`Utf8StringViewExtensions`, `Utf16StringViewExtensions` на базе блоков `extension` C# 14, включая SIMD ASCII fast-paths и `.NET 11` API).
+     - `Utf8StringView` / `ReadOnlyUtf8StringView`, `Utf16StringView` / `ReadOnlyUtf16StringView`: `ref struct` представления со спанами, поддержкой `fixed` (`GetPinnableReference`), проверками (`IsAscii`, `IsValidUtf8`), методами `GetLength`, `GetHashCode`, реализацией интерфейсов (`IEquatable<T>`, `IComparable<T>`, `ISpanFormattable`, `IUtf8SpanFormattable` с `allows ref struct`) и полным набором методов расширения стандартной библиотеки (`Utf8StringViewExtensions`, `Utf16StringViewExtensions` на базе блоков `extension` C# 15, включая SIMD ASCII fast-paths и `.NET 11` API).
      - `NativeUtf8CString` / `NativeUtf16CString`: строки со стабильным адресом в нативной куче (`NativeMemory`), реализующие `IDisposable`, `ISpanFormattable`, `IUtf8SpanFormattable`, `ISpanParsable<T>` и `IUtf8SpanParsable<T>`, со встроенными входными маршаллерами `NativeUtf8CStringMarshaller` и `NativeUtf16CStringMarshaller`.
      - `Utf8ScopedCString` / `Utf16ScopedCString`: стековый маршалинг входных строк через `stackalloc` с автоматическим fallback на `NativeMemory`, реализацией `IDisposable`, `IEquatable<T>`, `IComparable<T>`, `ISpanFormattable` и `IUtf8SpanFormattable`.
      - `Utf8RuneEnumerator` / `Utf16RuneEnumerator`, `Utf8CharEnumerator` / `Utf16CharEnumerator` и `Utf8LineEnumerator`: безаллокационные перечислители Unicode-скаляров (`Rune`), UTF-16 кодовых единиц (`char`) и строк текста (`EnumerateLines()`), поддерживающие `foreach` напрямую.
@@ -48,8 +48,8 @@ SharpFFI «переворачивает» этот подход:
    * Инкрементальные генераторы исходного кода C#:
      - `FixedStringGenerator`: генерация нуль-терминированных UTF-8 строк фиксированного размера с безопасным внутренним представлением буфера (`Buffer`), свойствами `Capacity`, `Length`, методами `AsSpan()`, `AsView()`, конструкторами и операторами сравнения.
      - `FixedArrayGenerator`: генерация фиксированных generic-массивов (`[FixedArray(size)]`).
-     - `FixedListGenerator`: генерация generic-списков фиксированной емкости (`[FixedList(capacity)]`) со счетчиком `_count`, методами `Add`, `RemoveAt`, `Clear`, индексатором и поддержкой `IEnumerable<T>`.
-     - `HandleGenerator`: генерация типобезопасных дескрипторов (Opaque Handles) со свойством `Null`, конструкторами и проверками валидности.
+     - `FixedListGenerator`: генерация generic-списков фиксированной емкости (`[FixedList(capacity)]`) со счетчиком `_count`, методами `Append`, `Pop`, `RemoveAt`, `RemoveSwap`, `Clear`, индексатором и безаллокационным `GetEnumerator()`.
+     - `HandleGenerator`: генерация типобезопасных дескрипторов (Opaque Handles) со свойством `Null`, конструкторами и операторами сравнения.
 
 6. **`SharpFFI.Generators.Cpp`**
    * Расширение генерации для сценариев C++.
@@ -76,7 +76,7 @@ SharpFFI «переворачивает» этот подход:
 * [x] Управляемая неизменяемая нуль-терминированная строка `Utf8String` с zero-copy пиннингом и конвертацией `.ToUtf8String()`.
 * [x] Полная поддержка методов расширения стандартной библиотеки (`Utf8StringViewExtensions`, `Utf16StringViewExtensions`), `Utf8LineEnumerator` и `GetPinnableReference()` для всех `StringView`.
 * [x] Безаллокационные инлайн-коллекции в `SharpFFI.Primitives.Collections`: `IInlineArray<TSelf, TItem>`, `InlineBuffer2<T>`–`InlineBuffer256<T>`, `InlineList<TItem, TBuffer>` и универсальная вьюшка `InlineListView<TItem>`.
-* [ ] Специализированные владельцы/обертки для нативных массивов строк (`char**` / `wchar_t**`).
+* [x] Комплексный аудит и оптимизация производительности `SharpFFI.Primitives` (`P0`–`P2`, `[module: SkipLocalsInit]`, векторные хелперы `SharpFFI.Primitives.Helpers`).
 
 ### Кодогенерация (Source Generators)
 * [x] Генерация фиксированных строк (`[FixedString]`) с безопасным внутренним представлением без dangling pointer.
@@ -84,12 +84,12 @@ SharpFFI «переворачивает» этот подход:
 * [x] Генерация фиксированных списков (`[FixedList]`).
 * [x] Генерация Opaque Handles (`[Handle]`) со свойством `Null`.
 * [x] Вынос моделей генерации в чистые DTO без удержания `Location` / `SyntaxTree`.
-* [ ] Перевод генераторов на `[InlineArray]`, интеграция `[FixedArray]` с `IInlineArray`, `[FixedList]` с `InlineListView` (`.AsView()`), а также `ISpanFormattable` / `IUtf8SpanFormattable` в `[FixedString]` (см. [TODO.md](TODO.md)).
+* [ ] Редизайн генераторов в семейство `[InlineBuffer]` / `[InlineList]` / `[InlineCString]` на базе `[InlineArray]`, синхронизация с `SharpFFI.Primitives` (`IInlineArray`, `InlineListView`, `ISpanFormattable` / `IUtf8SpanFormattable`), доработка `[Handle]` (`IsNull`, базовый тип) и покрытие тестами `SharpFFI.Generators.Tests` (см. [TODO.md](TODO.md)).
 * [ ] Поддержка вложенных структур (Nested Types) через `GetContainingTypes()`.
-* [ ] Валидация дженерик-арности для `[FixedList]` и `[FixedArray]` (`FFI0005`).
-* [ ] Запрет модификатора `readonly` для `[FixedList]` (`FFI0006`).
+* [ ] Валидация дженерик-арности для `[InlineList]` и `[InlineBuffer]` (`FFI0005`).
+* [ ] Запрет модификатора `readonly` для `[InlineList]` (`FFI0006`).
 * [ ] Настраиваемый тип дескриптора в `[Handle]` (базовый `nint`, `uint`, `ulong`).
-* [ ] Настраиваемый тип счетчика длины (`byte`, `ushort`) для `[FixedList]`.
+* [ ] Настраиваемый тип счетчика длины (`byte`, `ushort`, `uint`) для `[InlineList]`.
 
 ### Анализаторы (Roslyn Analyzers)
 * [x] Диагностика имени фиксированной строки `FFI0001` (`Error`).

@@ -84,20 +84,20 @@ Span<float> span = row.AsSpan();
 
 ### 3. Списки фиксированной емкости (`[FixedList]`)
 
-Генерирует zero-allocation список с фиксированной емкостью, отслеживанием текущей длины `Count`, методами `Add`, `RemoveAt`, `Clear` и поддержкой `IEnumerable<T>`:
+Генерирует zero-allocation список с фиксированной емкостью, отслеживанием текущей длины `Count`, методами `Append`, `Pop`, `RemoveAt`, `RemoveSwap`, `Clear` и безаллокационным обходом `foreach`:
 
 ```csharp
 using SharpFFI.Annotations;
 
 [FixedList(32)]
-public partial struct ArrayVec<T> where T : unmanaged { }
+public partial struct ArrayVec<T> { }
 
 // Использование:
 var list = new ArrayVec<int>();
-list.Add(42);
-list.Add(100);
+list.Append(42);
+list.Append(100);
 
-Console.WriteLine($"Count: {list.Count}, Capacity: {list.Capacity}");
+Console.WriteLine($"Count: {list.Count}, Capacity: {ArrayVec<int>.Capacity}");
 foreach (var item in list)
 {
     Console.WriteLine(item);
@@ -106,7 +106,7 @@ foreach (var item in list)
 
 ### 4. Типобезопасные дескрипторы (`[Handle]`)
 
-Генерирует Opaque Handle с проверками валидности, свойством `Null` и операторами приведения:
+Генерирует Opaque Handle со свойством `Null` и операторами сравнения и приведения:
 
 ```csharp
 using SharpFFI.Annotations;
@@ -116,7 +116,7 @@ public readonly partial struct GlTextureHandle { }
 
 // Использование:
 GlTextureHandle handle = GlTextureHandle.Null;
-if (handle.IsNull)
+if (handle == GlTextureHandle.Null)
 {
     // Обработка неинициализированного дескриптора
 }
@@ -134,6 +134,7 @@ if (handle.IsNull)
 ```csharp
 using System.Runtime.InteropServices;
 using SharpFFI.Primitives;
+using SharpFFI.Primitives.Collections;
 using SharpFFI.Primitives.Utf8;
 
 internal static partial class NativeApi
@@ -156,6 +157,12 @@ if (NativeApi.ProcessText(scoped))
 {
     Console.WriteLine($"Отправлено без лишних аллокаций: {scoped}");
 }
+
+// 3. Инлайн-список без аллокаций и стирание типа буфера через InlineListView:
+InlineList<int, InlineBuffer16<int>> ids = new([10, 20, 30]);
+InlineListView<int> view = ids.AsView();
+view.Append(40);
+Console.WriteLine($"Last ID: {ids.Peek()}, Count: {ids.Count}");
 ```
 
 ---

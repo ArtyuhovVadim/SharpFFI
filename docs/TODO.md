@@ -1,64 +1,74 @@
 # Список задач и улучшений (TODO)
 
-## Генераторы кода (`SharpFFI.Generators`)
-
-Задачи по развитию и доработке Source Generators и анализаторов (базовые типы и маршаллеры в `SharpFFI.Primitives` уже обновлены под .NET 10 / .NET 11 и C# 15).
+Актуальный план работ по развитию кодогенераторов (`SharpFFI.Annotations`, `SharpFFI.Generators.*`), анализаторов и сопутствующих компонентов. Все ранее запланированные задачи по базовым типам, коллекциям, маршаллерам и оптимизации `SharpFFI.Primitives` закрыты.
 
 ---
 
-### 1. Поддержка вложенных типов (Nested Structs)
-* **Проблема**: Если тип с атрибутом `[FixedString]`, `[FixedArray]`, `[FixedList]` или `[Handle]` объявлен внутри другого типа (`public struct Outer { public partial struct Inner; }`), генератор генерирует `Inner` на уровне пространства имён, что нарушает иерархию `partial` и приводит к ошибке компиляции.
-* **Решение**: Рекурсивно собирать родительские `TypeDeclarationSyntax` с помощью метода расширения `GetContainingTypes()` из `NamedTypeSymbolExtensions.cs` и заворачивать сгенерированное объявление во внешние `partial struct/class Outer`.
+## 1. Унификация именования атрибутов в семейство `Inline*`
+
+* **Задача**: Привести старую тройку атрибутов `[FixedArray]`, `[FixedList]`, `[FixedString]` к единой терминологии с `SharpFFI.Primitives.Collections` (`InlineBuffer2..256<T>`, `InlineList<T, TBuffer>`, `InlineListView<T>`), где префикс `Inline` означает хранение данных непосредственно по значению внутри структуры:
+  * `[FixedArray(N)]` → **`[InlineBuffer(N)]`** (без конфликта имён `CS0104` с системным `System.Runtime.CompilerServices.InlineArrayAttribute`).
+  * `[FixedList(N)]` → **`[InlineList(N)]`**.
+  * `[FixedString]` → **`[InlineCString(N)]`** (уход от жёсткого кодирования размера в имени типа `Utf8FixedCString<N>` в пользу параметра атрибута с поддержкой произвольных имён структур; обновление или замена диагностики `FFI0001`).
+* Удалить устаревший генератор полей `SourceCodeBuilder.AppendFixedBuffer` (`struct Buffer { Item0..ItemN }`) после перевода всех генераторов на системный `[InlineArray]`.
 
 ---
 
-### 2. `HandleGenerator`: возможность указывать базовый тип хендла и тип по умолчанию
-* **Проблема**: В текущей реализации тип поля `Handle` захардкожен (сейчас `IntPtr`). В реальных interop-сценариях часто требуются 32-битные дескрипторы (`uint`, `int`), 64-битные (`ulong`), нативные указатели (`nint`, `nuint`), либо специализированные типы.
-* **Решение**: 
-  1. Добавить возможность явно задавать тип хэндла через атрибут (например, `[Handle(Type = typeof(uint))]` или `[Handle(typeof(nuint))]`).
-  2. Определить дефолтный тип по умолчанию (например, `nint` / `IntPtr`, если тип не указан явно).
-  3. Генерировать соответствующий тип поля, конструкторы, операторы приведения (`explicit`/`implicit`) и компараторы для выбранного базового типа.
+## 2. Переработка `[InlineBuffer(N)]` (бывший `FixedArrayGenerator`)
+
+* Генерировать лёгкую надстройку непосредственно с атрибутом `[System.Runtime.CompilerServices.InlineArray(Length)]` и приватным полем `private T _item0;` (не дублируя встроенную поддержку компилятора C# для индексации, срезов `a..b`, `foreach` и приведения к `Span<T>` / `ReadOnlySpan<T>`).
+* Реализовать интерфейс `IInlineArray<TSelf, T>`, чтобы кастомный буфер любого нестандартного размера (`[InlineBuffer(12)] public partial struct Buffer12<T>;`) напрямую подходил в `InlineList<T, Buffer12<T>>`.
+* Добавить `Length`, конструктор из `ReadOnlySpan<T>`, `Clear()`, `Fill()`, `GetPinnableReference()` (`fixed`), `ToString()` и `[DebuggerDisplay]`.
+* Опционально поддержать не-дженерик буферы с фиксированным типом элемента (например, `[InlineBuffer(12, typeof(byte))]` для полей выравнивания и C-массивов конкретных типов).
 
 ---
 
-### 3. Валидация дженерик-арности для `[FixedList]` и `[FixedArray]`
-* **Проблема**: Генераторы `FixedListGenerator` и `FixedArrayGenerator` генерируют код структуры, рассчитанный строго на один параметр типа элементов (`T`). Если разработчик помечает атрибутом не-дженерик структуру (`public partial struct MyList;`) или структуру с несколькими типами (`<TKey, TValue>`), компилятор C# выдает ошибку несовпадения арности partial-деклараций.
-* **Решение**: Добавить Roslyn-анализатор (диагностику `FFI0005`), проверяющий, что структура с `[FixedList]` или `[FixedArray]` является дженериком строго с одним параметром типа (`symbol.TypeParameters.Length == 1`).
+## 3. Синхронизация `[InlineList(N)]` (бывший `FixedListGenerator`) с `InlineList<T, TBuffer>`
+
+* **Исправление багов текущего генератора**:
+  1. **Self-aliasing в `Insert(int, scoped in T item)`**: сохранять `var itemCopy = item;` до сдвига элементов вправо, чтобы `list.Insert(0, in list[2])` не затирал вставляемое значение.
+  2. **Перекрывающиеся срезы в `Insert(int, scoped ReadOnlySpan<T> items)`**: добавить проверку `Overlaps` и безаллокационный in-place разворот блоков (аналогично `InlineInsertHelper`).
+  3. **Переполнение `int` при проверке ёмкости**: заменить `(uint)(_count + items.Length) > (uint)Capacity` на безопасную проверку `(long)(uint)items.Length + (uint)_count > Capacity`.
+  4. **Инициализация и `RemoveSwap`**: убрать полное обнуление `: this()` в конструкторе из `ReadOnlySpan<T>` (`Unsafe.SkipInit` + очистка только хвоста `[count..Capacity)` для GC-ссылок) и пропуск лишнего самокопирования при `index == lastIndex` в `RemoveSwap`.
+* **Обновление внутреннего буфера и паритет API с `InlineList` / `InlineListView`**:
+  * Перевести внутренний `Buffer` на `[InlineArray(Capacity)]` с реализацией `IInlineArray<Buffer, T>` (при стандартном `int _count` возможно прямое переиспользование логики `InlineList<T, Buffer>`).
+  * Добавить недостающие члены: `RemainingCapacity`, `readonly ref readonly this[int]` + `GetMutRef(int)` (исключение защитных копий при чтении через `in`), `TryAppend`, `Peek`, `PeekMut`, `TryPeek`, `TryPop`, `RemoveRange`, `readonly Slice`, `GetPinnableReference()` (`fixed`) и проекцию `.AsView()` (`InlineListView<T>`).
+  * Снять `[AggressiveInlining]` со сдвиговых методов `Insert`, `RemoveAt` и `RemoveRange`.
+* **Настраиваемый тип счётчика длины (`_count`)**:
+  * Добавить параметр типа счётчика (`byte`, `ushort`, `int`, `uint`) для бинарного совпадения с компактными C-структурами, валидируя `Capacity` на этапе анализатора и сохраняя `public readonly int Count => _count;`.
 
 ---
 
-### 4. Запрет модификатора `readonly` для изменяемых структур (`[FixedList]`)
-* **Проблема**: Структуры с атрибутом `[FixedList]` обладают изменяемым внутренним состоянием (`_count`, методы `Add`, `Remove`, `Clear`, ref-возврат элементов). Объявление структуры как `readonly partial struct` бессмысленно, нарушает семантику типа и приводит либо к ошибкам компиляции мутирующих методов, либо к скрытому созданию защитных копий (defensive copies) со сбросом изменений при передаче по `in` / `readonly ref`.
-* **Решение**: Добавить Roslyn-анализатор (диагностику `FFI0006`, аналогично существующей `FFI0002` для `ref struct`), запрещающий модификатор `readonly` на структурах с атрибутом `[FixedList]`. Реализовать соответствующий CodeFix для удаления `readonly`.
+## 4. Переработка `[InlineCString(N)]` (бывший `FixedStringGenerator`)
+
+* **Исправление багов текущего генератора**:
+  1. **Несогласованная обработка переполнения и UTF-8**: сейчас конструктор из `string` бросает `ArgumentException` внутри `Encoding.UTF8.GetBytes` при нехватке места, а конструктор из `ReadOnlySpan<byte>` молча обрезает по `Capacity - 1` (рискуя разрезать многобайтовую руну пополам) и не обрезает по первому `\0`. Ввести единый предсказуемый контракт (исключение при превышении `Capacity - 1` + явные усекающие фабрики по границе валидной руны при необходимости) и убрать предварительное зануление всего буфера `: this()`.
+  2. **Ошибка в `implicit operator ReadOnlySpan<byte>`**: сейчас возвращается `AsReadOnlySpan()` на всю ёмкость `Capacity` вместе с нулевым хвостом вместо активного среза `AsReadOnlyView().Span` длины `Length`.
+* **Переход на `[InlineArray(Capacity)]` и паритет с строковыми примитивами**:
+  * Реализовать `ISpanFormattable` и `IUtf8SpanFormattable` (безаллокационная интерполяция `$"{str}"` и `Utf8.TryWrite`), а также `IComparable<TSelf>`, `IComparable` и `IComparisonOperators<TSelf, TSelf, bool>`.
+  * Добавить конструктор из `ReadOnlySpan<char>`, `.ToUtf8String()`, `GetPinnableReference()` (пиннинг `fixed` к нуль-терминированному буферу), `IsAscii`, `IsValidUtf8`, `EnumerateRunes()`, `EnumerateChars()`, `EnumerateLines()`, а также быструю проверку первого байта до сканирования длины в `Equals` и `CompareTo` (опционально — поддержку UTF-16 `wchar_t` варианта).
 
 ---
 
-### 5. `FixedListGenerator`: возможность указывать тип счетчика длины (`_count`)
-* **Проблема**: В текущей реализации поле `_count` всегда имеет тип `int` (4 байта). Для компактных структур с фиксированной емкостью (например, 8, 16 или 32 элемента) 4-байтовый счетчик создает избыточный оверхед по памяти и нарушает бинарный лейаут C-структур (где длина часто объявляется как `uint8_t` или `uint16_t`).
-* **Решение**: 
-  1. Добавить возможность указывать тип счетчика через параметр атрибута (например, `[FixedList(8, CountType = typeof(byte))]` или через специальный enum `FixedListCountType.Byte`).
-  2. Валидировать, чтобы `Capacity` помещался в максимальное значение выбранного типа длины (например, для `byte` `Capacity <= 255`).
-  3. Генерировать приватное поле соответствующего размера (`private byte _count;` или `private ushort _count;`), сохраняя при этом удобное свойство `public readonly int Count => _count;` для привычного использования в C#.
+## 5. Доработка `[Handle]` (`HandleGenerator`)
+
+* Сгенерировать отсутствующее свойство `public readonly bool IsNull => Handle == default;` (уже используется в примерах `README.md`).
+* Добавить поддержку настраиваемого базового типа дескриптора (`nint` по умолчанию, `nuint`, `int`, `uint`, `long`, `ulong`) с соответствующими конструкторами и операторами приведения.
+* Добавить `[DebuggerDisplay]`, `ToString()`, `IEqualityOperators<TSelf, TSelf, bool>` (для не-`ref struct`), `IComparable<TSelf>`, `ISpanFormattable` и `IUtf8SpanFormattable`.
 
 ---
 
-### 6. Поддержка современного форматирования в `FixedStringGenerator` (`ISpanFormattable`, `IUtf8SpanFormattable`)
-* **Статус**: В `SharpFFI.Primitives` (`Utf8String`, `Utf8StringView`, `Utf16StringView`, `*CString`, `Native*CString`, `*ScopedCString`, `Bool8`, `Bool32`) уже полностью реализованы `ISpanFormattable`, `IUtf8SpanFormattable` и безаллокационные обработчики интерполяции. Осталось внедрить генерацию этих интерфейсов в `FixedStringGenerator`.
-* **Проблема**: Генерируемые структуры `[FixedString]` пока поддерживают только стандартный `ToString()`, что приводит к аллокации `System.String` при интерполяции (`$"{fixedStr}"`), `string.Create` и `Utf8.TryWrite`.
-* **Решение**:
-  1. Генерировать реализацию `ISpanFormattable` и `IUtf8SpanFormattable` в `FixedStringGenerator` с делегированием в `AsReadOnlyView().TryFormat(...)`.
-  2. Перевести внутренний буфер `FixedString` на `[InlineArray]`.
+## 6. Инфраструктура генераторов, Roslyn-анализаторы и тесты
+
+* **Поддержка вложенных структур (`Nested Types`)**: рекурсивно оборачивать генерируемый тип во все внешние `partial struct/class` через `GetContainingTypes()`.
+* **Новые диагностики и CodeFixes**:
+  * `FFI0005`: проверка дженерик-арности для дженерик-вариантов `[InlineBuffer]` и `[InlineList]`.
+  * `FFI0006`: запрет модификатора `readonly` на изменяемой структуре `[InlineList]` с автоматическим CodeFix.
+  * Анализатор контроля времени жизни (`using` / явный `Dispose`) для `Utf8ScopedCString` и `Utf16ScopedCString`.
+* **Тестовый проект `SharpFFI.Generators.Tests`**: модульные тесты всех генераторов, граничных случаев сгенерированных структур, анализаторов `FFI0001`–`FFI0006` и CodeFix-провайдеров.
 
 ---
 
-### 7. Интеграция `FixedArrayGenerator` и `FixedListGenerator` с `[InlineArray]`, `IInlineArray` и `InlineListView`
-* **Статус**: В `SharpFFI.Primitives.Collections` уже реализованы `IInlineArray<TSelf, TItem>`, готовые буферы `InlineBuffer2<T>`–`InlineBuffer256<T>`, `InlineList<TItem, TBuffer>` (унифицированный по раскладке `{ _count, _buffer }` с `FixedListGenerator`) и универсальная вьюшка `InlineListView<TItem>`, а в `SharpFFI.Primitives.Helpers` — адресная прослойка `SpanBufferHelper` и безбуферный `InlineInsertHelper`.
-* **Проблема**:
-  1. `FixedArrayGenerator` и `FixedListGenerator` всё ещё генерируют вложенную структуру `Buffer` с полями `Item0..ItemN` вместо `[InlineArray(N)]`.
-  2. Структуры с `[FixedArray(N)]` не реализуют `IInlineArray<TSelf, T>`, поэтому их нельзя использовать как буфер `TBuffer` в `InlineList<T, TBuffer>`.
-  3. Структуры с `[FixedList(N)]` не предоставляют метод `AsView()` для проекции в универсальную `InlineListView<T>`, а в `Insert(int index, in T item)` в генераторе отсутствует защита от self-aliasing (`var itemCopy = item;` перед сдвигом элементов).
-* **Решение**:
-  1. Перевести `FixedArrayGenerator` на `[InlineArray(Length)]` и генерировать реализацию `IInlineArray<TSelf, T>`, чтобы кастомный буфер любого размера объявлялся в одну строку (`[FixedArray(12)] public partial struct Buffer12<T>;`).
-  2. Перевести внутренний буфер `FixedListGenerator` на `[InlineArray(Capacity)]`, добавить `[UnscopedRef] public InlineListView<T> AsView()` (при 32-битном счётчике `_count`) и синхронизировать безопасность методов (`Insert` с self-aliasing / overlap, `GetPinnableReference`) с `InlineList`.
+## 7. Бенчмарки (`SharpFFI.Benchmarks`)
 
----
+* Перезапустить сьюты на `.NET 10.0` и `.NET 11.0` после всех оптимизаций `SharpFFI.Primitives` (`P0`–`P2`) и обновить первичные таблицы в [`benchmarks/RAW_RESULTS.md`](benchmarks/RAW_RESULTS.md) и артефакты в [`benchmarks/results/`](benchmarks/results/).
