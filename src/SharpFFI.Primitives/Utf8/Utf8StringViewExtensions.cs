@@ -46,7 +46,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/> and returns the starting byte index of its first occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOf(ReadOnlySpan<byte> value, StringComparison comparisonType) => IndexOfCore(view.Span, value, comparisonType);
+        public int IndexOf(ReadOnlySpan<byte> value, StringComparison comparisonType) => Utf8ComparisonHelper.IndexOf(view.Span, value, comparisonType);
 
         /// <summary>Searches for the specified byte and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -66,7 +66,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/> and returns the starting byte index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOf(ReadOnlySpan<byte> value, StringComparison comparisonType) => LastIndexOfCore(view.Span, value, comparisonType);
+        public int LastIndexOf(ReadOnlySpan<byte> value, StringComparison comparisonType) => Utf8ComparisonHelper.LastIndexOf(view.Span, value, comparisonType);
 
         // --- IndexOfAny / LastIndexOfAny ---
 
@@ -248,7 +248,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the view contains the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Contains(ReadOnlySpan<byte> value, StringComparison comparisonType) => ContainsCore(view.Span, value, comparisonType);
+        public bool Contains(ReadOnlySpan<byte> value, StringComparison comparisonType) => Utf8ComparisonHelper.Contains(view.Span, value, comparisonType);
 
         /// <summary>Determines whether the view contains either of the two specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -350,7 +350,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the beginning of the view matches the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool StartsWith(ReadOnlySpan<byte> value, StringComparison comparisonType) => StartsWithCore(view.Span, value, comparisonType);
+        public bool StartsWith(ReadOnlySpan<byte> value, StringComparison comparisonType) => Utf8ComparisonHelper.StartsWith(view.Span, value, comparisonType);
 
         /// <summary>Determines whether the end of the view matches the specified byte.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -370,13 +370,13 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the end of the view matches the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool EndsWith(ReadOnlySpan<byte> value, StringComparison comparisonType) => EndsWithCore(view.Span, value, comparisonType);
+        public bool EndsWith(ReadOnlySpan<byte> value, StringComparison comparisonType) => Utf8ComparisonHelper.EndsWith(view.Span, value, comparisonType);
 
         // --- Equality / Comparison / Prefix / Count / Min / Max / BinarySearch / Overlaps ---
 
         /// <summary>Determines whether this view and the specified UTF-8 byte sequence are equal using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Equals(ReadOnlySpan<byte> other, StringComparison comparisonType) => EqualsCore(view.Span, other, comparisonType);
+        public bool Equals(ReadOnlySpan<byte> other, StringComparison comparisonType) => Utf8ComparisonHelper.Equals(view.Span, other, comparisonType);
 
         /// <summary>Determines whether this view and the specified byte sequence contain identical elements.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -388,7 +388,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Compares this view with the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int CompareTo(ReadOnlySpan<byte> other, StringComparison comparisonType) => CompareToCore(view.Span, other, comparisonType);
+        public int CompareTo(ReadOnlySpan<byte> other, StringComparison comparisonType) => Utf8ComparisonHelper.CompareTo(view.Span, other, comparisonType);
 
         /// <summary>Compares this view lexicographically with the specified byte sequence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -650,7 +650,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/> and returns the starting byte index of its first occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOf(ReadOnlySpan<byte> value, StringComparison comparisonType) => IndexOfCore(view.Span, value, comparisonType);
+        public int IndexOf(ReadOnlySpan<byte> value, StringComparison comparisonType) => Utf8ComparisonHelper.IndexOf(view.Span, value, comparisonType);
 
         /// <summary>Searches for the specified byte and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -670,7 +670,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/> and returns the starting byte index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOf(ReadOnlySpan<byte> value, StringComparison comparisonType) => LastIndexOfCore(view.Span, value, comparisonType);
+        public int LastIndexOf(ReadOnlySpan<byte> value, StringComparison comparisonType) => Utf8ComparisonHelper.LastIndexOf(view.Span, value, comparisonType);
 
         // --- IndexOfAny / LastIndexOfAny ---
 
@@ -852,7 +852,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the view contains the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Contains(ReadOnlySpan<byte> value, StringComparison comparisonType) => ContainsCore(view.Span, value, comparisonType);
+        public bool Contains(ReadOnlySpan<byte> value, StringComparison comparisonType) => Utf8ComparisonHelper.Contains(view.Span, value, comparisonType);
 
         /// <summary>Determines whether the view contains either of the two specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -954,7 +954,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the beginning of the view matches the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool StartsWith(ReadOnlySpan<byte> value, StringComparison comparisonType) => StartsWithCore(view.Span, value, comparisonType);
+        public bool StartsWith(ReadOnlySpan<byte> value, StringComparison comparisonType) => Utf8ComparisonHelper.StartsWith(view.Span, value, comparisonType);
 
         /// <summary>Determines whether the end of the view matches the specified byte.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -974,13 +974,13 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the end of the view matches the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool EndsWith(ReadOnlySpan<byte> value, StringComparison comparisonType) => EndsWithCore(view.Span, value, comparisonType);
+        public bool EndsWith(ReadOnlySpan<byte> value, StringComparison comparisonType) => Utf8ComparisonHelper.EndsWith(view.Span, value, comparisonType);
 
         // --- Equality / Comparison / Prefix / Count / Min / Max / BinarySearch / Overlaps ---
 
         /// <summary>Determines whether this view and the specified UTF-8 byte sequence are equal using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Equals(ReadOnlySpan<byte> other, StringComparison comparisonType) => EqualsCore(view.Span, other, comparisonType);
+        public bool Equals(ReadOnlySpan<byte> other, StringComparison comparisonType) => Utf8ComparisonHelper.Equals(view.Span, other, comparisonType);
 
         /// <summary>Determines whether this view and the specified byte sequence contain identical elements.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -992,7 +992,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Compares this view with the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int CompareTo(ReadOnlySpan<byte> other, StringComparison comparisonType) => CompareToCore(view.Span, other, comparisonType);
+        public int CompareTo(ReadOnlySpan<byte> other, StringComparison comparisonType) => Utf8ComparisonHelper.CompareTo(view.Span, other, comparisonType);
 
         /// <summary>Compares this view lexicographically with the specified byte sequence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1301,302 +1301,6 @@ public static class Utf8StringViewExtensions
     }
 
     // --- Private Helpers ---
-
-    [DoesNotReturn]
-    private static void ThrowInvalidStringComparison(StringComparison comparisonType)
-        => throw new ArgumentException("The string comparison type passed in is currently not supported.", nameof(comparisonType));
-
-    private static bool EqualsCore(ReadOnlySpan<byte> span, ReadOnlySpan<byte> other, StringComparison comparisonType)
-    {
-        if (comparisonType == StringComparison.Ordinal)
-            return span.SequenceEqual(other);
-
-        if ((uint)comparisonType > (uint)StringComparison.OrdinalIgnoreCase)
-            ThrowInvalidStringComparison(comparisonType);
-
-        if (comparisonType == StringComparison.OrdinalIgnoreCase && Ascii.IsValid(span) && Ascii.IsValid(other))
-            return Ascii.EqualsIgnoreCase(span, other);
-
-        char[]? rentedA = null;
-        char[]? rentedB = null;
-        var stackA = span.Length <= 256 ? stackalloc char[256] : default;
-        var stackB = other.Length <= 256 ? stackalloc char[256] : default;
-
-        try
-        {
-            var bufA = span.Length <= 256 ? stackA : (rentedA = ArrayPool<char>.Shared.Rent(span.Length));
-            var bufB = other.Length <= 256 ? stackB : (rentedB = ArrayPool<char>.Shared.Rent(other.Length));
-            var charsA = bufA[..Encoding.UTF8.GetChars(span, bufA)];
-            var charsB = bufB[..Encoding.UTF8.GetChars(other, bufB)];
-            return ((ReadOnlySpan<char>)charsA).Equals(charsB, comparisonType);
-        }
-        finally
-        {
-            if (rentedA is not null) ArrayPool<char>.Shared.Return(rentedA);
-            if (rentedB is not null) ArrayPool<char>.Shared.Return(rentedB);
-        }
-    }
-
-    private static int CompareToCore(ReadOnlySpan<byte> span, ReadOnlySpan<byte> other, StringComparison comparisonType)
-    {
-        if (comparisonType == StringComparison.Ordinal)
-            return span.SequenceCompareTo(other);
-
-        if ((uint)comparisonType > (uint)StringComparison.OrdinalIgnoreCase)
-            ThrowInvalidStringComparison(comparisonType);
-
-        if (comparisonType == StringComparison.OrdinalIgnoreCase && Ascii.IsValid(span) && Ascii.IsValid(other))
-        {
-            var minLen = Math.Min(span.Length, other.Length);
-            for (var i = 0; i < minLen; i++)
-            {
-                uint c1 = span[i];
-                uint c2 = other[i];
-                if (c1 == c2)
-                    continue;
-
-                if (c1 - 'a' <= 'z' - 'a') c1 -= 0x20;
-                if (c2 - 'a' <= 'z' - 'a') c2 -= 0x20;
-                if (c1 != c2)
-                    return (int)c1 - (int)c2;
-            }
-
-            return span.Length - other.Length;
-        }
-
-        char[]? rentedA = null;
-        char[]? rentedB = null;
-        var stackA = span.Length <= 256 ? stackalloc char[256] : default;
-        var stackB = other.Length <= 256 ? stackalloc char[256] : default;
-
-        try
-        {
-            var bufA = span.Length <= 256 ? stackA : (rentedA = ArrayPool<char>.Shared.Rent(span.Length));
-            var bufB = other.Length <= 256 ? stackB : (rentedB = ArrayPool<char>.Shared.Rent(other.Length));
-            var charsA = bufA[..Encoding.UTF8.GetChars(span, bufA)];
-            var charsB = bufB[..Encoding.UTF8.GetChars(other, bufB)];
-            return ((ReadOnlySpan<char>)charsA).CompareTo(charsB, comparisonType);
-        }
-        finally
-        {
-            if (rentedA is not null) ArrayPool<char>.Shared.Return(rentedA);
-            if (rentedB is not null) ArrayPool<char>.Shared.Return(rentedB);
-        }
-    }
-
-    private static bool StartsWithCore(ReadOnlySpan<byte> span, ReadOnlySpan<byte> value, StringComparison comparisonType)
-    {
-        if (comparisonType == StringComparison.Ordinal)
-            return span.StartsWith(value);
-
-        if ((uint)comparisonType > (uint)StringComparison.OrdinalIgnoreCase)
-            ThrowInvalidStringComparison(comparisonType);
-
-        if (comparisonType == StringComparison.OrdinalIgnoreCase && Ascii.IsValid(span) && Ascii.IsValid(value))
-            return value.Length <= span.Length && Ascii.EqualsIgnoreCase(span[..value.Length], value);
-
-        char[]? rentedA = null;
-        char[]? rentedB = null;
-        var stackA = span.Length <= 256 ? stackalloc char[256] : default;
-        var stackB = value.Length <= 256 ? stackalloc char[256] : default;
-
-        try
-        {
-            var bufA = span.Length <= 256 ? stackA : (rentedA = ArrayPool<char>.Shared.Rent(span.Length));
-            var bufB = value.Length <= 256 ? stackB : (rentedB = ArrayPool<char>.Shared.Rent(value.Length));
-            var charsA = bufA[..Encoding.UTF8.GetChars(span, bufA)];
-            var charsB = bufB[..Encoding.UTF8.GetChars(value, bufB)];
-            return ((ReadOnlySpan<char>)charsA).StartsWith(charsB, comparisonType);
-        }
-        finally
-        {
-            if (rentedA is not null) ArrayPool<char>.Shared.Return(rentedA);
-            if (rentedB is not null) ArrayPool<char>.Shared.Return(rentedB);
-        }
-    }
-
-    private static bool EndsWithCore(ReadOnlySpan<byte> span, ReadOnlySpan<byte> value, StringComparison comparisonType)
-    {
-        if (comparisonType == StringComparison.Ordinal)
-            return span.EndsWith(value);
-
-        if ((uint)comparisonType > (uint)StringComparison.OrdinalIgnoreCase)
-            ThrowInvalidStringComparison(comparisonType);
-
-        if (comparisonType == StringComparison.OrdinalIgnoreCase && Ascii.IsValid(span) && Ascii.IsValid(value))
-            return value.Length <= span.Length && Ascii.EqualsIgnoreCase(span[(span.Length - value.Length)..], value);
-
-        char[]? rentedA = null;
-        char[]? rentedB = null;
-        var stackA = span.Length <= 256 ? stackalloc char[256] : default;
-        var stackB = value.Length <= 256 ? stackalloc char[256] : default;
-
-        try
-        {
-            var bufA = span.Length <= 256 ? stackA : (rentedA = ArrayPool<char>.Shared.Rent(span.Length));
-            var bufB = value.Length <= 256 ? stackB : (rentedB = ArrayPool<char>.Shared.Rent(value.Length));
-            var charsA = bufA[..Encoding.UTF8.GetChars(span, bufA)];
-            var charsB = bufB[..Encoding.UTF8.GetChars(value, bufB)];
-            return ((ReadOnlySpan<char>)charsA).EndsWith(charsB, comparisonType);
-        }
-        finally
-        {
-            if (rentedA is not null) ArrayPool<char>.Shared.Return(rentedA);
-            if (rentedB is not null) ArrayPool<char>.Shared.Return(rentedB);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool ContainsCore(ReadOnlySpan<byte> span, ReadOnlySpan<byte> value, StringComparison comparisonType)
-        => IndexOfCore(span, value, comparisonType) >= 0;
-
-    private static int IndexOfCore(ReadOnlySpan<byte> span, ReadOnlySpan<byte> value, StringComparison comparisonType)
-    {
-        if (comparisonType == StringComparison.Ordinal)
-            return span.IndexOf(value);
-
-        if ((uint)comparisonType > (uint)StringComparison.OrdinalIgnoreCase)
-            ThrowInvalidStringComparison(comparisonType);
-
-        if (comparisonType == StringComparison.OrdinalIgnoreCase && Ascii.IsValid(span) && Ascii.IsValid(value))
-            return IndexOfAsciiIgnoreCase(span, value);
-
-        char[]? rentedA = null;
-        char[]? rentedB = null;
-        var stackA = span.Length <= 256 ? stackalloc char[256] : default;
-        var stackB = value.Length <= 256 ? stackalloc char[256] : default;
-
-        try
-        {
-            var bufA = span.Length <= 256 ? stackA : (rentedA = ArrayPool<char>.Shared.Rent(span.Length));
-            var bufB = value.Length <= 256 ? stackB : (rentedB = ArrayPool<char>.Shared.Rent(value.Length));
-            var charsA = bufA[..Encoding.UTF8.GetChars(span, bufA)];
-            var charsB = bufB[..Encoding.UTF8.GetChars(value, bufB)];
-            var charIdx = ((ReadOnlySpan<char>)charsA).IndexOf(charsB, comparisonType);
-            return charIdx < 0 ? -1 : CharIndexToUtf8ByteIndex(span, charIdx);
-        }
-        finally
-        {
-            if (rentedA is not null) ArrayPool<char>.Shared.Return(rentedA);
-            if (rentedB is not null) ArrayPool<char>.Shared.Return(rentedB);
-        }
-    }
-
-    private static int LastIndexOfCore(ReadOnlySpan<byte> span, ReadOnlySpan<byte> value, StringComparison comparisonType)
-    {
-        if (comparisonType == StringComparison.Ordinal)
-            return span.LastIndexOf(value);
-
-        if ((uint)comparisonType > (uint)StringComparison.OrdinalIgnoreCase)
-            ThrowInvalidStringComparison(comparisonType);
-
-        if (comparisonType == StringComparison.OrdinalIgnoreCase && Ascii.IsValid(span) && Ascii.IsValid(value))
-            return LastIndexOfAsciiIgnoreCase(span, value);
-
-        char[]? rentedA = null;
-        char[]? rentedB = null;
-        var stackA = span.Length <= 256 ? stackalloc char[256] : default;
-        var stackB = value.Length <= 256 ? stackalloc char[256] : default;
-
-        try
-        {
-            var bufA = span.Length <= 256 ? stackA : (rentedA = ArrayPool<char>.Shared.Rent(span.Length));
-            var bufB = value.Length <= 256 ? stackB : (rentedB = ArrayPool<char>.Shared.Rent(value.Length));
-            var charsA = bufA[..Encoding.UTF8.GetChars(span, bufA)];
-            var charsB = bufB[..Encoding.UTF8.GetChars(value, bufB)];
-            var charIdx = ((ReadOnlySpan<char>)charsA).LastIndexOf(charsB, comparisonType);
-            return charIdx < 0 ? -1 : CharIndexToUtf8ByteIndex(span, charIdx);
-        }
-        finally
-        {
-            if (rentedA is not null) ArrayPool<char>.Shared.Return(rentedA);
-            if (rentedB is not null) ArrayPool<char>.Shared.Return(rentedB);
-        }
-    }
-
-    private static int IndexOfAsciiIgnoreCase(ReadOnlySpan<byte> span, ReadOnlySpan<byte> value)
-    {
-        if (value.IsEmpty)
-            return 0;
-
-        var maxStart = span.Length - value.Length;
-        if (maxStart < 0)
-            return -1;
-
-        var first = value[0];
-        var isLetter = (uint)((first | 0x20) - 'a') <= ('z' - 'a');
-        var upper = (byte)(first & ~0x20);
-        var lower = (byte)(first | 0x20);
-        var tail = value[1..];
-        var pos = 0;
-
-        while (pos <= maxStart)
-        {
-            var searchWindow = span.Slice(pos, maxStart - pos + 1);
-            var rel = isLetter
-                ? searchWindow.IndexOfAny(upper, lower)
-                : searchWindow.IndexOf(first);
-            if (rel < 0)
-                return -1;
-
-            var candidate = pos + rel;
-            if (tail.IsEmpty || Ascii.EqualsIgnoreCase(span.Slice(candidate + 1, tail.Length), tail))
-                return candidate;
-
-            pos = candidate + 1;
-        }
-
-        return -1;
-    }
-
-    private static int LastIndexOfAsciiIgnoreCase(ReadOnlySpan<byte> span, ReadOnlySpan<byte> value)
-    {
-        if (value.IsEmpty)
-            return span.Length;
-
-        var maxStart = span.Length - value.Length;
-        if (maxStart < 0)
-            return -1;
-
-        var first = value[0];
-        var isLetter = (uint)((first | 0x20) - 'a') <= ('z' - 'a');
-        var upper = (byte)(first & ~0x20);
-        var lower = (byte)(first | 0x20);
-        var tail = value[1..];
-        var searchEnd = maxStart + 1;
-
-        while (searchEnd > 0)
-        {
-            var searchWindow = span[..searchEnd];
-            var candidate = isLetter
-                ? searchWindow.LastIndexOfAny(upper, lower)
-                : searchWindow.LastIndexOf(first);
-            if (candidate < 0)
-                return -1;
-
-            if (tail.IsEmpty || Ascii.EqualsIgnoreCase(span.Slice(candidate + 1, tail.Length), tail))
-                return candidate;
-
-            searchEnd = candidate;
-        }
-
-        return -1;
-    }
-
-    private static int CharIndexToUtf8ByteIndex(ReadOnlySpan<byte> utf8, int targetCharIndex)
-    {
-        var bytePos = 0;
-        var charPos = 0;
-
-        while (charPos < targetCharIndex && bytePos < utf8.Length)
-        {
-            _ = Rune.DecodeFromUtf8(utf8[bytePos..], out var rune, out var bytesConsumed);
-            charPos += rune.Utf16SequenceLength;
-            bytePos += bytesConsumed;
-        }
-
-        return bytePos;
-    }
 
     private static int IndexOfAnyWhiteSpaceCore(ReadOnlySpan<byte> span)
     {

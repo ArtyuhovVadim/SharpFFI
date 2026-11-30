@@ -253,6 +253,29 @@ public class Utf8StringViewExtensionsTests
         Assert.Equal(4, roUnicode.IndexOf("ПРИВЕТ"u8, StringComparison.OrdinalIgnoreCase));
         Assert.Equal(26, roUnicode.LastIndexOf("ПРИВЕТ"u8, StringComparison.OrdinalIgnoreCase));
         Assert.Equal(18, roUnicode.IndexOf("мир"u8, StringComparison.InvariantCultureIgnoreCase));
+
+        // Mixed ASCII + Cyrillic/Emoji: O(value.Length) ASCII needle fast-paths and UTF-8 lead-byte backup
+        var roMixed = ReadOnlyUtf8StringView.FromUtf8Span("HTTP/1.1 200 🚀Привет, Content-Type: json; X-End: OK"u8);
+        Assert.True(roMixed.StartsWith("http/1.1"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.False(roMixed.StartsWith("https/"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.True(roMixed.EndsWith("x-end: ok"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.False(roMixed.EndsWith("x-end: no"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(31, roMixed.IndexOf("CONTENT-TYPE"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(51, roMixed.LastIndexOf("x-end"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.False(roMixed.Equals("HTTP/1.1 200 other"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.True(roMixed.CompareTo("http/1.1 100 🚀Я"u8, StringComparison.OrdinalIgnoreCase) > 0);
+
+        // Shared UTF-8 lead byte (0xD0) across case difference + 2-byte vs 3-byte UTF-8 OrdinalIgnoreCase ('ɐ' U+0250 vs 'Ɐ' U+2C6F)
+        var roSharedLead = ReadOnlyUtf8StringView.FromUtf8Span("ПриВЕт"u8);
+        Assert.True(roSharedLead.Equals("привет"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(0, roSharedLead.CompareTo("привет"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.True(roSharedLead.CompareTo("привеу"u8, StringComparison.OrdinalIgnoreCase) < 0);
+
+        var roTurnedA = ReadOnlyUtf8StringView.FromUtf8Span("prefix_ɐ"u8);
+        Assert.True(roTurnedA.Equals("PREFIX_Ɐ"u8, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(0, roTurnedA.CompareTo("PREFIX_Ɐ"u8, StringComparison.OrdinalIgnoreCase));
+
+        Assert.Throws<ArgumentException>(() => ReadOnlyUtf8StringView.FromUtf8Span("a"u8).Equals("a"u8, (StringComparison)999));
     }
 
 #if NET11_0_OR_GREATER
