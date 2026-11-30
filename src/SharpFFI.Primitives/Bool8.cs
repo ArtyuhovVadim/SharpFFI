@@ -118,17 +118,7 @@ public readonly struct Bool8 :
     /// <returns><see langword="true"/> if the formatting was successful; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten)
-    {
-        var literal = Value != 0 ? "True"u8 : "False"u8;
-        if (!literal.TryCopyTo(utf8Destination))
-        {
-            bytesWritten = 0;
-            return false;
-        }
-
-        bytesWritten = literal.Length;
-        return true;
-    }
+        => BoolFormatHelper.TryFormatUtf8(Value != 0, utf8Destination, out bytesWritten);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -250,7 +240,7 @@ public readonly struct Bool8 :
     /// <param name="other">A <see cref="Bool8"/> to compare with this instance.</param>
     /// <returns>A signed number indicating the relative order (<c>false &lt; true</c>).</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int CompareTo(Bool8 other) => (Value != 0 ? 1 : 0).CompareTo(other.Value != 0 ? 1 : 0);
+    public int CompareTo(Bool8 other) => (Value != 0 ? 1 : 0) - (other.Value != 0 ? 1 : 0);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

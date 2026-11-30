@@ -361,7 +361,6 @@ public readonly ref struct InlineListView<TItem>
     /// <param name="item">The element to insert.</param>
     /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is outside <c>[0..Count]</c>.</exception>
     /// <exception cref="InvalidOperationException">The backing buffer is full.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Insert(int index, scoped in TItem item)
     {
         var count = GetValidatedCount();
@@ -390,7 +389,6 @@ public readonly ref struct InlineListView<TItem>
     /// <param name="items">The elements to insert.</param>
     /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is outside <c>[0..Count]</c>.</exception>
     /// <exception cref="InvalidOperationException">Remaining capacity is insufficient.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Insert(int index, scoped ReadOnlySpan<TItem> items)
     {
         var count = GetValidatedCount();
@@ -494,7 +492,6 @@ public readonly ref struct InlineListView<TItem>
     /// </summary>
     /// <param name="index">The zero-based index of the element to remove.</param>
     /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is outside <c>[0..Count)</c>.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void RemoveAt(int index)
     {
         var count = GetValidatedCount();
@@ -520,7 +517,6 @@ public readonly ref struct InlineListView<TItem>
     /// <param name="index">The zero-based starting index.</param>
     /// <param name="count">The number of elements to remove.</param>
     /// <exception cref="IndexOutOfRangeException">The range exceeds <c>[0..Count)</c>.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void RemoveRange(int index, int count)
     {
         var currentCount = GetValidatedCount();

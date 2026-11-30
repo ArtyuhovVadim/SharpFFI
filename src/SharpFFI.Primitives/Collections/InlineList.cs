@@ -251,7 +251,6 @@ public struct InlineList<TItem, TBuffer> where TBuffer : struct, IInlineArray<TB
     /// <remarks>
     /// Complexity: <c>O(1)</c> at <c>index == Count</c>; otherwise <c>O(Count - index)</c>. Safe against self-aliasing.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Insert(int index, scoped in TItem item)
     {
         EnsureInsertionIndex(index);
@@ -283,7 +282,6 @@ public struct InlineList<TItem, TBuffer> where TBuffer : struct, IInlineArray<TB
     /// <remarks>
     /// Complexity: <c>O(1)</c> when empty; otherwise <c>O((Count - index) + items.Length)</c>. Self-overlapping slices are handled safely in place without allocations.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Insert(int index, scoped ReadOnlySpan<TItem> items)
     {
         EnsureInsertionIndex(index);
@@ -386,7 +384,6 @@ public struct InlineList<TItem, TBuffer> where TBuffer : struct, IInlineArray<TB
     /// <remarks>
     /// Complexity: <c>O(Count - index)</c> (<c>O(1)</c> at the end). Use <see cref="RemoveSwap"/> for <c>O(1)</c> unordered removal.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void RemoveAt(int index)
     {
         EnsureElementIndex(index);
@@ -414,7 +411,6 @@ public struct InlineList<TItem, TBuffer> where TBuffer : struct, IInlineArray<TB
     /// <remarks>
     /// Complexity: <c>O(Count - index - count)</c> without GC references, or <c>O(Count - index)</c> with GC references.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void RemoveRange(int index, int count)
     {
         EnsureRange(index, count);
