@@ -23,9 +23,9 @@ namespace SharpFFI.Primitives.Collections;
 [StructLayout(LayoutKind.Sequential)]
 public struct InlineList<TItem, TBuffer> where TBuffer : struct, IInlineArray<TBuffer, TItem>
 {
-    private TBuffer _buffer;
-
     private int _count;
+
+    private TBuffer _buffer;
 
     /// <summary>
     /// Gets an empty list (<c>default</c>), zero-initializing the entire inline buffer.

@@ -158,7 +158,7 @@ public static unsafe class InlineListTests
                         {
                             InlineList<int, InlineBuffer8<int>> il = new(rawTemplate.AsSpan(2, 8));
                             il.Pop(8 - count);
-                            var ilBacking = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<InlineList<int, InlineBuffer8<int>>, int>(ref il), 8);
+                            var ilBacking = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref Unsafe.As<InlineList<int, InlineBuffer8<int>>, int>(ref il), 1), 8);
                             il.Insert(index, ilBacking.Slice(rawStart - 2, len));
                             il.AsReadOnlySpan().ToArray().ShouldBe(expected.ToArray());
                         }
@@ -324,7 +324,11 @@ public static unsafe class InlineListTests
         }
 
         InlineList<int, InlineBuffer8<int>> list = new([42, 84, 126]);
+        var listBaseAddr = (nint)(&list);
+        (*(int*)listBaseAddr).ShouldBe(3);
+
         var expectedFirstAddr = (nint)Unsafe.AsPointer(ref list.GetMutRef(0));
+        expectedFirstAddr.ShouldBe(listBaseAddr + sizeof(int));
 
         PinReadOnlyRef(in list, expectedFirstAddr);
 
