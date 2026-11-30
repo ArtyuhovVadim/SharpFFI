@@ -25,7 +25,8 @@ public unsafe ref struct Utf8ScopedCString :
     ISpanFormattable,
     IUtf8SpanFormattable
 {
-    private const long MaxUtf8BytesPerChar = 3;
+    private const char NullChar = '\0';
+    private const byte NullByte = 0;
 
     private byte* _pointer;
     private int _length;
@@ -45,6 +46,7 @@ public unsafe ref struct Utf8ScopedCString :
     /// <param name="pinnedBuffer">An optional destination buffer, typically allocated on the stack via <c>stackalloc</c> or pinned.</param>
     /// <returns>A new <see cref="Utf8ScopedCString"/> instance.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Utf8ScopedCString FromString(string value, Span<byte> pinnedBuffer = default)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -59,36 +61,20 @@ public unsafe ref struct Utf8ScopedCString :
     /// <param name="value">The UTF-16 character span to encode.</param>
     /// <param name="pinnedBuffer">An optional destination buffer, typically allocated on the stack via <c>stackalloc</c> or pinned.</param>
     /// <returns>A new <see cref="Utf8ScopedCString"/> instance.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Utf8ScopedCString FromUtf16Span(ReadOnlySpan<char> value, Span<byte> pinnedBuffer = default)
     {
-        var indexOfNullTerminator = value.IndexOf('\0');
-
+        var indexOfNullTerminator = value.IndexOf(NullChar);
         if (indexOfNullTerminator >= 0)
             value = value[..indexOfNullTerminator];
 
-        if (MaxUtf8BytesPerChar * value.Length < pinnedBuffer.Length)
+        if (!pinnedBuffer.IsEmpty && Encoding.UTF8.TryGetBytes(value, pinnedBuffer[..^1], out var written))
         {
-            var length = Encoding.UTF8.GetBytes(value, pinnedBuffer);
-            pinnedBuffer[length] = 0;
-
-            return new Utf8ScopedCString((byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(pinnedBuffer)), length, heapAllocated: false);
+            pinnedBuffer[written] = NullByte;
+            return new Utf8ScopedCString((byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(pinnedBuffer)), written, heapAllocated: false);
         }
-        else
-        {
-            var exactBytesCount = (value.IsEmpty ? 0 : Encoding.UTF8.GetByteCount(value)) + 1;
-            var heapAllocated = exactBytesCount > pinnedBuffer.Length;
-            var pointer = heapAllocated ? (byte*)NativeMemory.Alloc((nuint)exactBytesCount) : (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(pinnedBuffer));
-            var length = exactBytesCount - 1;
 
-            var result = new Utf8ScopedCString(pointer, length, heapAllocated);
-
-            if (length > 0)
-                Encoding.UTF8.GetBytes(value, result.Span);
-
-            pointer[length] = 0;
-
-            return result;
-        }
+        return AllocateFromUtf16(value);
     }
 
     /// <summary>
@@ -99,25 +85,44 @@ public unsafe ref struct Utf8ScopedCString :
     /// <param name="value">The UTF-8 byte span to copy.</param>
     /// <param name="pinnedBuffer">An optional destination buffer, typically allocated on the stack via <c>stackalloc</c> or pinned.</param>
     /// <returns>A new <see cref="Utf8ScopedCString"/> instance.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Utf8ScopedCString FromUtf8Span(ReadOnlySpan<byte> value, Span<byte> pinnedBuffer = default)
     {
-        var indexOfNullTerminator = value.IndexOf((byte)0);
-
+        var indexOfNullTerminator = value.IndexOf(NullByte);
         if (indexOfNullTerminator >= 0)
             value = value[..indexOfNullTerminator];
 
-        var exactBytesCount = value.Length + 1;
-        var heapAllocated = exactBytesCount > pinnedBuffer.Length;
-
-        var pointer = heapAllocated ? (byte*)NativeMemory.Alloc((nuint)exactBytesCount) : (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(pinnedBuffer));
         var length = value.Length;
+        if (length < pinnedBuffer.Length)
+        {
+            value.CopyTo(pinnedBuffer);
+            pinnedBuffer[length] = NullByte;
+            return new Utf8ScopedCString((byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(pinnedBuffer)), length, heapAllocated: false);
+        }
 
-        var result = new Utf8ScopedCString(pointer, length, heapAllocated);
+        return AllocateFromUtf8(value);
+    }
 
-        value.CopyTo(result.Span);
-        pointer[length] = 0;
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Utf8ScopedCString AllocateFromUtf16(ReadOnlySpan<char> value)
+    {
+        var length = value.IsEmpty ? 0 : Encoding.UTF8.GetByteCount(value);
+        var pointer = (byte*)NativeMemory.Alloc((nuint)(length + 1));
+        if (length > 0)
+            _ = Encoding.UTF8.GetBytes(value, new Span<byte>(pointer, length));
 
-        return result;
+        pointer[length] = NullByte;
+        return new Utf8ScopedCString(pointer, length, heapAllocated: true);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Utf8ScopedCString AllocateFromUtf8(ReadOnlySpan<byte> value)
+    {
+        var length = value.Length;
+        var pointer = (byte*)NativeMemory.Alloc((nuint)(length + 1));
+        value.CopyTo(new Span<byte>(pointer, length));
+        pointer[length] = NullByte;
+        return new Utf8ScopedCString(pointer, length, heapAllocated: true);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

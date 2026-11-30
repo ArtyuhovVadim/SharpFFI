@@ -27,8 +27,14 @@ public static unsafe partial class CStringMarshallerTests
     [LibraryImport("ucrtbase", EntryPoint = "strstr")]
     private static partial Utf8CString UcrtStrStr(ReadOnlyUtf8CString haystack, ReadOnlyUtf8CString needle);
 
+    [LibraryImport("ucrtbase", EntryPoint = "strstr")]
+    private static partial Utf8CString UcrtStrStrNative(NativeUtf8CString? haystack, NativeUtf8CString? needle);
+
     [LibraryImport("ucrtbase", EntryPoint = "wcsstr")]
     private static partial Utf16CString UcrtWcsStr(ReadOnlyUtf16CString haystack, ReadOnlyUtf16CString needle);
+
+    [LibraryImport("ucrtbase", EntryPoint = "wcsstr")]
+    private static partial Utf16CString UcrtWcsStrNative(NativeUtf16CString? haystack, NativeUtf16CString? needle);
 
     [Fact]
     public static void Utf8CStringMarshaller_RoundtripPointers_PreservesExactAddress()
@@ -101,5 +107,22 @@ public static unsafe partial class CStringMarshallerTests
         var found16 = UcrtWcsStr(haystack16, needle16);
         found16.IsNull.ShouldBeFalse();
         found16.ToString().ShouldBe("wide interop");
+
+        // Direct Native*CString input marshalling with GC.KeepAlive protection (including null and disposed instances)
+        var foundNative8 = UcrtStrStrNative(haystack8, needle8);
+        ((nint)foundNative8.Pointer).ShouldBe((nint)(haystack8.Pointer + 9));
+
+        var foundNative16 = UcrtWcsStrNative(haystack16, needle16);
+        ((nint)foundNative16.Pointer).ShouldBe((nint)(haystack16.Pointer + 9));
+
+        var marshaller8 = new NativeUtf8CStringMarshaller.ManagedToUnmanagedIn();
+        marshaller8.FromManaged(null);
+        ((nint)marshaller8.ToUnmanaged()).ShouldBe(0);
+        marshaller8.Free();
+
+        var marshaller16 = new NativeUtf16CStringMarshaller.ManagedToUnmanagedIn();
+        marshaller16.FromManaged(null);
+        ((nint)marshaller16.ToUnmanaged()).ShouldBe(0);
+        marshaller16.Free();
     }
 }

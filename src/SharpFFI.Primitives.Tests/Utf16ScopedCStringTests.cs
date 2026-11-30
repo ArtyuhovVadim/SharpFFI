@@ -48,6 +48,18 @@ public unsafe class Utf16ScopedCStringTests
         scoped3.Length.ShouldBe(4);
         scoped3.ToString().ShouldBe("abcd");
         scoped3.Dispose();
+
+        // Act & Assert 4: Multi-byte UTF-8 whose UTF-8 byte length (8 B) exceeds char buffer length (5 chars), yet decoded UTF-16 (4 chars + '\0') fits on stack!
+        Span<char> cyrBuf = stackalloc char[5];
+        fixed (char* pCyr = cyrBuf)
+        {
+            var scopedCyr = Utf16ScopedCString.FromUtf8Span("Мир!"u8, cyrBuf); // "Мир!" = 7 UTF-8 bytes, 4 UTF-16 chars
+            ((nint)scopedCyr.Pointer).ShouldBe((nint)pCyr);
+            scopedCyr.Length.ShouldBe(4);
+            scopedCyr.ToString().ShouldBe("Мир!");
+            cyrBuf[4].ShouldBe('\0');
+            scopedCyr.Dispose();
+        }
     }
 
     [Fact]

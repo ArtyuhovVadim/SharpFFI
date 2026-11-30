@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Text;
 
 namespace SharpFFI.Primitives.Utf16;
@@ -12,10 +13,11 @@ namespace SharpFFI.Primitives.Utf16;
 /// Owns the underlying native memory and frees it when disposed or finalized.
 /// </summary>
 /// <remarks>
-/// For <see cref="LibraryImportAttribute"/> interop calls, pass this instance to a <see cref="ReadOnlyUtf16CString"/> parameter
-/// (via implicit conversion) while keeping the <see cref="NativeUtf16CString"/> alive for the duration of the native call.
+/// Can be passed directly to <see cref="LibraryImportAttribute"/> input parameters via <see cref="NativeUtf16CStringMarshaller"/>,
+/// which forwards the unmanaged pointer with zero copying and keeps this wrapper alive for the duration of the native call.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
+[NativeMarshalling(typeof(NativeUtf16CStringMarshaller))]
 public sealed unsafe class NativeUtf16CString :
     IEquatable<NativeUtf16CString>,
     IComparable<NativeUtf16CString>,
