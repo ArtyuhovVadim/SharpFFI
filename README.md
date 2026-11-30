@@ -124,10 +124,10 @@ if (handle.IsNull)
 
 ### 5. Примитивы и `[LibraryImport]` в `SharpFFI.Primitives`
 
-* **`Utf8String`**: неизменяемая нуль-терминированная UTF-8 строка в управляемой куче размером в одну ссылку (`byte[Length + 1]`). Экономит память в обычном C#-коде (поля классов, `List<T>`, ключи `Dictionary<Utf8String, T>`), мгновенно конвертируется в `ReadOnlyUtf8StringView` и передается в синхронные `[LibraryImport]` вызовы через zero-copy пиннинг без копирования и без `Dispose()`.
+* **`Utf8String`**: неизменяемая нуль-терминированная UTF-8 строка в управляемой куче размером в одну ссылку (`byte[Length + 1]`). Экономит память в обычном C#-коде (поля классов, `List<T>`, ключи `Dictionary<Utf8String, T>`), мгновенно конвертируется в `ReadOnlyUtf8StringView` и передается во входные параметры синхронных `[LibraryImport]` вызовов через zero-copy пиннинг без копирования и без `Dispose()` (а для возвращаемых из C указателей используются невладеющие `ReadOnlyUtf8CString` / `Utf8CString` с явным `.ToUtf8String()` при необходимости).
 * **`Utf8StringView` / `Utf16StringView` (+ `ReadOnly*`)**: безаллокационные `ref struct` представления с поддержкой `fixed` (`GetPinnableReference`), валидацией (`IsAscii`, `IsValidUtf8`), `ISpanFormattable` / `IUtf8SpanFormattable` и полным паритетом методов расширения стандартной библиотеки (`IndexOf*`, `Contains*`, `StartsWith` / `EndsWith`, `Trim*`, `Split*`, `EnumerateLines`, `ToUpper*` / `ToLower*`, `Replace*`, `TryWrite`, `SearchValues`, `StringComparison`).
-* **`Utf8CString` / `ReadOnlyUtf8CString` и `Utf16CString` / `ReadOnlyUtf16CString`**: non-owning обертки над `char*` / `wchar_t*` с атрибутом `[NativeMarshalling]` для прямой передачи в `[LibraryImport]`.
-* **`NativeUtf8CString` / `NativeUtf16CString`**: нуль-терминированные строки со стабильным адресом в нативной куче (`NativeMemory`) для долгоживущих C-структур и асинхронного нативного кода (`IDisposable`, `ISpanParsable<T>`, `IUtf8SpanParsable<T>`).
+* **`Utf8CString` / `ReadOnlyUtf8CString` и `Utf16CString` / `ReadOnlyUtf16CString`**: non-owning обертки над `char*` / `wchar_t*` с атрибутом `[NativeMarshalling]` для прямой передачи и возврата в `[LibraryImport]`.
+* **`NativeUtf8CString` / `NativeUtf16CString`**: нуль-терминированные строки со стабильным адресом в нативной куче (`NativeMemory`) для долгоживущих C-структур и асинхронного нативного кода (`IDisposable`, `ISpanParsable<T>`, `IUtf8SpanParsable<T>`), оснащенные входными маршаллерами `NativeUtf8CStringMarshaller` / `NativeUtf16CStringMarshaller` с защитой от преждевременной финализации (`GC.KeepAlive`).
 * **`Utf8ScopedCString` / `Utf16ScopedCString`**: одноразовый маршалинг UTF-16 `string` или `Span` в стековый буфер `stackalloc` с автоматическим fallback на нативную кучу при переполнении.
 * **`InlineList<T, TBuffer>` и `InlineListView<T>` (`SharpFFI.Primitives.Collections`)**: безаллокационный список переменной длины с инлайн-буфером (`IInlineArray<TSelf, T>`, готовые `InlineBuffer2<T>`–`InlineBuffer256<T>`), поддержкой `fixed` и универсальной `ref struct` вьюшкой `InlineListView<T>`, работающей поверх `InlineList`, `stackalloc`, массивов и C/C++ структур (`Span<T>` + `ref int` / `ref uint`):
 
@@ -177,7 +177,8 @@ if (NativeApi.ProcessText(scoped))
 
 Библиотека `SharpFFI.Primitives` протестирована набором эталонных тестов производительности (BenchmarkDotNet):
 
-* **0 байт аллокаций в управляемой куче (GC 0 Gen0/Gen1/Gen2)** при сканировании нуль-терминатора (`MemoryMarshal.CreateReadOnlySpanFromNullTerminated`), перечислении символов `Rune`/`char`, форматировании в спаны и хешировании (`System.HashCode.AddBytes`).
+* **0 байт аллокаций в управляемой куче (GC 0 Gen0/Gen1/Gen2)** при сканировании нуль-терминатора (`MemoryMarshal.CreateReadOnlySpanFromNullTerminated`), векторном разбиении строк (`Utf8LineHelper`), перечислении символов `Rune`/`char`, форматировании в спаны и гибридном 64-битном хешировании (`SpanHashHelper`).
+* Сборка примитивов размечена `[module: SkipLocalsInit]` без холостого зануления стековых буферов, а перекрывающиеся вставки в `InlineList` / `InlineListView` работают in-place на блочном развороте без временных массивов.
 * Минимальный оверхед по сравнению с копирующим маршалингом `Marshal.PtrToStringUTF8` и `Marshal.StringToCoTaskMemUTF8`.
 * Подробные исторические отчеты и замеры доступны в папке [`docs/benchmarks/`](docs/benchmarks/README.md).
 

@@ -52,7 +52,7 @@
 ---
 
 ### 7. Интеграция `FixedArrayGenerator` и `FixedListGenerator` с `[InlineArray]`, `IInlineArray` и `InlineListView`
-* **Статус**: В `SharpFFI.Primitives.Collections` уже реализованы `IInlineArray<TSelf, TItem>`, готовые буферы `InlineBuffer2<T>`–`InlineBuffer256<T>`, `InlineList<TItem, TBuffer>` и универсальная вьюшка `InlineListView<TItem>`.
+* **Статус**: В `SharpFFI.Primitives.Collections` уже реализованы `IInlineArray<TSelf, TItem>`, готовые буферы `InlineBuffer2<T>`–`InlineBuffer256<T>`, `InlineList<TItem, TBuffer>` (унифицированный по раскладке `{ _count, _buffer }` с `FixedListGenerator`) и универсальная вьюшка `InlineListView<TItem>`, а в `SharpFFI.Primitives.Helpers` — адресная прослойка `SpanBufferHelper` и безбуферный `InlineInsertHelper`.
 * **Проблема**:
   1. `FixedArrayGenerator` и `FixedListGenerator` всё ещё генерируют вложенную структуру `Buffer` с полями `Item0..ItemN` вместо `[InlineArray(N)]`.
   2. Структуры с `[FixedArray(N)]` не реализуют `IInlineArray<TSelf, T>`, поэтому их нельзя использовать как буфер `TBuffer` в `InlineList<T, TBuffer>`.

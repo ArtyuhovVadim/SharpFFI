@@ -14,6 +14,7 @@ namespace SharpFFI.Primitives.Collections;
 /// <typeparam name="TBuffer">The inline buffer struct implementing <see cref="IInlineArray{TSelf, TItem}"/>.</typeparam>
 /// <remarks>
 /// <list type="bullet">
+/// <item><description><b>Sequential layout:</b> Stores <c>int Count</c> at offset <c>0</c> followed immediately by the inline <typeparamref name="TBuffer"/> elements, matching <c>[FixedList]</c> and C <c>struct { int count; T items[N]; }</c> layouts while keeping <c>Count</c> and initial elements in the same cache line.</description></item>
 /// <item><description><b>Pass by reference:</b> Embeds the entire <typeparamref name="TBuffer"/> inline; pass by <c>in</c> or <c>ref</c> on hot paths, or project via <see cref="AsView"/> to erase <typeparamref name="TBuffer"/> and avoid copying the buffer.</description></item>
 /// <item><description><b>Read-only by default:</b> Non-mutating members are <c>readonly</c> (no defensive copies), and <c>this[int]</c> returns <c>ref readonly</c> — use <see cref="GetMutRef"/> or <see cref="AsSpan"/> to mutate elements in place.</description></item>
 /// <item><description><b>Span queries &amp; lifetime:</b> Use <see cref="AsReadOnlySpan"/> with <see cref="MemoryExtensions"/> for search/equality (<c>Contains</c>, <c>IndexOf</c>, <c>SequenceEqual</c>). Returned <c>ref</c>s, views, and spans point into this variable's inline storage, must not outlive it, and are not thread-safe.</description></item>

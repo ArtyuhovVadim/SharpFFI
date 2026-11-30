@@ -365,6 +365,9 @@ public readonly ref struct InlineListView<TItem>
     /// <param name="items">The elements to insert.</param>
     /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is outside <c>[0..Count]</c>.</exception>
     /// <exception cref="InvalidOperationException">Remaining capacity is insufficient.</exception>
+    /// <remarks>
+    /// Self-overlapping slices are handled safely in place without allocations.
+    /// </remarks>
     public void Insert(int index, scoped ReadOnlySpan<TItem> items)
     {
         var count = GetValidatedCount();
