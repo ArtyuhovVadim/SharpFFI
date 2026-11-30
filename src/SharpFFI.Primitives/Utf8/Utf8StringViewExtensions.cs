@@ -572,7 +572,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the specified byte using the specified equality comparer and returns the index of its first occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOf(byte value, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).IndexOf(value, comparer);
+        public int IndexOf(byte value, IEqualityComparer<byte>? comparer) => view.Span.IndexOf(value, comparer);
 
         /// <summary>Searches for the specified UTF-8 byte sequence and returns the index of its first occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -580,7 +580,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the specified UTF-8 byte sequence using the specified equality comparer and returns the index of its first occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOf(ReadOnlySpan<byte> value, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).IndexOf(value, comparer);
+        public int IndexOf(ReadOnlySpan<byte> value, IEqualityComparer<byte>? comparer) => view.Span.IndexOf(value, comparer);
 
         /// <summary>Searches for the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/> and returns the starting byte index of its first occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -592,7 +592,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the specified byte using the specified equality comparer and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOf(byte value, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).LastIndexOf(value, comparer);
+        public int LastIndexOf(byte value, IEqualityComparer<byte>? comparer) => view.Span.LastIndexOf(value, comparer);
 
         /// <summary>Searches for the specified UTF-8 byte sequence and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -600,7 +600,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the specified UTF-8 byte sequence using the specified equality comparer and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOf(ReadOnlySpan<byte> value, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).LastIndexOf(value, comparer);
+        public int LastIndexOf(ReadOnlySpan<byte> value, IEqualityComparer<byte>? comparer) => view.Span.LastIndexOf(value, comparer);
 
         /// <summary>Searches for the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/> and returns the starting byte index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -612,7 +612,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the first occurrence of either of the two specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOfAny(byte value0, byte value1, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).IndexOfAny(value0, value1, comparer);
+        public int IndexOfAny(byte value0, byte value1, IEqualityComparer<byte>? comparer) => view.Span.IndexOfAny(value0, value1, comparer);
 
         /// <summary>Searches for the first occurrence of any of the three specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -620,7 +620,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the first occurrence of any of the three specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOfAny(byte value0, byte value1, byte value2, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).IndexOfAny(value0, value1, value2, comparer);
+        public int IndexOfAny(byte value0, byte value1, byte value2, IEqualityComparer<byte>? comparer) => view.Span.IndexOfAny(value0, value1, value2, comparer);
 
         /// <summary>Searches for the first occurrence of any of the specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -628,7 +628,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the first occurrence of any of the specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOfAny(ReadOnlySpan<byte> values, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).IndexOfAny(values, comparer);
+        public int IndexOfAny(ReadOnlySpan<byte> values, IEqualityComparer<byte>? comparer) => view.Span.IndexOfAny(values, comparer);
 
         /// <summary>Searches for the first occurrence of any byte in the specified <see cref="SearchValues{Byte}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -640,7 +640,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the last occurrence of either of the two specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOfAny(byte value0, byte value1, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).LastIndexOfAny(value0, value1, comparer);
+        public int LastIndexOfAny(byte value0, byte value1, IEqualityComparer<byte>? comparer) => view.Span.LastIndexOfAny(value0, value1, comparer);
 
         /// <summary>Searches for the last occurrence of any of the three specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -648,7 +648,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the last occurrence of any of the three specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOfAny(byte value0, byte value1, byte value2, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).LastIndexOfAny(value0, value1, value2, comparer);
+        public int LastIndexOfAny(byte value0, byte value1, byte value2, IEqualityComparer<byte>? comparer) => view.Span.LastIndexOfAny(value0, value1, value2, comparer);
 
         /// <summary>Searches for the last occurrence of any of the specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -656,7 +656,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the last occurrence of any of the specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOfAny(ReadOnlySpan<byte> values, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).LastIndexOfAny(values, comparer);
+        public int LastIndexOfAny(ReadOnlySpan<byte> values, IEqualityComparer<byte>? comparer) => view.Span.LastIndexOfAny(values, comparer);
 
         /// <summary>Searches for the last occurrence of any byte in the specified <see cref="SearchValues{Byte}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -668,7 +668,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the first occurrence of any byte other than the specified byte using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOfAnyExcept(byte value, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).IndexOfAnyExcept(value, comparer);
+        public int IndexOfAnyExcept(byte value, IEqualityComparer<byte>? comparer) => view.Span.IndexOfAnyExcept(value, comparer);
 
         /// <summary>Searches for the first occurrence of any byte other than the two specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -676,7 +676,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the first occurrence of any byte other than the two specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOfAnyExcept(byte value0, byte value1, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).IndexOfAnyExcept(value0, value1, comparer);
+        public int IndexOfAnyExcept(byte value0, byte value1, IEqualityComparer<byte>? comparer) => view.Span.IndexOfAnyExcept(value0, value1, comparer);
 
         /// <summary>Searches for the first occurrence of any byte other than the three specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -684,7 +684,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the first occurrence of any byte other than the three specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOfAnyExcept(byte value0, byte value1, byte value2, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).IndexOfAnyExcept(value0, value1, value2, comparer);
+        public int IndexOfAnyExcept(byte value0, byte value1, byte value2, IEqualityComparer<byte>? comparer) => view.Span.IndexOfAnyExcept(value0, value1, value2, comparer);
 
         /// <summary>Searches for the first occurrence of any byte other than the specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -692,7 +692,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the first occurrence of any byte other than the specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOfAnyExcept(ReadOnlySpan<byte> values, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).IndexOfAnyExcept(values, comparer);
+        public int IndexOfAnyExcept(ReadOnlySpan<byte> values, IEqualityComparer<byte>? comparer) => view.Span.IndexOfAnyExcept(values, comparer);
 
         /// <summary>Searches for the first occurrence of any byte outside the specified <see cref="SearchValues{Byte}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -704,7 +704,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the last occurrence of any byte other than the specified byte using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOfAnyExcept(byte value, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).LastIndexOfAnyExcept(value, comparer);
+        public int LastIndexOfAnyExcept(byte value, IEqualityComparer<byte>? comparer) => view.Span.LastIndexOfAnyExcept(value, comparer);
 
         /// <summary>Searches for the last occurrence of any byte other than the two specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -712,7 +712,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the last occurrence of any byte other than the two specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOfAnyExcept(byte value0, byte value1, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).LastIndexOfAnyExcept(value0, value1, comparer);
+        public int LastIndexOfAnyExcept(byte value0, byte value1, IEqualityComparer<byte>? comparer) => view.Span.LastIndexOfAnyExcept(value0, value1, comparer);
 
         /// <summary>Searches for the last occurrence of any byte other than the three specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -720,7 +720,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the last occurrence of any byte other than the three specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOfAnyExcept(byte value0, byte value1, byte value2, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).LastIndexOfAnyExcept(value0, value1, value2, comparer);
+        public int LastIndexOfAnyExcept(byte value0, byte value1, byte value2, IEqualityComparer<byte>? comparer) => view.Span.LastIndexOfAnyExcept(value0, value1, value2, comparer);
 
         /// <summary>Searches for the last occurrence of any byte other than the specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -728,7 +728,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the last occurrence of any byte other than the specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOfAnyExcept(ReadOnlySpan<byte> values, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).LastIndexOfAnyExcept(values, comparer);
+        public int LastIndexOfAnyExcept(ReadOnlySpan<byte> values, IEqualityComparer<byte>? comparer) => view.Span.LastIndexOfAnyExcept(values, comparer);
 
         /// <summary>Searches for the last occurrence of any byte outside the specified <see cref="SearchValues{Byte}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -774,7 +774,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the view contains the specified byte using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Contains(byte value, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).Contains(value, comparer);
+        public bool Contains(byte value, IEqualityComparer<byte>? comparer) => view.Span.Contains(value, comparer);
 
         /// <summary>Determines whether the view contains the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -786,7 +786,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the view contains either of the two specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool ContainsAny(byte value0, byte value1, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).ContainsAny(value0, value1, comparer);
+        public bool ContainsAny(byte value0, byte value1, IEqualityComparer<byte>? comparer) => view.Span.ContainsAny(value0, value1, comparer);
 
         /// <summary>Determines whether the view contains any of the three specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -794,7 +794,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the view contains any of the three specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool ContainsAny(byte value0, byte value1, byte value2, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).ContainsAny(value0, value1, value2, comparer);
+        public bool ContainsAny(byte value0, byte value1, byte value2, IEqualityComparer<byte>? comparer) => view.Span.ContainsAny(value0, value1, value2, comparer);
 
         /// <summary>Determines whether the view contains any of the specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -802,7 +802,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the view contains any of the specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool ContainsAny(ReadOnlySpan<byte> values, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).ContainsAny(values, comparer);
+        public bool ContainsAny(ReadOnlySpan<byte> values, IEqualityComparer<byte>? comparer) => view.Span.ContainsAny(values, comparer);
 
         /// <summary>Determines whether the view contains any byte in the specified <see cref="SearchValues{Byte}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -814,7 +814,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the view contains any byte other than the specified byte using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool ContainsAnyExcept(byte value, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).ContainsAnyExcept(value, comparer);
+        public bool ContainsAnyExcept(byte value, IEqualityComparer<byte>? comparer) => view.Span.ContainsAnyExcept(value, comparer);
 
         /// <summary>Determines whether the view contains any byte other than the two specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -822,7 +822,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the view contains any byte other than the two specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool ContainsAnyExcept(byte value0, byte value1, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).ContainsAnyExcept(value0, value1, comparer);
+        public bool ContainsAnyExcept(byte value0, byte value1, IEqualityComparer<byte>? comparer) => view.Span.ContainsAnyExcept(value0, value1, comparer);
 
         /// <summary>Determines whether the view contains any byte other than the three specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -830,7 +830,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the view contains any byte other than the three specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool ContainsAnyExcept(byte value0, byte value1, byte value2, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).ContainsAnyExcept(value0, value1, value2, comparer);
+        public bool ContainsAnyExcept(byte value0, byte value1, byte value2, IEqualityComparer<byte>? comparer) => view.Span.ContainsAnyExcept(value0, value1, value2, comparer);
 
         /// <summary>Determines whether the view contains any byte other than the specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -838,7 +838,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the view contains any byte other than the specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool ContainsAnyExcept(ReadOnlySpan<byte> values, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).ContainsAnyExcept(values, comparer);
+        public bool ContainsAnyExcept(ReadOnlySpan<byte> values, IEqualityComparer<byte>? comparer) => view.Span.ContainsAnyExcept(values, comparer);
 
         /// <summary>Determines whether the view contains any byte outside the specified <see cref="SearchValues{Byte}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -864,11 +864,11 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the beginning of the view matches the specified byte.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool StartsWith(byte value) => ((ReadOnlySpan<byte>)view.Span).StartsWith(value);
+        public bool StartsWith(byte value) => view.Span.StartsWith(value);
 
         /// <summary>Determines whether the beginning of the view matches the specified byte using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool StartsWith(byte value, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).StartsWith(value, comparer);
+        public bool StartsWith(byte value, IEqualityComparer<byte>? comparer) => view.Span.StartsWith(value, comparer);
 
         /// <summary>Determines whether the beginning of the view matches the specified UTF-8 byte sequence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -876,7 +876,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the beginning of the view matches the specified UTF-8 byte sequence using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool StartsWith(ReadOnlySpan<byte> value, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).StartsWith(value, comparer);
+        public bool StartsWith(ReadOnlySpan<byte> value, IEqualityComparer<byte>? comparer) => view.Span.StartsWith(value, comparer);
 
         /// <summary>Determines whether the beginning of the view matches the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -884,11 +884,11 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the end of the view matches the specified byte.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool EndsWith(byte value) => ((ReadOnlySpan<byte>)view.Span).EndsWith(value);
+        public bool EndsWith(byte value) => view.Span.EndsWith(value);
 
         /// <summary>Determines whether the end of the view matches the specified byte using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool EndsWith(byte value, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).EndsWith(value, comparer);
+        public bool EndsWith(byte value, IEqualityComparer<byte>? comparer) => view.Span.EndsWith(value, comparer);
 
         /// <summary>Determines whether the end of the view matches the specified UTF-8 byte sequence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -896,7 +896,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Determines whether the end of the view matches the specified UTF-8 byte sequence using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool EndsWith(ReadOnlySpan<byte> value, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).EndsWith(value, comparer);
+        public bool EndsWith(ReadOnlySpan<byte> value, IEqualityComparer<byte>? comparer) => view.Span.EndsWith(value, comparer);
 
         /// <summary>Determines whether the end of the view matches the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -924,7 +924,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Compares this view with the specified byte sequence using the specified comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int SequenceCompareTo(ReadOnlySpan<byte> other, IComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).SequenceCompareTo(other, comparer);
+        public int SequenceCompareTo(ReadOnlySpan<byte> other, IComparer<byte>? comparer) => view.Span.SequenceCompareTo(other, comparer);
 
         /// <summary>Determines the length of the common prefix shared with the specified byte sequence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -940,7 +940,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Counts the number of occurrences of the specified byte using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int Count(byte value, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).Count(value, comparer);
+        public int Count(byte value, IEqualityComparer<byte>? comparer) => view.Span.Count(value, comparer);
 
         /// <summary>Counts the number of non-overlapping occurrences of the specified byte sequence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -948,36 +948,36 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Counts the number of non-overlapping occurrences of the specified byte sequence using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int Count(ReadOnlySpan<byte> value, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).Count(value, comparer);
+        public int Count(ReadOnlySpan<byte> value, IEqualityComparer<byte>? comparer) => view.Span.Count(value, comparer);
 
         /// <summary>Counts the number of occurrences of any byte in the specified <see cref="SearchValues{Byte}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int CountAny(SearchValues<byte> values) => ((ReadOnlySpan<byte>)view.Span).CountAny(values);
+        public int CountAny(SearchValues<byte> values) => view.Span.CountAny(values);
 
         /// <summary>Counts the number of occurrences of any of the specified bytes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int CountAny(params scoped ReadOnlySpan<byte> values) => ((ReadOnlySpan<byte>)view.Span).CountAny(values);
+        public int CountAny(params scoped ReadOnlySpan<byte> values) => view.Span.CountAny(values);
 
         /// <summary>Counts the number of occurrences of any of the specified bytes using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int CountAny(ReadOnlySpan<byte> values, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).CountAny(values, comparer);
+        public int CountAny(ReadOnlySpan<byte> values, IEqualityComparer<byte>? comparer) => view.Span.CountAny(values, comparer);
 
 #if NET11_0_OR_GREATER
         /// <summary>Returns the minimum byte in the view, or <c>0</c> if empty.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public byte Min() => ((ReadOnlySpan<byte>)view.Span).Min();
+        public byte Min() => view.Span.Min();
 
         /// <summary>Returns the minimum byte in the view according to the specified comparer, or <c>0</c> if empty.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public byte Min(IComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).Min(comparer);
+        public byte Min(IComparer<byte>? comparer) => view.Span.Min(comparer);
 
         /// <summary>Returns the maximum byte in the view, or <c>0</c> if empty.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public byte Max() => ((ReadOnlySpan<byte>)view.Span).Max();
+        public byte Max() => view.Span.Max();
 
         /// <summary>Returns the maximum byte in the view according to the specified comparer, or <c>0</c> if empty.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public byte Max(IComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).Max(comparer);
+        public byte Max(IComparer<byte>? comparer) => view.Span.Max(comparer);
 #endif
 
         /// <summary>Searches an entire sorted view for a value using the specified <see cref="IComparable{Byte}"/>.</summary>
@@ -1038,11 +1038,11 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Returns an enumerator that iterates through ranges split by the specified byte separator.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public MemoryExtensions.SpanSplitEnumerator<byte> Split(byte separator) => ((ReadOnlySpan<byte>)view.Span).Split(separator);
+        public MemoryExtensions.SpanSplitEnumerator<byte> Split(byte separator) => view.Span.Split(separator);
 
         /// <summary>Returns an enumerator that iterates through ranges split by the specified byte sequence separator.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public MemoryExtensions.SpanSplitEnumerator<byte> Split(ReadOnlySpan<byte> separator) => ((ReadOnlySpan<byte>)view.Span).Split(separator);
+        public MemoryExtensions.SpanSplitEnumerator<byte> Split(ReadOnlySpan<byte> separator) => view.Span.Split(separator);
 
         /// <summary>Parses the view for the specified byte separator, populating <paramref name="destination"/> with the resulting ranges.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1054,11 +1054,11 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Returns an enumerator that iterates through ranges split by any of the specified byte separators.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public MemoryExtensions.SpanSplitEnumerator<byte> SplitAny([UnscopedRef] params ReadOnlySpan<byte> separators) => ((ReadOnlySpan<byte>)view.Span).SplitAny(separators);
+        public MemoryExtensions.SpanSplitEnumerator<byte> SplitAny([UnscopedRef] params ReadOnlySpan<byte> separators) => view.Span.SplitAny(separators);
 
         /// <summary>Returns an enumerator that iterates through ranges split by any byte in the specified <see cref="SearchValues{Byte}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public MemoryExtensions.SpanSplitEnumerator<byte> SplitAny(SearchValues<byte> separators) => ((ReadOnlySpan<byte>)view.Span).SplitAny(separators);
+        public MemoryExtensions.SpanSplitEnumerator<byte> SplitAny(SearchValues<byte> separators) => view.Span.SplitAny(separators);
 
         /// <summary>Parses the view for any of the specified byte separators (or Unicode white-space if <paramref name="separators"/> is empty), populating <paramref name="destination"/> with the resulting ranges.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1106,11 +1106,11 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Copies the view to <paramref name="destination"/>, replacing all occurrences of <paramref name="oldValue"/> with <paramref name="newValue"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Replace(Span<byte> destination, byte oldValue, byte newValue) => ((ReadOnlySpan<byte>)view.Span).Replace(destination, oldValue, newValue);
+        public void Replace(Span<byte> destination, byte oldValue, byte newValue) => view.Span.Replace(destination, oldValue, newValue);
 
         /// <summary>Copies the view to <paramref name="destination"/>, replacing all occurrences of <paramref name="oldValue"/> with <paramref name="newValue"/> using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Replace(Span<byte> destination, byte oldValue, byte newValue, IEqualityComparer<byte>? comparer) => ((ReadOnlySpan<byte>)view.Span).Replace(destination, oldValue, newValue, comparer);
+        public void Replace(Span<byte> destination, byte oldValue, byte newValue, IEqualityComparer<byte>? comparer) => view.Span.Replace(destination, oldValue, newValue, comparer);
 
         /// <summary>Replaces all occurrences of any byte in <paramref name="values"/> with <paramref name="newValue"/> in place.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1118,7 +1118,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Copies the view to <paramref name="destination"/>, replacing all occurrences of any byte in <paramref name="values"/> with <paramref name="newValue"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void ReplaceAny(Span<byte> destination, SearchValues<byte> values, byte newValue) => ((ReadOnlySpan<byte>)view.Span).ReplaceAny(destination, values, newValue);
+        public void ReplaceAny(Span<byte> destination, SearchValues<byte> values, byte newValue) => view.Span.ReplaceAny(destination, values, newValue);
 
         /// <summary>Replaces all occurrences of any byte not in <paramref name="values"/> with <paramref name="newValue"/> in place.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1126,7 +1126,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Copies the view to <paramref name="destination"/>, replacing all occurrences of any byte not in <paramref name="values"/> with <paramref name="newValue"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void ReplaceAnyExcept(Span<byte> destination, SearchValues<byte> values, byte newValue) => ((ReadOnlySpan<byte>)view.Span).ReplaceAnyExcept(destination, values, newValue);
+        public void ReplaceAnyExcept(Span<byte> destination, SearchValues<byte> values, byte newValue) => view.Span.ReplaceAnyExcept(destination, values, newValue);
 
         /// <summary>Reverses the sequence of bytes in the view in place.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

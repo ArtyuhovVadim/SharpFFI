@@ -598,7 +598,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the specified character using the specified equality comparer and returns the index of its first occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOf(char value, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).IndexOf(value, comparer);
+        public int IndexOf(char value, IEqualityComparer<char>? comparer) => view.Span.IndexOf(value, comparer);
 
         /// <summary>Searches for the specified character sequence and returns the index of its first occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -606,11 +606,11 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the specified character sequence using the specified equality comparer and returns the index of its first occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOf(ReadOnlySpan<char> value, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).IndexOf(value, comparer);
+        public int IndexOf(ReadOnlySpan<char> value, IEqualityComparer<char>? comparer) => view.Span.IndexOf(value, comparer);
 
         /// <summary>Searches for the specified character sequence using the specified <see cref="StringComparison"/> and returns the index of its first occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOf(ReadOnlySpan<char> value, StringComparison comparisonType) => ((ReadOnlySpan<char>)view.Span).IndexOf(value, comparisonType);
+        public int IndexOf(ReadOnlySpan<char> value, StringComparison comparisonType) => view.Span.IndexOf(value, comparisonType);
 
         /// <summary>Searches for the specified character and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -618,7 +618,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the specified character using the specified equality comparer and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOf(char value, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).LastIndexOf(value, comparer);
+        public int LastIndexOf(char value, IEqualityComparer<char>? comparer) => view.Span.LastIndexOf(value, comparer);
 
         /// <summary>Searches for the specified character sequence and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -626,11 +626,11 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the specified character sequence using the specified equality comparer and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOf(ReadOnlySpan<char> value, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).LastIndexOf(value, comparer);
+        public int LastIndexOf(ReadOnlySpan<char> value, IEqualityComparer<char>? comparer) => view.Span.LastIndexOf(value, comparer);
 
         /// <summary>Searches for the specified character sequence using the specified <see cref="StringComparison"/> and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOf(ReadOnlySpan<char> value, StringComparison comparisonType) => ((ReadOnlySpan<char>)view.Span).LastIndexOf(value, comparisonType);
+        public int LastIndexOf(ReadOnlySpan<char> value, StringComparison comparisonType) => view.Span.LastIndexOf(value, comparisonType);
 
         /// <summary>Searches for the first occurrence of either of the two specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -638,7 +638,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the first occurrence of either of the two specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOfAny(char value0, char value1, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).IndexOfAny(value0, value1, comparer);
+        public int IndexOfAny(char value0, char value1, IEqualityComparer<char>? comparer) => view.Span.IndexOfAny(value0, value1, comparer);
 
         /// <summary>Searches for the first occurrence of any of the three specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -646,7 +646,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the first occurrence of any of the three specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOfAny(char value0, char value1, char value2, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).IndexOfAny(value0, value1, value2, comparer);
+        public int IndexOfAny(char value0, char value1, char value2, IEqualityComparer<char>? comparer) => view.Span.IndexOfAny(value0, value1, value2, comparer);
 
         /// <summary>Searches for the first occurrence of any of the specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -654,7 +654,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the first occurrence of any of the specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOfAny(ReadOnlySpan<char> values, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).IndexOfAny(values, comparer);
+        public int IndexOfAny(ReadOnlySpan<char> values, IEqualityComparer<char>? comparer) => view.Span.IndexOfAny(values, comparer);
 
         /// <summary>Searches for the first occurrence of any character in the specified <see cref="SearchValues{Char}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -670,7 +670,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the last occurrence of either of the two specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOfAny(char value0, char value1, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).LastIndexOfAny(value0, value1, comparer);
+        public int LastIndexOfAny(char value0, char value1, IEqualityComparer<char>? comparer) => view.Span.LastIndexOfAny(value0, value1, comparer);
 
         /// <summary>Searches for the last occurrence of any of the three specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -678,7 +678,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the last occurrence of any of the three specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOfAny(char value0, char value1, char value2, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).LastIndexOfAny(value0, value1, value2, comparer);
+        public int LastIndexOfAny(char value0, char value1, char value2, IEqualityComparer<char>? comparer) => view.Span.LastIndexOfAny(value0, value1, value2, comparer);
 
         /// <summary>Searches for the last occurrence of any of the specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -686,7 +686,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the last occurrence of any of the specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOfAny(ReadOnlySpan<char> values, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).LastIndexOfAny(values, comparer);
+        public int LastIndexOfAny(ReadOnlySpan<char> values, IEqualityComparer<char>? comparer) => view.Span.LastIndexOfAny(values, comparer);
 
         /// <summary>Searches for the last occurrence of any character in the specified <see cref="SearchValues{Char}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -698,7 +698,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the first occurrence of any character other than the specified character using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOfAnyExcept(char value, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).IndexOfAnyExcept(value, comparer);
+        public int IndexOfAnyExcept(char value, IEqualityComparer<char>? comparer) => view.Span.IndexOfAnyExcept(value, comparer);
 
         /// <summary>Searches for the first occurrence of any character other than the two specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -706,7 +706,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the first occurrence of any character other than the two specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOfAnyExcept(char value0, char value1, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).IndexOfAnyExcept(value0, value1, comparer);
+        public int IndexOfAnyExcept(char value0, char value1, IEqualityComparer<char>? comparer) => view.Span.IndexOfAnyExcept(value0, value1, comparer);
 
         /// <summary>Searches for the first occurrence of any character other than the three specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -714,7 +714,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the first occurrence of any character other than the three specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOfAnyExcept(char value0, char value1, char value2, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).IndexOfAnyExcept(value0, value1, value2, comparer);
+        public int IndexOfAnyExcept(char value0, char value1, char value2, IEqualityComparer<char>? comparer) => view.Span.IndexOfAnyExcept(value0, value1, value2, comparer);
 
         /// <summary>Searches for the first occurrence of any character other than the specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -722,7 +722,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the first occurrence of any character other than the specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOfAnyExcept(ReadOnlySpan<char> values, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).IndexOfAnyExcept(values, comparer);
+        public int IndexOfAnyExcept(ReadOnlySpan<char> values, IEqualityComparer<char>? comparer) => view.Span.IndexOfAnyExcept(values, comparer);
 
         /// <summary>Searches for the first occurrence of any character outside the specified <see cref="SearchValues{Char}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -734,7 +734,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the last occurrence of any character other than the specified character using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOfAnyExcept(char value, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).LastIndexOfAnyExcept(value, comparer);
+        public int LastIndexOfAnyExcept(char value, IEqualityComparer<char>? comparer) => view.Span.LastIndexOfAnyExcept(value, comparer);
 
         /// <summary>Searches for the last occurrence of any character other than the two specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -742,7 +742,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the last occurrence of any character other than the two specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOfAnyExcept(char value0, char value1, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).LastIndexOfAnyExcept(value0, value1, comparer);
+        public int LastIndexOfAnyExcept(char value0, char value1, IEqualityComparer<char>? comparer) => view.Span.LastIndexOfAnyExcept(value0, value1, comparer);
 
         /// <summary>Searches for the last occurrence of any character other than the three specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -750,7 +750,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the last occurrence of any character other than the three specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOfAnyExcept(char value0, char value1, char value2, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).LastIndexOfAnyExcept(value0, value1, value2, comparer);
+        public int LastIndexOfAnyExcept(char value0, char value1, char value2, IEqualityComparer<char>? comparer) => view.Span.LastIndexOfAnyExcept(value0, value1, value2, comparer);
 
         /// <summary>Searches for the last occurrence of any character other than the specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -758,7 +758,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the last occurrence of any character other than the specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOfAnyExcept(ReadOnlySpan<char> values, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).LastIndexOfAnyExcept(values, comparer);
+        public int LastIndexOfAnyExcept(ReadOnlySpan<char> values, IEqualityComparer<char>? comparer) => view.Span.LastIndexOfAnyExcept(values, comparer);
 
         /// <summary>Searches for the last occurrence of any character outside the specified <see cref="SearchValues{Char}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -783,19 +783,19 @@ public static class Utf16StringViewExtensions
 #if NET11_0_OR_GREATER
         /// <summary>Searches for the first occurrence of any white-space character.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOfAnyWhiteSpace() => ((ReadOnlySpan<char>)view.Span).IndexOfAnyWhiteSpace();
+        public int IndexOfAnyWhiteSpace() => view.Span.IndexOfAnyWhiteSpace();
 
         /// <summary>Searches for the first occurrence of any non-white-space character.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int IndexOfAnyExceptWhiteSpace() => ((ReadOnlySpan<char>)view.Span).IndexOfAnyExceptWhiteSpace();
+        public int IndexOfAnyExceptWhiteSpace() => view.Span.IndexOfAnyExceptWhiteSpace();
 
         /// <summary>Searches for the last occurrence of any white-space character.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOfAnyWhiteSpace() => ((ReadOnlySpan<char>)view.Span).LastIndexOfAnyWhiteSpace();
+        public int LastIndexOfAnyWhiteSpace() => view.Span.LastIndexOfAnyWhiteSpace();
 
         /// <summary>Searches for the last occurrence of any non-white-space character.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOfAnyExceptWhiteSpace() => ((ReadOnlySpan<char>)view.Span).LastIndexOfAnyExceptWhiteSpace();
+        public int LastIndexOfAnyExceptWhiteSpace() => view.Span.LastIndexOfAnyExceptWhiteSpace();
 #endif
 
         /// <summary>Determines whether the view contains the specified character.</summary>
@@ -804,11 +804,11 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Determines whether the view contains the specified character using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Contains(char value, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).Contains(value, comparer);
+        public bool Contains(char value, IEqualityComparer<char>? comparer) => view.Span.Contains(value, comparer);
 
         /// <summary>Determines whether the view contains the specified character sequence using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Contains(ReadOnlySpan<char> value, StringComparison comparisonType) => ((ReadOnlySpan<char>)view.Span).Contains(value, comparisonType);
+        public bool Contains(ReadOnlySpan<char> value, StringComparison comparisonType) => view.Span.Contains(value, comparisonType);
 
         /// <summary>Determines whether the view contains either of the two specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -816,7 +816,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Determines whether the view contains either of the two specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool ContainsAny(char value0, char value1, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).ContainsAny(value0, value1, comparer);
+        public bool ContainsAny(char value0, char value1, IEqualityComparer<char>? comparer) => view.Span.ContainsAny(value0, value1, comparer);
 
         /// <summary>Determines whether the view contains any of the three specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -824,7 +824,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Determines whether the view contains any of the three specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool ContainsAny(char value0, char value1, char value2, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).ContainsAny(value0, value1, value2, comparer);
+        public bool ContainsAny(char value0, char value1, char value2, IEqualityComparer<char>? comparer) => view.Span.ContainsAny(value0, value1, value2, comparer);
 
         /// <summary>Determines whether the view contains any of the specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -832,7 +832,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Determines whether the view contains any of the specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool ContainsAny(ReadOnlySpan<char> values, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).ContainsAny(values, comparer);
+        public bool ContainsAny(ReadOnlySpan<char> values, IEqualityComparer<char>? comparer) => view.Span.ContainsAny(values, comparer);
 
         /// <summary>Determines whether the view contains any character in the specified <see cref="SearchValues{Char}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -848,7 +848,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Determines whether the view contains any character other than the specified character using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool ContainsAnyExcept(char value, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).ContainsAnyExcept(value, comparer);
+        public bool ContainsAnyExcept(char value, IEqualityComparer<char>? comparer) => view.Span.ContainsAnyExcept(value, comparer);
 
         /// <summary>Determines whether the view contains any character other than the two specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -856,7 +856,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Determines whether the view contains any character other than the two specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool ContainsAnyExcept(char value0, char value1, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).ContainsAnyExcept(value0, value1, comparer);
+        public bool ContainsAnyExcept(char value0, char value1, IEqualityComparer<char>? comparer) => view.Span.ContainsAnyExcept(value0, value1, comparer);
 
         /// <summary>Determines whether the view contains any character other than the three specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -864,7 +864,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Determines whether the view contains any character other than the three specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool ContainsAnyExcept(char value0, char value1, char value2, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).ContainsAnyExcept(value0, value1, value2, comparer);
+        public bool ContainsAnyExcept(char value0, char value1, char value2, IEqualityComparer<char>? comparer) => view.Span.ContainsAnyExcept(value0, value1, value2, comparer);
 
         /// <summary>Determines whether the view contains any character other than the specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -872,7 +872,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Determines whether the view contains any character other than the specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool ContainsAnyExcept(ReadOnlySpan<char> values, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).ContainsAnyExcept(values, comparer);
+        public bool ContainsAnyExcept(ReadOnlySpan<char> values, IEqualityComparer<char>? comparer) => view.Span.ContainsAnyExcept(values, comparer);
 
         /// <summary>Determines whether the view contains any character outside the specified <see cref="SearchValues{Char}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -889,20 +889,20 @@ public static class Utf16StringViewExtensions
 #if NET11_0_OR_GREATER
         /// <summary>Determines whether the view contains any white-space character.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool ContainsAnyWhiteSpace() => ((ReadOnlySpan<char>)view.Span).ContainsAnyWhiteSpace();
+        public bool ContainsAnyWhiteSpace() => view.Span.ContainsAnyWhiteSpace();
 #endif
 
         /// <summary>Determines whether the view is empty or composed entirely of white-space characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool IsWhiteSpace() => ((ReadOnlySpan<char>)view.Span).IsWhiteSpace();
+        public bool IsWhiteSpace() => view.Span.IsWhiteSpace();
 
         /// <summary>Determines whether the beginning of the view matches the specified character.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool StartsWith(char value) => ((ReadOnlySpan<char>)view.Span).StartsWith(value);
+        public bool StartsWith(char value) => view.Span.StartsWith(value);
 
         /// <summary>Determines whether the beginning of the view matches the specified character using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool StartsWith(char value, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).StartsWith(value, comparer);
+        public bool StartsWith(char value, IEqualityComparer<char>? comparer) => view.Span.StartsWith(value, comparer);
 
         /// <summary>Determines whether the beginning of the view matches the specified character sequence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -910,19 +910,19 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Determines whether the beginning of the view matches the specified character sequence using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool StartsWith(ReadOnlySpan<char> value, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).StartsWith(value, comparer);
+        public bool StartsWith(ReadOnlySpan<char> value, IEqualityComparer<char>? comparer) => view.Span.StartsWith(value, comparer);
 
         /// <summary>Determines whether the beginning of the view matches the specified character sequence using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool StartsWith(ReadOnlySpan<char> value, StringComparison comparisonType) => ((ReadOnlySpan<char>)view.Span).StartsWith(value, comparisonType);
+        public bool StartsWith(ReadOnlySpan<char> value, StringComparison comparisonType) => view.Span.StartsWith(value, comparisonType);
 
         /// <summary>Determines whether the end of the view matches the specified character.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool EndsWith(char value) => ((ReadOnlySpan<char>)view.Span).EndsWith(value);
+        public bool EndsWith(char value) => view.Span.EndsWith(value);
 
         /// <summary>Determines whether the end of the view matches the specified character using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool EndsWith(char value, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).EndsWith(value, comparer);
+        public bool EndsWith(char value, IEqualityComparer<char>? comparer) => view.Span.EndsWith(value, comparer);
 
         /// <summary>Determines whether the end of the view matches the specified character sequence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -930,15 +930,15 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Determines whether the end of the view matches the specified character sequence using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool EndsWith(ReadOnlySpan<char> value, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).EndsWith(value, comparer);
+        public bool EndsWith(ReadOnlySpan<char> value, IEqualityComparer<char>? comparer) => view.Span.EndsWith(value, comparer);
 
         /// <summary>Determines whether the end of the view matches the specified character sequence using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool EndsWith(ReadOnlySpan<char> value, StringComparison comparisonType) => ((ReadOnlySpan<char>)view.Span).EndsWith(value, comparisonType);
+        public bool EndsWith(ReadOnlySpan<char> value, StringComparison comparisonType) => view.Span.EndsWith(value, comparisonType);
 
         /// <summary>Determines whether this view and the specified character sequence are equal using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Equals(ReadOnlySpan<char> other, StringComparison comparisonType) => ((ReadOnlySpan<char>)view.Span).Equals(other, comparisonType);
+        public bool Equals(ReadOnlySpan<char> other, StringComparison comparisonType) => view.Span.Equals(other, comparisonType);
 
         /// <summary>Determines whether this view and the specified character sequence contain identical elements.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -950,7 +950,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Compares this view with the specified character sequence using the specified <see cref="StringComparison"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int CompareTo(ReadOnlySpan<char> other, StringComparison comparisonType) => ((ReadOnlySpan<char>)view.Span).CompareTo(other, comparisonType);
+        public int CompareTo(ReadOnlySpan<char> other, StringComparison comparisonType) => view.Span.CompareTo(other, comparisonType);
 
         /// <summary>Compares this view lexicographically with the specified character sequence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -958,7 +958,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Compares this view with the specified character sequence using the specified comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int SequenceCompareTo(ReadOnlySpan<char> other, IComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).SequenceCompareTo(other, comparer);
+        public int SequenceCompareTo(ReadOnlySpan<char> other, IComparer<char>? comparer) => view.Span.SequenceCompareTo(other, comparer);
 
         /// <summary>Determines the length of the common prefix shared with the specified character sequence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -974,7 +974,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Counts the number of occurrences of the specified character using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int Count(char value, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).Count(value, comparer);
+        public int Count(char value, IEqualityComparer<char>? comparer) => view.Span.Count(value, comparer);
 
         /// <summary>Counts the number of non-overlapping occurrences of the specified character sequence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -982,36 +982,36 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Counts the number of non-overlapping occurrences of the specified character sequence using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int Count(ReadOnlySpan<char> value, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).Count(value, comparer);
+        public int Count(ReadOnlySpan<char> value, IEqualityComparer<char>? comparer) => view.Span.Count(value, comparer);
 
         /// <summary>Counts the number of occurrences of any character in the specified <see cref="SearchValues{Char}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int CountAny(SearchValues<char> values) => ((ReadOnlySpan<char>)view.Span).CountAny(values);
+        public int CountAny(SearchValues<char> values) => view.Span.CountAny(values);
 
         /// <summary>Counts the number of occurrences of any of the specified characters.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int CountAny(params scoped ReadOnlySpan<char> values) => ((ReadOnlySpan<char>)view.Span).CountAny(values);
+        public int CountAny(params scoped ReadOnlySpan<char> values) => view.Span.CountAny(values);
 
         /// <summary>Counts the number of occurrences of any of the specified characters using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int CountAny(ReadOnlySpan<char> values, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).CountAny(values, comparer);
+        public int CountAny(ReadOnlySpan<char> values, IEqualityComparer<char>? comparer) => view.Span.CountAny(values, comparer);
 
 #if NET11_0_OR_GREATER
         /// <summary>Returns the minimum character in the view, or <c>'\0'</c> if empty.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public char Min() => ((ReadOnlySpan<char>)view.Span).Min();
+        public char Min() => view.Span.Min();
 
         /// <summary>Returns the minimum character in the view according to the specified comparer, or <c>'\0'</c> if empty.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public char Min(IComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).Min(comparer);
+        public char Min(IComparer<char>? comparer) => view.Span.Min(comparer);
 
         /// <summary>Returns the maximum character in the view, or <c>'\0'</c> if empty.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public char Max() => ((ReadOnlySpan<char>)view.Span).Max();
+        public char Max() => view.Span.Max();
 
         /// <summary>Returns the maximum character in the view according to the specified comparer, or <c>'\0'</c> if empty.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public char Max(IComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).Max(comparer);
+        public char Max(IComparer<char>? comparer) => view.Span.Max(comparer);
 #endif
 
         /// <summary>Searches an entire sorted view for a value using the specified <see cref="IComparable{Char}"/>.</summary>
@@ -1072,36 +1072,36 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Returns an enumerator that iterates through ranges split by the specified character separator.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public MemoryExtensions.SpanSplitEnumerator<char> Split(char separator) => ((ReadOnlySpan<char>)view.Span).Split(separator);
+        public MemoryExtensions.SpanSplitEnumerator<char> Split(char separator) => view.Span.Split(separator);
 
         /// <summary>Returns an enumerator that iterates through ranges split by the specified sequence separator.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public MemoryExtensions.SpanSplitEnumerator<char> Split(ReadOnlySpan<char> separator) => ((ReadOnlySpan<char>)view.Span).Split(separator);
+        public MemoryExtensions.SpanSplitEnumerator<char> Split(ReadOnlySpan<char> separator) => view.Span.Split(separator);
 
         /// <summary>Parses the view for the specified character separator, populating <paramref name="destination"/> with the resulting ranges.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int Split(Span<Range> destination, char separator, StringSplitOptions options = StringSplitOptions.None) => ((ReadOnlySpan<char>)view.Span).Split(destination, separator, options);
+        public int Split(Span<Range> destination, char separator, StringSplitOptions options = StringSplitOptions.None) => view.Span.Split(destination, separator, options);
 
         /// <summary>Parses the view for the specified sequence separator, populating <paramref name="destination"/> with the resulting ranges.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int Split(Span<Range> destination, scoped ReadOnlySpan<char> separator, StringSplitOptions options = StringSplitOptions.None) => ((ReadOnlySpan<char>)view.Span).Split(destination, separator, options);
+        public int Split(Span<Range> destination, scoped ReadOnlySpan<char> separator, StringSplitOptions options = StringSplitOptions.None) => view.Span.Split(destination, separator, options);
 
         /// <summary>Returns an enumerator that iterates through ranges split by any of the specified character separators.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public MemoryExtensions.SpanSplitEnumerator<char> SplitAny([UnscopedRef] params ReadOnlySpan<char> separators) => ((ReadOnlySpan<char>)view.Span).SplitAny(separators);
+        public MemoryExtensions.SpanSplitEnumerator<char> SplitAny([UnscopedRef] params ReadOnlySpan<char> separators) => view.Span.SplitAny(separators);
 
         /// <summary>Returns an enumerator that iterates through ranges split by any character in the specified <see cref="SearchValues{Char}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public MemoryExtensions.SpanSplitEnumerator<char> SplitAny(SearchValues<char> separators) => ((ReadOnlySpan<char>)view.Span).SplitAny(separators);
+        public MemoryExtensions.SpanSplitEnumerator<char> SplitAny(SearchValues<char> separators) => view.Span.SplitAny(separators);
 
         /// <summary>Parses the view for any of the specified character separators, populating <paramref name="destination"/> with the resulting ranges.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int SplitAny(Span<Range> destination, scoped ReadOnlySpan<char> separators, StringSplitOptions options = StringSplitOptions.None) => ((ReadOnlySpan<char>)view.Span).SplitAny(destination, separators, options);
+        public int SplitAny(Span<Range> destination, scoped ReadOnlySpan<char> separators, StringSplitOptions options = StringSplitOptions.None) => view.Span.SplitAny(destination, separators, options);
 
         /// <summary>Parses the view for any of the specified string separators, populating <paramref name="destination"/> with the resulting ranges.</summary>
         [OverloadResolutionPriority(-1)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int SplitAny(Span<Range> destination, scoped ReadOnlySpan<string> separators, StringSplitOptions options = StringSplitOptions.None) => ((ReadOnlySpan<char>)view.Span).SplitAny(destination, separators, options);
+        public int SplitAny(Span<Range> destination, scoped ReadOnlySpan<string> separators, StringSplitOptions options = StringSplitOptions.None) => view.Span.SplitAny(destination, separators, options);
 
         /// <summary>Returns an enumerator that iterates through the lines of this view.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1109,30 +1109,30 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Copies the characters from this view to <paramref name="destination"/>, converting each to lowercase using the specified culture.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int ToLower(Span<char> destination, CultureInfo? culture) => ((ReadOnlySpan<char>)view.Span).ToLower(destination, culture);
+        public int ToLower(Span<char> destination, CultureInfo? culture) => view.Span.ToLower(destination, culture);
 
         /// <summary>Copies the characters from this view to <paramref name="destination"/>, converting each to lowercase using the invariant culture.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int ToLowerInvariant(Span<char> destination) => ((ReadOnlySpan<char>)view.Span).ToLowerInvariant(destination);
+        public int ToLowerInvariant(Span<char> destination) => view.Span.ToLowerInvariant(destination);
 
 #if NET11_0_OR_GREATER
         /// <summary>Copies the characters from this view to <paramref name="destination"/>, converting each to lowercase using ordinal casing rules.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int ToLowerOrdinal(Span<char> destination) => ((ReadOnlySpan<char>)view.Span).ToLowerOrdinal(destination);
+        public int ToLowerOrdinal(Span<char> destination) => view.Span.ToLowerOrdinal(destination);
 #endif
 
         /// <summary>Copies the characters from this view to <paramref name="destination"/>, converting each to uppercase using the specified culture.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int ToUpper(Span<char> destination, CultureInfo? culture) => ((ReadOnlySpan<char>)view.Span).ToUpper(destination, culture);
+        public int ToUpper(Span<char> destination, CultureInfo? culture) => view.Span.ToUpper(destination, culture);
 
         /// <summary>Copies the characters from this view to <paramref name="destination"/>, converting each to uppercase using the invariant culture.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int ToUpperInvariant(Span<char> destination) => ((ReadOnlySpan<char>)view.Span).ToUpperInvariant(destination);
+        public int ToUpperInvariant(Span<char> destination) => view.Span.ToUpperInvariant(destination);
 
 #if NET11_0_OR_GREATER
         /// <summary>Copies the characters from this view to <paramref name="destination"/>, converting each to uppercase using ordinal casing rules.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int ToUpperOrdinal(Span<char> destination) => ((ReadOnlySpan<char>)view.Span).ToUpperOrdinal(destination);
+        public int ToUpperOrdinal(Span<char> destination) => view.Span.ToUpperOrdinal(destination);
 #endif
 
         /// <summary>Replaces all occurrences of <paramref name="oldValue"/> with <paramref name="newValue"/> in place.</summary>
@@ -1145,11 +1145,11 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Copies the view to <paramref name="destination"/>, replacing all occurrences of <paramref name="oldValue"/> with <paramref name="newValue"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Replace(Span<char> destination, char oldValue, char newValue) => ((ReadOnlySpan<char>)view.Span).Replace(destination, oldValue, newValue);
+        public void Replace(Span<char> destination, char oldValue, char newValue) => view.Span.Replace(destination, oldValue, newValue);
 
         /// <summary>Copies the view to <paramref name="destination"/>, replacing all occurrences of <paramref name="oldValue"/> with <paramref name="newValue"/> using an equality comparer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Replace(Span<char> destination, char oldValue, char newValue, IEqualityComparer<char>? comparer) => ((ReadOnlySpan<char>)view.Span).Replace(destination, oldValue, newValue, comparer);
+        public void Replace(Span<char> destination, char oldValue, char newValue, IEqualityComparer<char>? comparer) => view.Span.Replace(destination, oldValue, newValue, comparer);
 
         /// <summary>Replaces all occurrences of any character in <paramref name="values"/> with <paramref name="newValue"/> in place.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1157,7 +1157,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Copies the view to <paramref name="destination"/>, replacing all occurrences of any character in <paramref name="values"/> with <paramref name="newValue"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void ReplaceAny(Span<char> destination, SearchValues<char> values, char newValue) => ((ReadOnlySpan<char>)view.Span).ReplaceAny(destination, values, newValue);
+        public void ReplaceAny(Span<char> destination, SearchValues<char> values, char newValue) => view.Span.ReplaceAny(destination, values, newValue);
 
         /// <summary>Replaces all occurrences of any character not in <paramref name="values"/> with <paramref name="newValue"/> in place.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1165,7 +1165,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Copies the view to <paramref name="destination"/>, replacing all occurrences of any character not in <paramref name="values"/> with <paramref name="newValue"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void ReplaceAnyExcept(Span<char> destination, SearchValues<char> values, char newValue) => ((ReadOnlySpan<char>)view.Span).ReplaceAnyExcept(destination, values, newValue);
+        public void ReplaceAnyExcept(Span<char> destination, SearchValues<char> values, char newValue) => view.Span.ReplaceAnyExcept(destination, values, newValue);
 
         /// <summary>Reverses the sequence of characters in the view in place.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1197,15 +1197,15 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Indicates whether this view is in the specified Unicode normalization form.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool IsNormalized(NormalizationForm normalizationForm = NormalizationForm.FormC) => ((ReadOnlySpan<char>)view.Span).IsNormalized(normalizationForm);
+        public bool IsNormalized(NormalizationForm normalizationForm = NormalizationForm.FormC) => view.Span.IsNormalized(normalizationForm);
 
         /// <summary>Gets the buffer length required to normalize this view into the specified Unicode normalization form.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int GetNormalizedLength(NormalizationForm normalizationForm = NormalizationForm.FormC) => ((ReadOnlySpan<char>)view.Span).GetNormalizedLength(normalizationForm);
+        public int GetNormalizedLength(NormalizationForm normalizationForm = NormalizationForm.FormC) => view.Span.GetNormalizedLength(normalizationForm);
 
         /// <summary>Attempts to normalize this view into <paramref name="destination"/> using the specified Unicode normalization form.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryNormalize(Span<char> destination, out int charsWritten, NormalizationForm normalizationForm = NormalizationForm.FormC) => ((ReadOnlySpan<char>)view.Span).TryNormalize(destination, out charsWritten, normalizationForm);
+        public bool TryNormalize(Span<char> destination, out int charsWritten, NormalizationForm normalizationForm = NormalizationForm.FormC) => view.Span.TryNormalize(destination, out charsWritten, normalizationForm);
 
         /// <summary>Copies the contents of this view into a new <see cref="ImmutableArray{Char}"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

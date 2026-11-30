@@ -149,6 +149,14 @@ public class Utf8StringViewExtensionsTests
         Assert.Equal(["a", "b", "c"], CollectLines("a\r\nb\rc"u8));
         Assert.Equal(["x", "y", "z", "w"], CollectLines("x\fy\u0085z\u2028w"u8));
         Assert.Equal(["©€", "Привет"], CollectLines("©€\u2029Привет"u8));
+
+        // Heavy typography (0xC2 / 0xE2 false positives) across Vector128/Vector256 boundaries + CRLF / NEL / LS / PS
+        var longTypography = string.Concat(Enumerable.Repeat("«Тест» — “Smart” €100 ©2026\u00A0OK", 4));
+        var mixedText = $"{longTypography}\r\n{longTypography}\u0085{longTypography}\u2028{longTypography}\u2029end";
+        var expectedLines = new List<string>();
+        foreach (var l in mixedText.AsSpan().EnumerateLines())
+            expectedLines.Add(l.ToString());
+        Assert.Equal(expectedLines, CollectLines(System.Text.Encoding.UTF8.GetBytes(mixedText)));
     }
 
     [Fact]

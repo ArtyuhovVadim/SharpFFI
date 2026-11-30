@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Runtime.CompilerServices;
 
 namespace SharpFFI.Primitives.Utf8;
@@ -9,8 +8,6 @@ namespace SharpFFI.Primitives.Utf8;
 /// </summary>
 public ref struct Utf8LineEnumerator
 {
-    private static readonly SearchValues<byte> NewLineLeadBytes = SearchValues.Create([0x0A, 0x0C, 0x0D, 0xC2, 0xE2]);
-
     private ReadOnlySpan<byte> _remaining;
     private ReadOnlyUtf8StringView _current;
     private bool _isEnumeratorActive;
@@ -47,59 +44,18 @@ public ref struct Utf8LineEnumerator
     /// Advances the enumerator to the next line in the UTF-8 byte span.
     /// </summary>
     /// <returns><see langword="true"/> if the enumerator successfully advanced; <see langword="false"/> if the end of the span has been reached.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool MoveNext()
     {
         if (!_isEnumeratorActive)
             return false;
 
         var remaining = _remaining;
-        var searchPos = 0;
-
-        while (searchPos < remaining.Length)
+        if (Utf8LineHelper.TryFindNextLineBreak(remaining, out var idx, out var stride))
         {
-            var relativeIdx = remaining[searchPos..].IndexOfAny(NewLineLeadBytes);
-            if (relativeIdx < 0)
-                break;
-
-            var idx = searchPos + relativeIdx;
-            var b = remaining[idx];
-
-            switch (b)
-            {
-                case (byte)'\r':
-                {
-                    var stride = (uint)(idx + 1) < (uint)remaining.Length && remaining[idx + 1] == (byte)'\n' ? 2 : 1;
-                    _current = ReadOnlyUtf8StringView.FromUtf8Span(remaining[..idx]);
-                    _remaining = remaining[(idx + stride)..];
-                    return true;
-                }
-
-                case (byte)'\n' or (byte)'\f':
-                    _current = ReadOnlyUtf8StringView.FromUtf8Span(remaining[..idx]);
-                    _remaining = remaining[(idx + 1)..];
-                    return true;
-
-                case 0xC2 when (uint)(idx + 1) < (uint)remaining.Length && remaining[idx + 1] == 0x85:
-                    _current = ReadOnlyUtf8StringView.FromUtf8Span(remaining[..idx]);
-                    _remaining = remaining[(idx + 2)..];
-                    return true;
-
-                case 0xC2:
-                    searchPos = idx + 1;
-                    continue;
-            }
-
-            // 0xE2: check U+2028 (E2 80 A8) or U+2029 (E2 80 A9)
-            if ((uint)(idx + 2) < (uint)remaining.Length &&
-                remaining[idx + 1] == 0x80 &&
-                remaining[idx + 2] is 0xA8 or 0xA9)
-            {
-                _current = ReadOnlyUtf8StringView.FromUtf8Span(remaining[..idx]);
-                _remaining = remaining[(idx + 3)..];
-                return true;
-            }
-
-            searchPos = idx + 1;
+            _current = ReadOnlyUtf8StringView.FromUtf8Span(remaining[..idx]);
+            _remaining = remaining[(idx + stride)..];
+            return true;
         }
 
         _current = ReadOnlyUtf8StringView.FromUtf8Span(remaining);

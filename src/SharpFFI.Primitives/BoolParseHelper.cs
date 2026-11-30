@@ -12,8 +12,8 @@ internal static class BoolParseHelper
     private const int FalseLastByteIndex = FalseLength - 1;
     private const byte AsciiCaseBit = 'a' - 'A';
     private const uint AsciiCaseMask32 = AsciiCaseBit * 0x01010101u;
-    private const uint TrueLowerLittleEndian = (uint)'t' | ((uint)'r' << 8) | ((uint)'u' << 16) | ((uint)'e' << 24);
-    private const uint FalsLowerLittleEndian = (uint)'f' | ((uint)'a' << 8) | ((uint)'l' << 16) | ((uint)'s' << 24);
+    private const uint TrueLowerLittleEndian = 't' | ((uint)'r' << 8) | ((uint)'u' << 16) | ((uint)'e' << 24);
+    private const uint FalsLowerLittleEndian = 'f' | ((uint)'a' << 8) | ((uint)'l' << 16) | ((uint)'s' << 24);
     private const byte LowerELetter = (byte)'e';
     private const byte NullByte = (byte)'\0';
     private const byte SpaceByte = (byte)' ';

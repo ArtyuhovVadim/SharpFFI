@@ -36,16 +36,24 @@ public ref struct Utf16RuneEnumerator(ReadOnlySpan<char> buffer)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool MoveNext()
     {
-        if (_remaining.IsEmpty)
+        var remaining = _remaining;
+        if (remaining.IsEmpty)
         {
             _current = default;
             return false;
         }
 
-        Rune.DecodeFromUtf16(_remaining, out _current, out var charsConsumed);
+        var first = remaining[0];
+        if (!char.IsSurrogate(first))
+        {
+            _current = new Rune(first);
+            _remaining = remaining[1..];
+            return true;
+        }
 
-        _remaining = _remaining[charsConsumed..];
-
+        Rune.DecodeFromUtf16(remaining, out var rune, out var charsConsumed);
+        _current = rune;
+        _remaining = remaining[charsConsumed..];
         return true;
     }
 }

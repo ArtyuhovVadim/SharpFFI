@@ -10,6 +10,13 @@ namespace SharpFFI.Primitives.Utf8;
 /// <param name="buffer">The UTF-8 byte span to enumerate.</param>
 public ref struct Utf8CharEnumerator(ReadOnlySpan<byte> buffer)
 {
+    private const byte AsciiUpperBound = 0x80;
+    private const uint SupplementaryPlaneOffset = 0x10000u;
+    private const int SurrogateShift = 10;
+    private const uint LowSurrogateMask = 0x3FFu;
+    private const uint HighSurrogateStart = 0xD800u;
+    private const uint LowSurrogateStart = 0xDC00u;
+
     private ReadOnlySpan<byte> _remaining = buffer;
     private char _current = '\0';
     private char _pendingLowSurrogate = '\0';
@@ -45,14 +52,23 @@ public ref struct Utf8CharEnumerator(ReadOnlySpan<byte> buffer)
             return true;
         }
 
-        if (_remaining.IsEmpty)
+        var remaining = _remaining;
+        if (remaining.IsEmpty)
         {
             _current = '\0';
             return false;
         }
 
-        Rune.DecodeFromUtf8(_remaining, out var rune, out var bytesConsumed);
-        _remaining = _remaining[bytesConsumed..];
+        var first = remaining[0];
+        if (first < AsciiUpperBound)
+        {
+            _current = (char)first;
+            _remaining = remaining[1..];
+            return true;
+        }
+
+        Rune.DecodeFromUtf8(remaining, out var rune, out var bytesConsumed);
+        _remaining = remaining[bytesConsumed..];
 
         if (rune.IsBmp)
         {
@@ -60,10 +76,9 @@ public ref struct Utf8CharEnumerator(ReadOnlySpan<byte> buffer)
         }
         else
         {
-            Span<char> utf16 = ['\0', '\0'];
-            rune.EncodeToUtf16(utf16);
-            _current = utf16[0];
-            _pendingLowSurrogate = utf16[1];
+            var offset = (uint)rune.Value - SupplementaryPlaneOffset;
+            _current = (char)(HighSurrogateStart + (offset >> SurrogateShift));
+            _pendingLowSurrogate = (char)(LowSurrogateStart + (offset & LowSurrogateMask));
             _hasPending = true;
         }
 
