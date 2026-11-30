@@ -144,4 +144,44 @@ public unsafe class ReadOnlyUtf8CStringTests
             ro1.Equals(new object()).ShouldBeFalse();
         }
     }
+
+    [Fact]
+    public void FirstByteFastPath_EmptySingleByteHighByteAndTailOrdering_WorkCorrectly()
+    {
+        byte[] empty1 = [0];
+        byte[] empty2 = [0];
+        byte[] singleA1 = [(byte)'a', 0];
+        byte[] singleA2 = [(byte)'a', 0];
+        byte[] prefixAb = [(byte)'a', (byte)'b', 0];
+        byte[] prefixAc = [(byte)'a', (byte)'c', 0];
+        byte[] highByte = [0xFF, 0];
+
+        fixed (byte* pEmpty1 = empty1, pEmpty2 = empty2, pA1 = singleA1, pA2 = singleA2, pAb = prefixAb, pAc = prefixAc, pHigh = highByte)
+        {
+            var e1 = ReadOnlyUtf8CString.FromPointer(pEmpty1);
+            var e2 = ReadOnlyUtf8CString.FromPointer(pEmpty2);
+            var a1 = ReadOnlyUtf8CString.FromPointer(pA1);
+            var a2 = ReadOnlyUtf8CString.FromPointer(pA2);
+            var ab = ReadOnlyUtf8CString.FromPointer(pAb);
+            var ac = ReadOnlyUtf8CString.FromPointer(pAc);
+            var hi = ReadOnlyUtf8CString.FromPointer(pHigh);
+
+            e1.Equals(e2).ShouldBeTrue();
+            e1.CompareTo(e2).ShouldBe(0);
+
+            e1.Equals(a1).ShouldBeFalse();
+            e1.CompareTo(a1).ShouldBeLessThan(0);
+            a1.CompareTo(e1).ShouldBeGreaterThan(0);
+
+            a1.Equals(a2).ShouldBeTrue();
+            a1.CompareTo(a2).ShouldBe(0);
+
+            a1.Equals(ab).ShouldBeFalse();
+            a1.CompareTo(ab).ShouldBeLessThan(0);
+            ab.CompareTo(ac).ShouldBeLessThan(0);
+
+            hi.Equals(a1).ShouldBeFalse();
+            hi.CompareTo(a1).ShouldBeGreaterThan(0);
+        }
+    }
 }

@@ -131,12 +131,7 @@ public readonly unsafe struct Utf16CString :
     /// <param name="other">The string to compare with this instance.</param>
     /// <returns><see langword="true"/> if both strings have equal character content; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(Utf16CString other)
-    {
-        if (Pointer == other.Pointer) return true;
-        if (Pointer is null || other.Pointer is null) return false;
-        return AsReadOnlyView().Equals(other.AsReadOnlyView());
-    }
+    public bool Equals(Utf16CString other) => ((ReadOnlyUtf16CString)this).Equals(other);
 
     /// <summary>
     /// Determines whether this instance and a <see cref="ReadOnlyUtf16CString"/> have the same character content.
@@ -144,12 +139,7 @@ public readonly unsafe struct Utf16CString :
     /// <param name="other">The read-only string to compare with this instance.</param>
     /// <returns><see langword="true"/> if both strings have equal character content; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(ReadOnlyUtf16CString other)
-    {
-        if (Pointer == other.Pointer) return true;
-        if (Pointer is null || other.Pointer is null) return false;
-        return AsReadOnlyView().Equals(other.AsReadOnlyView());
-    }
+    public bool Equals(ReadOnlyUtf16CString other) => ((ReadOnlyUtf16CString)this).Equals(other);
 
     /// <summary>
     /// Compares this instance lexicographically with another <see cref="Utf16CString"/> (<see cref="Null"/> precedes non-null instances).
@@ -157,13 +147,7 @@ public readonly unsafe struct Utf16CString :
     /// <param name="other">The string to compare with this instance.</param>
     /// <returns>A signed integer indicating the relative order of the strings.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int CompareTo(Utf16CString other)
-    {
-        if (Pointer == other.Pointer) return 0;
-        if (Pointer is null) return -1;
-        if (other.Pointer is null) return 1;
-        return AsReadOnlyView().CompareTo(other.AsReadOnlyView());
-    }
+    public int CompareTo(Utf16CString other) => ((ReadOnlyUtf16CString)this).CompareTo(other);
 
     /// <summary>
     /// Compares this instance lexicographically with a <see cref="ReadOnlyUtf16CString"/> (<see cref="Null"/> precedes non-null instances).
@@ -171,13 +155,7 @@ public readonly unsafe struct Utf16CString :
     /// <param name="other">The read-only string to compare with this instance.</param>
     /// <returns>A signed integer indicating the relative order of the strings.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int CompareTo(ReadOnlyUtf16CString other)
-    {
-        if (Pointer == other.Pointer) return 0;
-        if (Pointer is null) return -1;
-        if (other.Pointer is null) return 1;
-        return AsReadOnlyView().CompareTo(other.AsReadOnlyView());
-    }
+    public int CompareTo(ReadOnlyUtf16CString other) => ((ReadOnlyUtf16CString)this).CompareTo(other);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

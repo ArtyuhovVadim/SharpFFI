@@ -27,6 +27,8 @@ public readonly unsafe struct ReadOnlyUtf8CString :
     ISpanFormattable,
     IUtf8SpanFormattable
 {
+    private const byte NullTerminator = 0;
+
     /// <summary>
     /// Gets a <see cref="ReadOnlyUtf8CString"/> whose pointer is <see langword="null"/>.
     /// </summary>
@@ -125,9 +127,20 @@ public readonly unsafe struct ReadOnlyUtf8CString :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Equals(ReadOnlyUtf8CString other)
     {
-        if (Pointer == other.Pointer) return true;
-        if (Pointer is null || other.Pointer is null) return false;
-        return AsReadOnlyView().Equals(other.AsReadOnlyView());
+        var p0 = Pointer;
+        var p1 = other.Pointer;
+        if (p0 == p1)
+            return true;
+        if (p0 is null || p1 is null)
+            return false;
+
+        var first = *p0;
+        if (first != *p1)
+            return false;
+        if (first == NullTerminator)
+            return true;
+
+        return MemoryMarshal.CreateReadOnlySpanFromNullTerminated(p0 + 1).SequenceEqual(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(p1 + 1));
     }
 
     /// <summary>
@@ -138,10 +151,23 @@ public readonly unsafe struct ReadOnlyUtf8CString :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int CompareTo(ReadOnlyUtf8CString other)
     {
-        if (Pointer == other.Pointer) return 0;
-        if (Pointer is null) return -1;
-        if (other.Pointer is null) return 1;
-        return AsReadOnlyView().CompareTo(other.AsReadOnlyView());
+        var p0 = Pointer;
+        var p1 = other.Pointer;
+        if (p0 == p1)
+            return 0;
+        if (p0 is null)
+            return -1;
+        if (p1 is null)
+            return 1;
+
+        var first = *p0;
+        var diff = first - *p1;
+        if (diff != 0)
+            return diff;
+        if (first == NullTerminator)
+            return 0;
+
+        return MemoryMarshal.CreateReadOnlySpanFromNullTerminated(p0 + 1).SequenceCompareTo(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(p1 + 1));
     }
 
     /// <inheritdoc/>
