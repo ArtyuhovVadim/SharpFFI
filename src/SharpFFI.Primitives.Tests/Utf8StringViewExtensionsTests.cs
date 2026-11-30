@@ -220,6 +220,18 @@ public class Utf8StringViewExtensionsTests
         Span<byte> tiny = stackalloc byte[2];
         Assert.Equal(-1, roAscii.ToUpperInvariant(tiny));
         Assert.Equal(-1, roCyr.ToLowerInvariant(tiny));
+
+        // In-place Cyrillic and >256-byte ArrayPool fallback
+        byte[] inPlaceCyr = "ПрИвЕт, World!"u8.ToArray();
+        var mutCyr = Utf8StringView.FromUtf8Span(inPlaceCyr);
+        Assert.Equal(inPlaceCyr.Length, mutCyr.ToLowerInvariant(inPlaceCyr));
+        Assert.Equal("привет, world!", mutCyr.ToString());
+
+        var largeCyr = string.Concat(Enumerable.Repeat("ПрИвЕтМиР!", 30));
+        byte[] largeUtf8 = System.Text.Encoding.UTF8.GetBytes(largeCyr);
+        byte[] largeDest = new byte[largeUtf8.Length];
+        written = ReadOnlyUtf8StringView.FromUtf8Span(largeUtf8).ToUpperInvariant(largeDest);
+        Assert.Equal(largeCyr.ToUpperInvariant(), ReadOnlyUtf8StringView.FromUtf8Span(largeDest[..written]).ToString());
     }
 
     [Fact]
