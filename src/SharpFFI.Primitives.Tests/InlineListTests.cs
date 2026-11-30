@@ -37,12 +37,30 @@ public static unsafe class InlineListTests
         empty.Count.ShouldBe(0);
         InlineList<int, InlineBuffer8<int>>.Capacity.ShouldBe(8);
         empty.RemainingCapacity.ShouldBe(8);
+        empty.TryPeek(out _).ShouldBeFalse();
+        empty.TryPeek(0, out _).ShouldBeFalse();
+        Should.Throw<IndexOutOfRangeException>(() => { var l = empty; _ = l.Peek(); });
+        Should.Throw<IndexOutOfRangeException>(() => { var l = empty; _ = l.PeekMut(); });
 
         InlineList<int, InlineBuffer8<int>> list = new([10, 20, 30]);
         list.Count.ShouldBe(3);
         list.RemainingCapacity.ShouldBe(5);
         list[0].ShouldBe(10);
         list[^1].ShouldBe(30);
+        list.Peek().ShouldBe(30);
+        list.Peek(1).ShouldBe(20);
+        list.Peek(2).ShouldBe(10);
+        list.TryPeek(out var top).ShouldBeTrue();
+        top.ShouldBe(30);
+        list.TryPeek(2, out var bottom).ShouldBeTrue();
+        bottom.ShouldBe(10);
+        list.TryPeek(3, out _).ShouldBeFalse();
+        list.TryPeek(-1, out _).ShouldBeFalse();
+        Should.Throw<IndexOutOfRangeException>(() => { var l = list; _ = l.Peek(3); });
+        Should.Throw<IndexOutOfRangeException>(() => { var l = list; _ = l.Peek(-1); });
+        list.PeekMut(1) = 22;
+        list[1].ShouldBe(22);
+        list.PeekMut(1) = 20;
         list[1..3].ToArray().ShouldBe([20, 30]);
 
         list.GetMutRef(1) = 25;
@@ -190,10 +208,23 @@ public static unsafe class InlineListTests
         var stackCount = 0;
         Span<int> stackBuf = stackalloc int[8];
         var stackView = InlineListView.Create(stackBuf, ref stackCount);
+        stackView.TryPeek(out _).ShouldBeFalse();
         Populate(stackView);
         stackView.TryAppend([1, 2, 3, 4, 5, 6]).ShouldBeFalse();
         stackView.TryAppend([500, 600]).ShouldBeTrue();
         stackCount.ShouldBe(5);
+        stackView.Peek().ShouldBe(600);
+        stackView.Peek(1).ShouldBe(500);
+        stackView.Peek(4).ShouldBe(400);
+        stackView.TryPeek(out var viewTop).ShouldBeTrue();
+        viewTop.ShouldBe(600);
+        stackView.TryPeek(4, out var viewBottom).ShouldBeTrue();
+        viewBottom.ShouldBe(400);
+        stackView.TryPeek(5, out _).ShouldBeFalse();
+        stackView.TryPeek(-1, out _).ShouldBeFalse();
+        stackView.PeekMut(0) = 601;
+        stackView.Peek().ShouldBe(601);
+        stackView.PeekMut(0) = 600;
         stackView.AsReadOnlySpan().ToArray().ShouldBe([400, 150, 300, 500, 600]);
 
         // 3. Over C-style struct with uint32_t count (both safe ref uint and unsafe pointers)

@@ -398,6 +398,66 @@ public readonly ref struct InlineListView<TItem>
     }
 
     /// <summary>
+    /// Returns a read-only reference to the element at <paramref name="offset"/> from the end (<c>0</c> is the last element).
+    /// </summary>
+    /// <param name="offset">The zero-based offset from the end of the view.</param>
+    /// <returns>A read-only reference to the element at <c>Count - 1 - offset</c>.</returns>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="offset"/> is outside <c>[0..Count)</c>.</exception>
+    /// <remarks>Complexity: <c>O(1)</c>.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref readonly TItem Peek(int offset = 0)
+    {
+        var count = GetValidatedCount();
+        EnsureElementIndex(offset, count);
+        return ref SpanBufferHelper.GetReadOnlyItemRef(_items, count - 1 - offset);
+    }
+
+    /// <summary>
+    /// Returns a mutable reference to the element at <paramref name="offset"/> from the end (<c>0</c> is the last element).
+    /// </summary>
+    /// <param name="offset">The zero-based offset from the end of the view.</param>
+    /// <returns>A mutable reference to the element at <c>Count - 1 - offset</c>.</returns>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="offset"/> is outside <c>[0..Count)</c>.</exception>
+    /// <remarks>Complexity: <c>O(1)</c>.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref TItem PeekMut(int offset = 0)
+    {
+        var count = GetValidatedCount();
+        EnsureElementIndex(offset, count);
+        return ref SpanBufferHelper.GetItemRef(_items, count - 1 - offset);
+    }
+
+    /// <summary>
+    /// Copies the last element to <paramref name="item"/> if the view is non-empty.
+    /// </summary>
+    /// <param name="item">When this method returns, contains the last element if non-empty; otherwise, <see langword="default"/>.</param>
+    /// <returns><see langword="true"/> if the view is non-empty; <see langword="false"/> if empty.</returns>
+    /// <remarks>Complexity: <c>O(1)</c>.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryPeek([MaybeNullWhen(false)] out TItem item) => TryPeek(0, out item);
+
+    /// <summary>
+    /// Copies the element at <paramref name="offset"/> from the end (<c>0</c> is the last element) to <paramref name="item"/> if in range.
+    /// </summary>
+    /// <param name="offset">The zero-based offset from the end of the view.</param>
+    /// <param name="item">When this method returns, contains the element at <c>Count - 1 - offset</c> if in range; otherwise, <see langword="default"/>.</param>
+    /// <returns><see langword="true"/> if <paramref name="offset"/> is within <c>[0..Count)</c>; otherwise <see langword="false"/>.</returns>
+    /// <remarks>Complexity: <c>O(1)</c>.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryPeek(int offset, [MaybeNullWhen(false)] out TItem item)
+    {
+        var count = GetValidatedCount();
+        if ((uint)offset >= (uint)count)
+        {
+            item = default!;
+            return false;
+        }
+
+        item = SpanBufferHelper.GetReadOnlyItemRef(_items, count - 1 - offset);
+        return true;
+    }
+
+    /// <summary>
     /// Removes and returns the last element.
     /// </summary>
     /// <returns>The removed element.</returns>
