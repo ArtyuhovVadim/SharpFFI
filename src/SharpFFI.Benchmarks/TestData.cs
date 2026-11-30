@@ -108,4 +108,59 @@ public static class TestData
         var str = GetString(length, charset);
         return Encoding.UTF8.GetBytes(str);
     }
+
+    public static string GetMultiLineString(int lineCount, int lineLength, string newLine = "\n", Charset charset = Charset.Ascii)
+    {
+        if (lineCount <= 0) return string.Empty;
+
+        var line = GetString(lineLength, charset);
+        var sb = new StringBuilder(lineCount * (line.Length + newLine.Length));
+        for (int i = 0; i < lineCount; i++)
+        {
+            if (i > 0)
+                sb.Append(newLine);
+            sb.Append(line);
+        }
+
+        return sb.ToString();
+    }
+
+    public static byte[] GetMultiLineUtf8Bytes(int lineCount, int lineLength, string newLine = "\n", Charset charset = Charset.Ascii)
+        => Encoding.UTF8.GetBytes(GetMultiLineString(lineCount, lineLength, newLine, charset));
+
+    /// <summary>
+    /// Generates deterministic UTF-8 text rich in non-newline 0xC2 (e.g. '«', '»', '©', NBSP) and 0xE2 (e.g. '—', '“', '”', '€')
+    /// lead bytes interspersed with '\n', exercising Utf8LineEnumerator's NewLineLeadBytes false-positive path.
+    /// </summary>
+    public static byte[] GetFalsePositiveLeadByteUtf8Bytes(int approximateByteLength)
+    {
+        if (approximateByteLength <= 0) return [];
+
+        const string chunk = "«Тест» — “Smart” €100 ©2026\u00A0OK\n";
+        var chunkBytes = Encoding.UTF8.GetBytes(chunk);
+        var result = new byte[approximateByteLength];
+        int written = 0;
+        while (written < approximateByteLength)
+        {
+            int toCopy = Math.Min(chunkBytes.Length, approximateByteLength - written);
+            Buffer.BlockCopy(chunkBytes, 0, result, written, toCopy);
+            written += toCopy;
+        }
+
+        return result;
+    }
+
+    public static string GetWhitespacePaddedString(int innerLength, int padCount = 4, bool unicodeWhitespace = false, Charset charset = Charset.Ascii)
+    {
+        var padChar = unicodeWhitespace ? '\u2003' : ' '; // U+2003 EM SPACE (E2 80 83) vs ASCII space (0x20)
+        var core = GetString(innerLength, charset);
+        var sb = new StringBuilder(core.Length + padCount * 2);
+        sb.Append(padChar, padCount);
+        sb.Append(core);
+        sb.Append(padChar, padCount);
+        return sb.ToString();
+    }
+
+    public static byte[] GetWhitespacePaddedUtf8Bytes(int innerLength, int padCount = 4, bool unicodeWhitespace = false, Charset charset = Charset.Ascii)
+        => Encoding.UTF8.GetBytes(GetWhitespacePaddedString(innerLength, padCount, unicodeWhitespace, charset));
 }
