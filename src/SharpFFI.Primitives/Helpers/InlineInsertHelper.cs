@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 
-namespace SharpFFI.Primitives.Collections;
+namespace SharpFFI.Primitives.Helpers;
 
 internal static class InlineInsertHelper
 {

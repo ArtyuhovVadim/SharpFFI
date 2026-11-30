@@ -3,7 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text;
 
-namespace SharpFFI.Primitives.Utf8;
+namespace SharpFFI.Primitives.Helpers;
 
 internal static class Utf8ComparisonHelper
 {

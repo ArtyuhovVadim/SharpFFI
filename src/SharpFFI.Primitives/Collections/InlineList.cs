@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using SharpFFI.Primitives.Helpers;
 
 namespace SharpFFI.Primitives.Collections;
 

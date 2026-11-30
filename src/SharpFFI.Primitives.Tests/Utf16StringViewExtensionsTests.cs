@@ -4,7 +4,6 @@ using System.Globalization;
 using System.Text;
 using SharpFFI.Primitives.Utf16;
 using SharpFFI.Primitives.Utf8;
-using Xunit;
 
 namespace SharpFFI.Primitives.Tests;
 

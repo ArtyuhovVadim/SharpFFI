@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using SharpFFI.Primitives.Helpers;
 
 namespace SharpFFI.Primitives.Utf8;
 

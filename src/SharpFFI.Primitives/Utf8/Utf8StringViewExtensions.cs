@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using SharpFFI.Primitives.Helpers;
 
 namespace SharpFFI.Primitives.Utf8;
 

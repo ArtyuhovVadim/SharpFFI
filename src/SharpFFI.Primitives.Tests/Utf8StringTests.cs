@@ -1,8 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text.Unicode;
 using SharpFFI.Primitives.Utf8;
-using Xunit;
 
 namespace SharpFFI.Primitives.Tests;
 

@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace SharpFFI.Primitives;
+namespace SharpFFI.Primitives.Helpers;
 
 internal static class SpanHashHelper
 {

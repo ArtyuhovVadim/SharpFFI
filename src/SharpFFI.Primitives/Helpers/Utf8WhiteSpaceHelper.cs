@@ -2,7 +2,7 @@ using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Text;
 
-namespace SharpFFI.Primitives.Utf8;
+namespace SharpFFI.Primitives.Helpers;
 
 internal static class Utf8WhiteSpaceHelper
 {

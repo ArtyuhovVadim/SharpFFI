@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
-namespace SharpFFI.Primitives.Utf8;
+namespace SharpFFI.Primitives.Helpers;
 
 internal static class Utf8LineHelper
 {

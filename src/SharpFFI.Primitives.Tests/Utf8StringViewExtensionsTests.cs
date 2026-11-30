@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Collections.Immutable;
 using System.Globalization;
 using SharpFFI.Primitives.Utf8;
-using Xunit;
 
 namespace SharpFFI.Primitives.Tests;
 
