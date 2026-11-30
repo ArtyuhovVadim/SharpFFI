@@ -1,6 +1,6 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
+using SharpFFI.Primitives.Helpers;
 
 namespace SharpFFI.Primitives.Collections;
 
@@ -31,7 +31,7 @@ public interface IInlineArray<TSelf, TItem> where TSelf : struct, IInlineArray<T
     /// <param name="index">The zero-based element index.</param>
     /// <returns>A mutable reference to the element at <paramref name="index"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static virtual ref TItem GetItemRef([UnscopedRef] ref TSelf self, int index) => ref Unsafe.Add(ref Unsafe.As<TSelf, TItem>(ref self), (nint)(uint)index);
+    static virtual ref TItem GetItemRef([UnscopedRef] ref TSelf self, int index) => ref SpanBufferHelper.GetItemRef(ref Unsafe.As<TSelf, TItem>(ref self), index);
 
     /// <summary>
     /// Returns an unchecked mutable span of <paramref name="length"/> elements starting at <paramref name="start"/>.
@@ -41,7 +41,7 @@ public interface IInlineArray<TSelf, TItem> where TSelf : struct, IInlineArray<T
     /// <param name="length">The number of elements in the span.</param>
     /// <returns>A mutable span over the requested range.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static virtual Span<TItem> AsSpan([UnscopedRef] ref TSelf self, int start, int length) => MemoryMarshal.CreateSpan(ref TSelf.GetItemRef(ref self, start), length);
+    static virtual Span<TItem> AsSpan([UnscopedRef] ref TSelf self, int start, int length) => SpanBufferHelper.AsSpan(ref TSelf.GetItemRef(ref self, start), length);
 
     /// <summary>
     /// Returns an unchecked mutable span over the first <paramref name="length"/> elements.
@@ -50,7 +50,7 @@ public interface IInlineArray<TSelf, TItem> where TSelf : struct, IInlineArray<T
     /// <param name="length">The number of elements in the span.</param>
     /// <returns>A mutable span over the first <paramref name="length"/> elements.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static virtual Span<TItem> AsSpan([UnscopedRef] ref TSelf self, int length) => MemoryMarshal.CreateSpan(ref Unsafe.As<TSelf, TItem>(ref self), length);
+    static virtual Span<TItem> AsSpan([UnscopedRef] ref TSelf self, int length) => SpanBufferHelper.AsSpan(ref Unsafe.As<TSelf, TItem>(ref self), length);
 
     /// <summary>
     /// Returns an unchecked read-only reference to the element at <paramref name="index"/>.
@@ -59,7 +59,7 @@ public interface IInlineArray<TSelf, TItem> where TSelf : struct, IInlineArray<T
     /// <param name="index">The zero-based element index.</param>
     /// <returns>A read-only reference to the element at <paramref name="index"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static virtual ref readonly TItem GetReadOnlyItemRef([UnscopedRef] ref readonly TSelf self, int index) => ref Unsafe.Add(ref Unsafe.As<TSelf, TItem>(ref Unsafe.AsRef(in self)), (nint)(uint)index);
+    static virtual ref readonly TItem GetReadOnlyItemRef([UnscopedRef] ref readonly TSelf self, int index) => ref SpanBufferHelper.GetReadOnlyItemRef(in Unsafe.As<TSelf, TItem>(ref Unsafe.AsRef(in self)), index);
 
     /// <summary>
     /// Returns an unchecked read-only span of <paramref name="length"/> elements starting at <paramref name="start"/>.
@@ -69,7 +69,7 @@ public interface IInlineArray<TSelf, TItem> where TSelf : struct, IInlineArray<T
     /// <param name="length">The number of elements in the span.</param>
     /// <returns>A read-only span over the requested range.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static virtual ReadOnlySpan<TItem> AsReadOnlySpan([UnscopedRef] ref readonly TSelf self, int start, int length) => MemoryMarshal.CreateReadOnlySpan(in TSelf.GetReadOnlyItemRef(in self, start), length);
+    static virtual ReadOnlySpan<TItem> AsReadOnlySpan([UnscopedRef] ref readonly TSelf self, int start, int length) => SpanBufferHelper.AsReadOnlySpan(in TSelf.GetReadOnlyItemRef(in self, start), length);
 
     /// <summary>
     /// Returns an unchecked read-only span over the first <paramref name="length"/> elements.
@@ -78,5 +78,5 @@ public interface IInlineArray<TSelf, TItem> where TSelf : struct, IInlineArray<T
     /// <param name="length">The number of elements in the span.</param>
     /// <returns>A read-only span over the first <paramref name="length"/> elements.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static virtual ReadOnlySpan<TItem> AsReadOnlySpan([UnscopedRef] ref readonly TSelf self, int length) => MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<TSelf, TItem>(ref Unsafe.AsRef(in self)), length);
+    static virtual ReadOnlySpan<TItem> AsReadOnlySpan([UnscopedRef] ref readonly TSelf self, int length) => SpanBufferHelper.AsReadOnlySpan(in Unsafe.As<TSelf, TItem>(ref Unsafe.AsRef(in self)), length);
 }

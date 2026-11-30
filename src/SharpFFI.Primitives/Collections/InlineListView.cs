@@ -10,30 +10,6 @@ using SharpFFI.Primitives.Helpers;
 namespace SharpFFI.Primitives.Collections;
 
 /// <summary>
-/// Universal unchecked span accessors mirroring <see cref="IInlineArray{TSelf, TItem}"/> for <see cref="InlineListView{TItem}"/>.
-/// </summary>
-file static class SpanBuffer
-{
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ref TItem GetItemRef<TItem>(Span<TItem> self, int index) => ref Unsafe.Add(ref MemoryMarshal.GetReference(self), (nint)(uint)index);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Span<TItem> AsSpan<TItem>(Span<TItem> self, int start, int length) => MemoryMarshal.CreateSpan(ref GetItemRef(self, start), length);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Span<TItem> AsSpan<TItem>(Span<TItem> self, int length) => MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(self), length);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ref readonly TItem GetReadOnlyItemRef<TItem>(ReadOnlySpan<TItem> self, int index) => ref Unsafe.Add(ref MemoryMarshal.GetReference(self), (nint)(uint)index);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlySpan<TItem> AsReadOnlySpan<TItem>(ReadOnlySpan<TItem> self, int start, int length) => MemoryMarshal.CreateReadOnlySpan(in GetReadOnlyItemRef(self, start), length);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlySpan<TItem> AsReadOnlySpan<TItem>(ReadOnlySpan<TItem> self, int length) => MemoryMarshal.CreateReadOnlySpan(in MemoryMarshal.GetReference(self), length);
-}
-
-/// <summary>
 /// Provides factory methods with type inference for creating <see cref="InlineListView{TItem}"/> instances.
 /// </summary>
 public static unsafe class InlineListView
@@ -238,7 +214,7 @@ public readonly ref struct InlineListView<TItem>
         {
             var count = GetValidatedCount();
             EnsureElementIndex(index, count);
-            return ref SpanBuffer.GetReadOnlyItemRef(_items, index);
+            return ref SpanBufferHelper.GetReadOnlyItemRef(_items, index);
         }
     }
 
@@ -254,7 +230,7 @@ public readonly ref struct InlineListView<TItem>
     {
         var count = GetValidatedCount();
         EnsureElementIndex(index, count);
-        return ref SpanBuffer.GetItemRef(_items, index);
+        return ref SpanBufferHelper.GetItemRef(_items, index);
     }
 
     /// <summary>
@@ -269,7 +245,7 @@ public readonly ref struct InlineListView<TItem>
         EnsureCanAppendSingle(count);
 
         _count = count + 1;
-        return ref SpanBuffer.GetItemRef(_items, count);
+        return ref SpanBufferHelper.GetItemRef(_items, count);
     }
 
     /// <summary>
@@ -283,7 +259,7 @@ public readonly ref struct InlineListView<TItem>
         var count = _count;
         EnsureCanAppendSingle(count);
 
-        SpanBuffer.GetItemRef(_items, count) = item;
+        SpanBufferHelper.GetItemRef(_items, count) = item;
         _count = count + 1;
     }
 
@@ -299,7 +275,7 @@ public readonly ref struct InlineListView<TItem>
         if (count == _items.Length)
             return false;
 
-        SpanBuffer.GetItemRef(_items, count) = item;
+        SpanBufferHelper.GetItemRef(_items, count) = item;
         _count = count + 1;
         return true;
     }
@@ -315,7 +291,7 @@ public readonly ref struct InlineListView<TItem>
         var count = GetValidatedCount();
         EnsureHasCapacityFor(count, items.Length);
 
-        items.CopyTo(SpanBuffer.AsSpan(_items, count, items.Length));
+        items.CopyTo(SpanBufferHelper.AsSpan(_items, count, items.Length));
         _count = count + items.Length;
     }
 
@@ -331,7 +307,7 @@ public readonly ref struct InlineListView<TItem>
         if ((ulong)(uint)items.Length + (uint)count > (uint)_items.Length)
             return false;
 
-        items.CopyTo(SpanBuffer.AsSpan(_items, count, items.Length));
+        items.CopyTo(SpanBufferHelper.AsSpan(_items, count, items.Length));
         _count = count + items.Length;
         return true;
     }
@@ -348,7 +324,7 @@ public readonly ref struct InlineListView<TItem>
         var currentCount = GetValidatedCount();
         EnsureHasCapacityFor(currentCount, count);
 
-        var uninitialized = SpanBuffer.AsSpan(_items, currentCount, count);
+        var uninitialized = SpanBufferHelper.AsSpan(_items, currentCount, count);
         _count = currentCount + count;
 
         return uninitialized;
@@ -371,15 +347,15 @@ public readonly ref struct InlineListView<TItem>
 
         if (index == count)
         {
-            SpanBuffer.GetItemRef(_items, count) = item;
+            SpanBufferHelper.GetItemRef(_items, count) = item;
             return;
         }
 
         var itemCopy = item;
         var moveCount = count - index;
 
-        SpanBuffer.AsSpan(_items, index, moveCount).CopyTo(SpanBuffer.AsSpan(_items, index + 1, moveCount));
-        SpanBuffer.GetItemRef(_items, index) = itemCopy;
+        SpanBufferHelper.AsSpan(_items, index, moveCount).CopyTo(SpanBufferHelper.AsSpan(_items, index + 1, moveCount));
+        SpanBufferHelper.GetItemRef(_items, index) = itemCopy;
     }
 
     /// <summary>
@@ -401,7 +377,7 @@ public readonly ref struct InlineListView<TItem>
         EnsureHasCapacityFor(count, length);
 
         var moveCount = count - index;
-        var work = SpanBuffer.AsSpan(_items, index, moveCount + length);
+        var work = SpanBufferHelper.AsSpan(_items, index, moveCount + length);
 
         if (moveCount > 0 && work.Overlaps(items, out var offset))
         {
@@ -431,7 +407,7 @@ public readonly ref struct InlineListView<TItem>
 
         var newCount = count - 1;
         _count = newCount;
-        ref var item = ref SpanBuffer.GetItemRef(_items, newCount);
+        ref var item = ref SpanBufferHelper.GetItemRef(_items, newCount);
 
         if (!RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
             return item;
@@ -459,7 +435,7 @@ public readonly ref struct InlineListView<TItem>
 
         var newCount = count - 1;
         _count = newCount;
-        ref var element = ref SpanBuffer.GetItemRef(_items, newCount);
+        ref var element = ref SpanBufferHelper.GetItemRef(_items, newCount);
         item = element;
         if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
             element = default!;
@@ -484,7 +460,7 @@ public readonly ref struct InlineListView<TItem>
         if (!RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
             return;
 
-        SpanBuffer.AsSpan(_items, newCount, count).Clear();
+        SpanBufferHelper.AsSpan(_items, newCount, count).Clear();
     }
 
     /// <summary>
@@ -500,7 +476,7 @@ public readonly ref struct InlineListView<TItem>
         var moveCount = count - index - 1;
 
         if (moveCount > 0)
-            SpanBuffer.AsSpan(_items, index + 1, moveCount).CopyTo(SpanBuffer.AsSpan(_items, index, moveCount));
+            SpanBufferHelper.AsSpan(_items, index + 1, moveCount).CopyTo(SpanBufferHelper.AsSpan(_items, index, moveCount));
 
         var newCount = count - 1;
         _count = newCount;
@@ -508,7 +484,7 @@ public readonly ref struct InlineListView<TItem>
         if (!RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
             return;
 
-        SpanBuffer.GetItemRef(_items, newCount) = default!;
+        SpanBufferHelper.GetItemRef(_items, newCount) = default!;
     }
 
     /// <summary>
@@ -528,7 +504,7 @@ public readonly ref struct InlineListView<TItem>
         var moveCount = currentCount - index - count;
 
         if (moveCount > 0)
-            SpanBuffer.AsSpan(_items, index + count, moveCount).CopyTo(SpanBuffer.AsSpan(_items, index, moveCount));
+            SpanBufferHelper.AsSpan(_items, index + count, moveCount).CopyTo(SpanBufferHelper.AsSpan(_items, index, moveCount));
 
         var newCount = currentCount - count;
         _count = newCount;
@@ -536,7 +512,7 @@ public readonly ref struct InlineListView<TItem>
         if (!RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
             return;
 
-        SpanBuffer.AsSpan(_items, newCount, count).Clear();
+        SpanBufferHelper.AsSpan(_items, newCount, count).Clear();
     }
 
     /// <summary>
@@ -553,12 +529,12 @@ public readonly ref struct InlineListView<TItem>
 
         var newCount = count - 1;
         _count = newCount;
-        ref var target = ref SpanBuffer.GetItemRef(_items, index);
+        ref var target = ref SpanBufferHelper.GetItemRef(_items, index);
         var removed = target;
 
         if (index != newCount)
         {
-            ref var last = ref SpanBuffer.GetItemRef(_items, newCount);
+            ref var last = ref SpanBufferHelper.GetItemRef(_items, newCount);
             target = last;
 
             if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
@@ -589,14 +565,14 @@ public readonly ref struct InlineListView<TItem>
     /// </summary>
     /// <returns>A mutable span over the active elements.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Span<TItem> AsSpan() => SpanBuffer.AsSpan(_items, GetValidatedCount());
+    public Span<TItem> AsSpan() => SpanBufferHelper.AsSpan(_items, GetValidatedCount());
 
     /// <summary>
     /// Returns a read-only span over the active elements (<c>[0..Count)</c>).
     /// </summary>
     /// <returns>A read-only span over the active elements.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlySpan<TItem> AsReadOnlySpan() => SpanBuffer.AsReadOnlySpan(_items, GetValidatedCount());
+    public ReadOnlySpan<TItem> AsReadOnlySpan() => SpanBufferHelper.AsReadOnlySpan(_items, GetValidatedCount());
 
     /// <summary>
     /// Returns a read-only span over <c>[start..Count)</c>.
@@ -609,7 +585,7 @@ public readonly ref struct InlineListView<TItem>
     {
         var count = GetValidatedCount();
         EnsureStartIndex(start, count);
-        return SpanBuffer.AsReadOnlySpan(_items, start, count - start);
+        return SpanBufferHelper.AsReadOnlySpan(_items, start, count - start);
     }
 
     /// <summary>
@@ -624,7 +600,7 @@ public readonly ref struct InlineListView<TItem>
     {
         var count = GetValidatedCount();
         EnsureRange(start, length, count);
-        return SpanBuffer.AsReadOnlySpan(_items, start, length);
+        return SpanBufferHelper.AsReadOnlySpan(_items, start, length);
     }
 
     /// <summary>
