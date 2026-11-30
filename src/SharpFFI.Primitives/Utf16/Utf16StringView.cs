@@ -132,7 +132,7 @@ public readonly unsafe ref struct Utf16StringView :
     /// <param name="span">The character span to hash.</param>
     /// <returns>A 32-bit signed integer hash code.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int GetHashCode(ReadOnlySpan<char> span) => Utf8.Utf8StringView.GetHashCode(MemoryMarshal.AsBytes(span));
+    public static int GetHashCode(ReadOnlySpan<char> span) => SpanHashHelper.GetHashCode(MemoryMarshal.AsBytes(span));
 
     /// <summary>
     /// Computes a 32-bit hash code for the null-terminated UTF-16 string at the specified pointer.

@@ -132,42 +132,7 @@ public readonly unsafe ref struct Utf8StringView :
     /// <param name="span">The UTF-8 byte span to hash.</param>
     /// <returns>A 32-bit signed integer hash code.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int GetHashCode(ReadOnlySpan<byte> span)
-    {
-        var length = span.Length;
-
-        if ((uint)length > 16)
-            return GetHashCodeLong(span);
-
-        ref var r0 = ref MemoryMarshal.GetReference(span);
-
-        switch (length)
-        {
-            case >= 4 and <= 8:
-            {
-                var lo = Unsafe.ReadUnaligned<uint>(ref r0);
-                var hi = Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref r0, length - 4));
-                return HashCode.Combine(lo, hi, (uint)length);
-            }
-
-            case >= 4:
-            {
-                var u0 = Unsafe.ReadUnaligned<uint>(ref r0);
-                var u1 = Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref r0, 4));
-                var u2 = Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref r0, length - 8));
-                var u3 = Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref r0, length - 4));
-                return HashCode.Combine(u0, u1, u2, u3, (uint)length);
-            }
-
-            case 0: return HashCode.Combine(0u);
-
-            default:
-            {
-                var packed = r0 | (uint)Unsafe.Add(ref r0, length >> 1) << 8 | (uint)Unsafe.Add(ref r0, length - 1) << 16 | (uint)length << 24;
-                return HashCode.Combine(packed);
-            }
-        }
-    }
+    public static int GetHashCode(ReadOnlySpan<byte> span) => SpanHashHelper.GetHashCode(span);
 
     /// <summary>
     /// Computes a 32-bit hash code for the null-terminated UTF-8 string at the specified pointer.
@@ -184,14 +149,6 @@ public readonly unsafe ref struct Utf8StringView :
     /// <returns>A 32-bit signed integer hash code, or 0 if <paramref name="pointer"/> is 0.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int GetHashCode(nint pointer) => GetHashCode((byte*)pointer);
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int GetHashCodeLong(ReadOnlySpan<byte> span)
-    {
-        var hashCode = new HashCode();
-        hashCode.AddBytes(span);
-        return hashCode.ToHashCode();
-    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Utf8StringView(Span<byte> value) => Span = value;
