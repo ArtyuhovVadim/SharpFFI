@@ -39,13 +39,13 @@ public class InlineCollectionsBenchmarks
 
         _reusableList64 = new List<int>(64);
 
-        _filledList64 = [];
+        _filledList64 = default;
         for (int i = 0; i < 64; i++)
         {
             _filledList64.Append(i + 1);
         }
 
-        _workList64 = [];
+        _workList64 = default;
         for (int i = 0; i < 32; i++)
         {
             _workList64.Append(i + 1);
@@ -53,7 +53,7 @@ public class InlineCollectionsBenchmarks
     }
 
     // =========================================================================
-    // 1. Initialization: .Empty (default zero-init) vs [] (SkipInit) vs [SkipLocalsInit]
+    // 1. Initialization: .Empty (default zero-init) vs new(default) (SkipInit) vs [SkipLocalsInit]
     // =========================================================================
 
     [Benchmark]
@@ -67,7 +67,7 @@ public class InlineCollectionsBenchmarks
     [Benchmark]
     public int Init_CollectionExpr_Cap64()
     {
-        InlineList<int, InlineBuffer64<int>> list = [];
+        InlineList<int, InlineBuffer64<int>> list = new(default);
         list.Append(_seed);
         return Touch(ref list);
     }
@@ -76,7 +76,7 @@ public class InlineCollectionsBenchmarks
     [SkipLocalsInit]
     public int Init_CollectionExpr_SkipLocalsInit_Cap64()
     {
-        InlineList<int, InlineBuffer64<int>> list = [];
+        InlineList<int, InlineBuffer64<int>> list = new(default);
         list.Append(_seed);
         return Touch(ref list);
     }
@@ -92,7 +92,7 @@ public class InlineCollectionsBenchmarks
     [Benchmark]
     public int Init_CollectionExpr_Cap256()
     {
-        InlineList<int, InlineBuffer256<int>> list = [];
+        InlineList<int, InlineBuffer256<int>> list = new(default);
         list.Append(_seed);
         return Touch(ref list);
     }
@@ -101,7 +101,7 @@ public class InlineCollectionsBenchmarks
     [SkipLocalsInit]
     public int Init_CollectionExpr_SkipLocalsInit_Cap256()
     {
-        InlineList<int, InlineBuffer256<int>> list = [];
+        InlineList<int, InlineBuffer256<int>> list = new(default);
         list.Append(_seed);
         return Touch(ref list);
     }
@@ -114,7 +114,7 @@ public class InlineCollectionsBenchmarks
     [SkipLocalsInit]
     public int Append64_InlineList()
     {
-        InlineList<int, InlineBuffer64<int>> list = [];
+        InlineList<int, InlineBuffer64<int>> list = new(default);
         int seed = _seed;
         for (int i = 0; i < 64; i++)
         {
@@ -128,7 +128,7 @@ public class InlineCollectionsBenchmarks
     [SkipLocalsInit]
     public int Append64_InlineListView()
     {
-        InlineList<int, InlineBuffer64<int>> list = [];
+        InlineList<int, InlineBuffer64<int>> list = new(default);
         var view = list.AsView();
         int seed = _seed;
         for (int i = 0; i < 64; i++)

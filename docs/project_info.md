@@ -30,7 +30,7 @@ SharpFFI «переворачивает» этот подход:
    * **Булевы типы**: ABI-совместимые примитивы с фиксированным бинарным размером (`Bool8`, `Bool32`), stateless-маршаллерами (`Bool8Marshaller`, `Bool32Marshaller`) и полным набором современных интерфейсов BCL (`IEqualityOperators`, `IComparisonOperators`, `ISpanFormattable`, `IUtf8SpanFormattable`, `ISpanParsable`, `IUtf8SpanParsable`).
    * **Инлайн-коллекции (`SharpFFI.Primitives.Collections`)**: Безаллокационные коллекции фиксированной ёмкости для прикладных структур данных и FFI:
      - `IInlineArray<TSelf, TItem>` и набор готовых буферов `InlineBuffer2<T>`–`InlineBuffer256<T>` на базе `[InlineArray]`.
-     - `InlineList<TItem, TBuffer>` (+ `InlineListBuilder`): список переменной длины с инлайн-буфером внутри самого значения (подходит как для `unmanaged`, так и для ссылочных GC-типов с автоматической очисткой удалённых слотов), поддержкой выражений коллекций `[...]`, `fixed` (`GetPinnableReference`) и проекции `.AsView()`.
+     - `InlineList<TItem, TBuffer>`: список переменной длины с инлайн-буфером внутри самого значения (подходит как для `unmanaged`, так и для ссылочных GC-типов с автоматической очисткой удалённых слотов), поддержкой `fixed` (`GetPinnableReference`) и проекции `.AsView()`.
      - `InlineListView<TItem>` (+ фабрика `InlineListView`): универсальная `readonly ref struct` проекция поверх произвольного `Span<TItem>` и внешнего счётчика (`ref int` / `ref uint` или сырых указателей `TItem*` + `int*` / `uint*`), стирающая тип `TBuffer` и позволяющая работать напрямую поверх `InlineList`, `stackalloc`, массивов и нативных C/C++ структур.
 
 3. **`SharpFFI.Generators.Core`**

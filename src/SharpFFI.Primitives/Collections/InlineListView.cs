@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -396,18 +395,28 @@ public readonly ref struct InlineListView<TItem>
         var count = GetValidatedCount();
         EnsureInsertionIndex(index, count);
 
-        if (items.IsEmpty)
+        var length = items.Length;
+        if (length == 0)
             return;
 
-        EnsureHasCapacityFor(count, items.Length);
+        EnsureHasCapacityFor(count, length);
 
-        if (SpanBuffer.AsReadOnlySpan(_items, count + items.Length).Overlaps(items, out var offset))
+        var moveCount = count - index;
+        var work = SpanBuffer.AsSpan(_items, index, moveCount + length);
+
+        if (moveCount > 0 && work.Overlaps(items, out var offset))
         {
-            InsertOverlapping(count, index, items, offset);
-            return;
+            InlineInsertHelper.InsertOverlapping(work, moveCount, items, offset);
+        }
+        else
+        {
+            if (moveCount > 0)
+                work[..moveCount].CopyTo(work[length..]);
+
+            items.CopyTo(work[..length]);
         }
 
-        InsertNoOverlap(count, index, items);
+        _count = count + length;
     }
 
     /// <summary>
@@ -667,64 +676,6 @@ public readonly ref struct InlineListView<TItem>
     /// </summary>
     /// <returns>A diagnostic string representation of this view.</returns>
     public override string ToString() => IsDefault ? $"InlineListView<{typeof(TItem).Name}>[default]" : $"InlineListView<{typeof(TItem).Name}>[{_count}/{_items.Length}]";
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private void InsertOverlapping(int count, int index, scoped ReadOnlySpan<TItem> items, int offset)
-    {
-        var length = items.Length;
-        if (offset < 0 || offset + length > count)
-        {
-            var rented = ArrayPool<TItem>.Shared.Rent(length);
-            try
-            {
-                items.CopyTo(rented);
-                InsertNoOverlap(count, index, rented.AsSpan(0, length));
-            }
-            finally
-            {
-                ArrayPool<TItem>.Shared.Return(rented, clearArray: RuntimeHelpers.IsReferenceOrContainsReferences<TItem>());
-            }
-
-            return;
-        }
-
-        var moveCount = count - index;
-        if (moveCount > 0)
-            SpanBuffer.AsSpan(_items, index, moveCount).CopyTo(SpanBuffer.AsSpan(_items, index + length, moveCount));
-
-        var destination = SpanBuffer.AsSpan(_items, index, length);
-
-        if (offset + length <= index)
-        {
-            SpanBuffer.AsReadOnlySpan(_items, offset, length).CopyTo(destination);
-        }
-        else if (offset >= index)
-        {
-            SpanBuffer.AsReadOnlySpan(_items, offset + length, length).CopyTo(destination);
-        }
-        else
-        {
-            var leftLength = index - offset;
-            var rightLength = length - leftLength;
-
-            SpanBuffer.AsReadOnlySpan(_items, offset, leftLength).CopyTo(destination[..leftLength]);
-            SpanBuffer.AsReadOnlySpan(_items, index + length, rightLength).CopyTo(destination[leftLength..]);
-        }
-
-        _count = count + length;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void InsertNoOverlap(int count, int index, scoped ReadOnlySpan<TItem> items)
-    {
-        var moveCount = count - index;
-
-        if (moveCount > 0)
-            SpanBuffer.AsSpan(_items, index, moveCount).CopyTo(SpanBuffer.AsSpan(_items, index + items.Length, moveCount));
-
-        items.CopyTo(SpanBuffer.AsSpan(_items, index, items.Length));
-        _count = count + items.Length;
-    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private int GetValidatedCount()

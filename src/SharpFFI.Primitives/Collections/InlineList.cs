@@ -18,7 +18,6 @@ namespace SharpFFI.Primitives.Collections;
 /// <item><description><b>Span queries &amp; lifetime:</b> Use <see cref="AsReadOnlySpan"/> with <see cref="MemoryExtensions"/> for search/equality (<c>Contains</c>, <c>IndexOf</c>, <c>SequenceEqual</c>). Returned <c>ref</c>s, views, and spans point into this variable's inline storage, must not outlive it, and are not thread-safe.</description></item>
 /// </list>
 /// </remarks>
-[CollectionBuilder(typeof(InlineListBuilder), nameof(InlineListBuilder.Create))]
 [DebuggerDisplay("{ToString(),raw}")]
 [StructLayout(LayoutKind.Sequential)]
 public struct InlineList<TItem, TBuffer> where TBuffer : struct, IInlineArray<TBuffer, TItem>
@@ -31,7 +30,7 @@ public struct InlineList<TItem, TBuffer> where TBuffer : struct, IInlineArray<TB
     /// Gets an empty list (<c>default</c>), zero-initializing the entire inline buffer.
     /// </summary>
     /// <remarks>
-    /// Complexity: <c>O(Capacity)</c>. Prefer <c>[]</c> when <typeparamref name="TItem"/> has no GC references to skip zeroing unused slots (<c>O(1)</c>).
+    /// Complexity: <c>O(Capacity)</c>. Use <c>new(default)</c> under <see cref="SkipLocalsInitAttribute"/> when <typeparamref name="TItem"/> has no GC references to skip zeroing unused slots.
     /// </remarks>
     public static InlineList<TItem, TBuffer> Empty
     {
@@ -281,25 +280,36 @@ public struct InlineList<TItem, TBuffer> where TBuffer : struct, IInlineArray<TB
     /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is outside <c>[0..Count]</c>.</exception>
     /// <exception cref="InvalidOperationException">Remaining capacity is insufficient.</exception>
     /// <remarks>
-    /// Complexity: <c>O(1)</c> when empty; otherwise <c>O((Count - index) + items.Length)</c>. Self-overlapping slices are handled safely via a stack copy.
+    /// Complexity: <c>O(1)</c> when empty; otherwise <c>O((Count - index) + items.Length)</c>. Self-overlapping slices are handled safely in place without allocations.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Insert(int index, scoped ReadOnlySpan<TItem> items)
     {
         EnsureInsertionIndex(index);
 
-        if (items.IsEmpty)
+        var length = items.Length;
+        if (length == 0)
             return;
 
-        EnsureHasCapacityFor(items.Length);
+        EnsureHasCapacityFor(length);
 
-        if (items.Overlaps(AsReadOnlySpan()))
+        var count = _count;
+        var moveCount = count - index;
+        var work = TBuffer.AsSpan(ref _buffer, index, moveCount + length);
+
+        if (moveCount > 0 && work.Overlaps(items, out var offset))
         {
-            InsertOverlapping(index, items);
-            return;
+            InlineInsertHelper.InsertOverlapping(work, moveCount, items, offset);
+        }
+        else
+        {
+            if (moveCount > 0)
+                work[..moveCount].CopyTo(work[length..]);
+
+            items.CopyTo(work[..length]);
         }
 
-        InsertNoOverlap(index, items);
+        _count = count + length;
     }
 
     /// <summary>
@@ -564,26 +574,6 @@ public struct InlineList<TItem, TBuffer> where TBuffer : struct, IInlineArray<TB
     /// </summary>
     /// <returns>A diagnostic string representation of this list.</returns>
     public readonly override string ToString() => $"InlineList<{typeof(TItem).Name}>[{_count}/{Capacity}]";
-
-    // [NoInlining] keeps the temporary InlineList buffer out of hot callers' stack frames.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private void InsertOverlapping(int index, scoped ReadOnlySpan<TItem> items)
-    {
-        var temp = new InlineList<TItem, TBuffer>(items);
-        InsertNoOverlap(index, temp.AsReadOnlySpan());
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void InsertNoOverlap(int index, scoped ReadOnlySpan<TItem> items)
-    {
-        var moveCount = _count - index;
-
-        if (moveCount > 0)
-            TBuffer.AsSpan(ref _buffer, index, moveCount).CopyTo(TBuffer.AsSpan(ref _buffer, index + items.Length, moveCount));
-
-        items.CopyTo(TBuffer.AsSpan(ref _buffer, index, items.Length));
-        _count += items.Length;
-    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private readonly void EnsureNotFull()

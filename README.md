@@ -129,7 +129,7 @@ if (handle.IsNull)
 * **`Utf8CString` / `ReadOnlyUtf8CString` и `Utf16CString` / `ReadOnlyUtf16CString`**: non-owning обертки над `char*` / `wchar_t*` с атрибутом `[NativeMarshalling]` для прямой передачи в `[LibraryImport]`.
 * **`NativeUtf8CString` / `NativeUtf16CString`**: нуль-терминированные строки со стабильным адресом в нативной куче (`NativeMemory`) для долгоживущих C-структур и асинхронного нативного кода (`IDisposable`, `ISpanParsable<T>`, `IUtf8SpanParsable<T>`).
 * **`Utf8ScopedCString` / `Utf16ScopedCString`**: одноразовый маршалинг UTF-16 `string` или `Span` в стековый буфер `stackalloc` с автоматическим fallback на нативную кучу при переполнении.
-* **`InlineList<T, TBuffer>` и `InlineListView<T>` (`SharpFFI.Primitives.Collections`)**: безаллокационный список переменной длины с инлайн-буфером (`IInlineArray<TSelf, T>`, готовые `InlineBuffer2<T>`–`InlineBuffer256<T>`), поддержкой литералов `[...]`, `fixed` и универсальной `ref struct` вьюшкой `InlineListView<T>`, работающей поверх `InlineList`, `stackalloc`, массивов и C/C++ структур (`Span<T>` + `ref int` / `ref uint`):
+* **`InlineList<T, TBuffer>` и `InlineListView<T>` (`SharpFFI.Primitives.Collections`)**: безаллокационный список переменной длины с инлайн-буфером (`IInlineArray<TSelf, T>`, готовые `InlineBuffer2<T>`–`InlineBuffer256<T>`), поддержкой `fixed` и универсальной `ref struct` вьюшкой `InlineListView<T>`, работающей поверх `InlineList`, `stackalloc`, массивов и C/C++ структур (`Span<T>` + `ref int` / `ref uint`):
 
 ```csharp
 using System.Runtime.InteropServices;

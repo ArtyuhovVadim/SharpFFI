@@ -29,16 +29,16 @@ public static unsafe class InlineListTests
     }
 
     [Fact]
-    public static void InlineList_BasicOperations_CollectionExpressions_AndSlicing_Work()
+    public static void InlineList_BasicOperations_AndSlicing_Work()
     {
-        InlineList<int, InlineBuffer8<int>> empty = [];
+        InlineList<int, InlineBuffer8<int>> empty = default;
         empty.IsEmpty.ShouldBeTrue();
         empty.IsFull.ShouldBeFalse();
         empty.Count.ShouldBe(0);
         InlineList<int, InlineBuffer8<int>>.Capacity.ShouldBe(8);
         empty.RemainingCapacity.ShouldBe(8);
 
-        InlineList<int, InlineBuffer8<int>> list = [10, 20, 30];
+        InlineList<int, InlineBuffer8<int>> list = new([10, 20, 30]);
         list.Count.ShouldBe(3);
         list.RemainingCapacity.ShouldBe(5);
         list[0].ShouldBe(10);
@@ -82,34 +82,90 @@ public static unsafe class InlineListTests
     public static void InlineList_And_View_SelfAliasingAndOverlappingInserts_WorkInAllPositions()
     {
         // 1. Single-item self-aliasing Insert (inserting element located after insertion index)
-        InlineList<int, InlineBuffer8<int>> list = [10, 20, 30, 40];
+        InlineList<int, InlineBuffer8<int>> list = new([10, 20, 30, 40]);
         list.Insert(1, in list[3]);
         list.AsReadOnlySpan().ToArray().ShouldBe([10, 40, 20, 30, 40]);
 
         // 2. Overlapping span Insert: source completely before index (offset + len <= index)
-        list = [1, 2, 3, 4];
+        list = new([1, 2, 3, 4]);
         list.Insert(3, list.Slice(0, 2));
         list.AsReadOnlySpan().ToArray().ShouldBe([1, 2, 3, 1, 2, 4]);
 
         // 3. Overlapping span Insert: source completely at/after index (offset >= index)
-        list = [1, 2, 3, 4];
+        list = new([1, 2, 3, 4]);
         list.Insert(1, list.Slice(1, 2));
         list.AsReadOnlySpan().ToArray().ShouldBe([1, 2, 3, 2, 3, 4]);
 
         // 4. Overlapping span Insert: source straddles index (offset < index < offset + len)
-        list = [10, 20, 30, 40];
+        list = new([10, 20, 30, 40]);
         list.Insert(2, list.Slice(1, 2));
         list.AsReadOnlySpan().ToArray().ShouldBe([10, 20, 20, 30, 30, 40]);
 
-        // 5. Overlapping span Insert via InlineListView, including external tail overlap in backing array
-        int[] backing = [10, 20, 30, 40, 99, 88, 0, 0];
-        var count = 4;
-        var view = InlineListView.Create(backing, ref count);
+        // 5. Tail overlap directly on InlineList (previously bugged: items sits in [Count .. Count + len))
+        list = new([10, 20, 30, 40, 99, 88]);
+        list.Pop(2); // Count is now 4, [99, 88] remains in unused slots [4..6)
+        var fullBufferSpan = MemoryMarshal.CreateReadOnlySpan(in list[0], 6);
+        list.Insert(1, fullBufferSpan.Slice(4, 2));
+        list.AsReadOnlySpan().ToArray().ShouldBe([10, 99, 88, 20, 30, 40]);
 
-        // Slice [99, 88] sits in unused capacity [4..6) that gets overwritten by shifting [1..4) right!
-        view.Insert(1, backing.AsSpan(4, 2));
-        count.ShouldBe(6);
-        view.AsReadOnlySpan().ToArray().ShouldBe([10, 99, 88, 20, 30, 40]);
+        // 6. Exhaustive combinatorial verification across all (count, index, rawStart, itemLen)
+        // for InlineList<int>, InlineListView<int>, and GC reference types InlineListView<string>
+        int[] rawTemplate = [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111];
+        string[] strTemplate = ["s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11"];
+
+        // Backing view occupies raw[2..10] (capacity = 8), so rawStart in 0..12 tests:
+        // external-left overlap (offset < 0), active-slice overlap, straddling index, straddling count,
+        // pure unused-tail overlap, and external-right overlap (offset > moveCount)!
+        for (var count = 0; count <= 8; count++)
+        {
+            for (var index = 0; index <= count; index++)
+            {
+                for (var len = 0; len <= 8 - count; len++)
+                {
+                    for (var rawStart = 0; rawStart + len <= 12; rawStart++)
+                    {
+                        var expected = new List<int>(8);
+                        for (var i = 0; i < count; i++)
+                            expected.Add(rawTemplate[2 + i]);
+                        var insertedValues = rawTemplate.AsSpan(rawStart, len).ToArray();
+                        expected.InsertRange(index, insertedValues);
+
+                        var raw = (int[])rawTemplate.Clone();
+                        var viewCount = count;
+                        var view = InlineListView.Create(raw.AsSpan(2, 8), ref viewCount);
+                        view.Insert(index, raw.AsSpan(rawStart, len));
+
+                        viewCount.ShouldBe(count + len);
+                        view.AsReadOnlySpan().ToArray().ShouldBe(expected.ToArray());
+                        // Elements outside [2 .. 2 + count + len) must remain untouched
+                        raw[..2].ShouldBe(rawTemplate[..2]);
+                        raw[(2 + count + len)..].ShouldBe(rawTemplate[(2 + count + len)..]);
+
+                        // Same check for GC reference type (string)
+                        var strRaw = (string[])strTemplate.Clone();
+                        var strCount = count;
+                        var strView = InlineListView.Create(strRaw.AsSpan(2, 8), ref strCount);
+                        var expectedStr = new List<string>(8);
+                        for (var i = 0; i < count; i++)
+                            expectedStr.Add(strTemplate[2 + i]);
+                        expectedStr.InsertRange(index, strTemplate.AsSpan(rawStart, len).ToArray());
+
+                        strView.Insert(index, strRaw.AsSpan(rawStart, len));
+                        strView.AsReadOnlySpan().ToArray().ShouldBe(expectedStr.ToArray());
+
+                        // Same check on InlineList<int, InlineBuffer8<int>> when slice lies inside [0..8)
+                        if (rawStart >= 2 && rawStart + len <= 10)
+                        {
+                            InlineList<int, InlineBuffer8<int>> il = new(rawTemplate.AsSpan(2, 8));
+                            il.Pop(8 - count);
+                            var ilBacking = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<InlineList<int, InlineBuffer8<int>>, int>(ref il), 8);
+                            il.Insert(index, ilBacking.Slice(rawStart - 2, len));
+                            il.AsReadOnlySpan().ToArray().ShouldBe(expected.ToArray());
+                        }
+                    }
+                }
+            }
+        }
     }
 
     [Fact]
@@ -125,7 +181,7 @@ public static unsafe class InlineListTests
         }
 
         // 1. Over InlineList (erases TBuffer)
-        InlineList<int, InlineBuffer8<int>> inlineList = [1];
+        InlineList<int, InlineBuffer8<int>> inlineList = new([1]);
         Populate(inlineList.AsView());
         inlineList.Count.ShouldBe(4);
         inlineList.AsReadOnlySpan().ToArray().ShouldBe([400, 100, 150, 300]);
@@ -160,7 +216,7 @@ public static unsafe class InlineListTests
     [Fact]
     public static void ReferenceTypes_ClearRemovedSlots_ForGarbageCollection()
     {
-        InlineList<object, InlineBuffer8<object>> list = [];
+        InlineList<object, InlineBuffer8<object>> list = default;
         var (wrRemoveAt, wrRemoveSwap, wrClear, wrPop) = PopulateAndRemoveInIsolatedFrame(ref list);
 
         ForceGc();
@@ -259,7 +315,7 @@ public static unsafe class InlineListTests
     [Fact]
     public static void Pinning_ViaFixedStatement_WorksWithoutDefensiveCopy()
     {
-        InlineList<int, InlineBuffer8<int>> empty = [];
+        InlineList<int, InlineBuffer8<int>> empty = default;
         fixed (int* pEmpty = empty)
         fixed (int* pEmptyView = empty.AsView())
         {
@@ -267,7 +323,7 @@ public static unsafe class InlineListTests
             (pEmptyView is null).ShouldBeTrue();
         }
 
-        InlineList<int, InlineBuffer8<int>> list = [42, 84, 126];
+        InlineList<int, InlineBuffer8<int>> list = new([42, 84, 126]);
         var expectedFirstAddr = (nint)Unsafe.AsPointer(ref list.GetMutRef(0));
 
         PinReadOnlyRef(in list, expectedFirstAddr);
