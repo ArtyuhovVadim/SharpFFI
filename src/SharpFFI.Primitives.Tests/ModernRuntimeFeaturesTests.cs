@@ -92,15 +92,19 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         GenericParseString<Bool8>("true").ShouldBe(new Bool8(true));
         GenericParseChars<Bool32>("false").ShouldBe(new Bool32(false));
 
-        // UTF-8 spans including whitespace and embedded/trailing null padding
+        // UTF-8 spans including whitespace, Unicode whitespace, and embedded/trailing null padding
         Bool8.Parse("true"u8).ShouldBe(new Bool8(true));
         Bool8.Parse("FALSE"u8).ShouldBe(new Bool8(false));
+        Bool8.Parse("True\0"u8).ShouldBe(new Bool8(true));
+        Bool8.Parse(" True"u8).ShouldBe(new Bool8(true));
         Bool8.Parse("\0  TrUe \t\n\0"u8).ShouldBe(new Bool8(true));
+        Bool8.Parse("\u00A0\u2003tRuE\u3000\0"u8).ShouldBe(new Bool8(true));
         Bool32.Parse("\0\0fAlSe\0"u8).ShouldBe(new Bool32(false));
+        Bool32.Parse("\u00A0FaLsE\u2003"u8).ShouldBe(new Bool32(false));
         GenericParseUtf8<Bool8>("True"u8).ShouldBe(new Bool8(true));
         GenericParseUtf8<Bool32>("False"u8).ShouldBe(new Bool32(false));
 
-        // Invalid inputs (including untyped null via OverloadResolutionPriority)
+        // Invalid inputs (including 4-byte and 5-byte near-misses and untyped null via OverloadResolutionPriority)
         Bool8.TryParse(null, out _).ShouldBeFalse();
         Bool32.TryParse(null, out _).ShouldBeFalse();
         GenericTryParseString<Bool8>(null, out _).ShouldBeFalse();
@@ -108,6 +112,10 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         Bool8.TryParse("yes".AsSpan(), out _).ShouldBeFalse();
         Bool8.TryParse(""u8, out _).ShouldBeFalse();
         Bool8.TryParse("1"u8, out _).ShouldBeFalse();
+        Bool8.TryParse("tru"u8, out _).ShouldBeFalse();
+        Bool8.TryParse("truX"u8, out _).ShouldBeFalse();
+        Bool8.TryParse("falsX"u8, out _).ShouldBeFalse();
+        Bool8.TryParse("   \0\u00A0 "u8, out _).ShouldBeFalse();
         Bool8.TryParse([0xFF, (byte)'T', (byte)'r', (byte)'u', (byte)'e'], out _).ShouldBeFalse();
         Bool32.TryParse("invalid"u8, out _).ShouldBeFalse();
 

@@ -4,7 +4,6 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
-using System.Text;
 
 namespace SharpFFI.Primitives;
 
@@ -212,44 +211,12 @@ public readonly struct Bool8 :
     /// <param name="result">When this method returns, contains the parsed <see cref="Bool8"/> value if conversion succeeded, or <see langword="default"/> if it failed.</param>
     /// <returns><see langword="true"/> if <paramref name="utf8Text"/> was converted successfully; otherwise, <see langword="false"/>.</returns>
     [OverloadResolutionPriority(-1)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryParse(ReadOnlySpan<byte> utf8Text, out Bool8 result)
     {
-        utf8Text = TrimWhiteSpaceAndNull(utf8Text);
-
-        if (Ascii.EqualsIgnoreCase(utf8Text, "True"u8))
-        {
-            result = new Bool8(true);
-            return true;
-        }
-
-        if (Ascii.EqualsIgnoreCase(utf8Text, "False"u8))
-        {
-            result = new Bool8(false);
-            return true;
-        }
-
-        result = default;
-        return false;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ReadOnlySpan<byte> TrimWhiteSpaceAndNull(ReadOnlySpan<byte> utf8Text)
-    {
-        while (!utf8Text.IsEmpty)
-        {
-            if (Rune.DecodeFromUtf8(utf8Text, out var rune, out var consumed) != System.Buffers.OperationStatus.Done || !Rune.IsWhiteSpace(rune) && rune.Value != 0)
-                break;
-            utf8Text = utf8Text[consumed..];
-        }
-
-        while (!utf8Text.IsEmpty)
-        {
-            if (Rune.DecodeLastFromUtf8(utf8Text, out var rune, out var consumed) != System.Buffers.OperationStatus.Done || !Rune.IsWhiteSpace(rune) && rune.Value != 0)
-                break;
-            utf8Text = utf8Text[..^consumed];
-        }
-
-        return utf8Text;
+        var success = BoolParseHelper.TryParseUtf8(utf8Text, out var parsed);
+        result = new Bool8(parsed);
+        return success;
     }
 
     /// <inheritdoc/>

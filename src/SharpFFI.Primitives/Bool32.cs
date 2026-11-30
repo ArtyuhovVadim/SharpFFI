@@ -214,14 +214,9 @@ public readonly struct Bool32 :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryParse(ReadOnlySpan<byte> utf8Text, out Bool32 result)
     {
-        if (Bool8.TryParse(utf8Text, out var bool8))
-        {
-            result = new Bool32(bool8);
-            return true;
-        }
-
-        result = default;
-        return false;
+        var success = BoolParseHelper.TryParseUtf8(utf8Text, out var parsed);
+        result = new Bool32(parsed);
+        return success;
     }
 
     /// <inheritdoc/>
