@@ -276,6 +276,38 @@ public class Utf8StringViewExtensionsTests
         Assert.Equal(4, ws.LastIndexOfAnyWhiteSpace());
         Assert.Equal(2, ws.LastIndexOfAnyExceptWhiteSpace());
 
+        // False-positive lead bytes (0xC2: «, », ©; 0xE1: ᚁ; 0xE2: —, “, ”, €; 0xE3: ぁ) and Cyrillic/Emoji
+        var falsePositivesOnly = ReadOnlyUtf8StringView.FromUtf8Span("«Привет»—ᚁ“€100”©ぁ🚀"u8);
+        Assert.False(falsePositivesOnly.ContainsAnyWhiteSpace());
+        Assert.Equal(-1, falsePositivesOnly.IndexOfAnyWhiteSpace());
+        Assert.Equal(-1, falsePositivesOnly.LastIndexOfAnyWhiteSpace());
+
+        var mixedWsAndFalsePositives = ReadOnlyUtf8StringView.FromUtf8Span("«А»\u00A0—\u202F“Б”€"u8);
+        // "«"(2) + "А"(2) + "»"(2) = 6 (\u00A0 len 2) + "—"(3) = 11 (\u202F len 3)
+        Assert.Equal(6, mixedWsAndFalsePositives.IndexOfAnyWhiteSpace());
+        Assert.Equal(11, mixedWsAndFalsePositives.LastIndexOfAnyWhiteSpace());
+
+        // Truncated invalid UTF-8 lead byte after valid whitespace
+        ReadOnlySpan<byte> truncatedTail = [(byte)'a', (byte)' ', 0xE2, 0x80];
+        var truncatedView = ReadOnlyUtf8StringView.FromUtf8Span(truncatedTail);
+        Assert.Equal(1, truncatedView.IndexOfAnyWhiteSpace());
+        Assert.Equal(1, truncatedView.LastIndexOfAnyWhiteSpace());
+
+        // All 19 non-ASCII Unicode White_Space code points
+        int[] nonAsciiWhiteSpaces =
+        [
+            0x0085, 0x00A0, 0x1680,
+            0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A,
+            0x2028, 0x2029, 0x202F, 0x205F, 0x3000
+        ];
+        foreach (int cp in nonAsciiWhiteSpaces)
+        {
+            byte[] encoded = System.Text.Encoding.UTF8.GetBytes($"X{(char)cp}Y");
+            var view = ReadOnlyUtf8StringView.FromUtf8Span(encoded);
+            Assert.Equal(1, view.IndexOfAnyWhiteSpace());
+            Assert.Equal(1, view.LastIndexOfAnyWhiteSpace());
+        }
+
         Span<byte> dest = stackalloc byte[32];
         int written = ro.ToLowerOrdinal(dest);
         Assert.Equal("abc"u8, dest[..written]);

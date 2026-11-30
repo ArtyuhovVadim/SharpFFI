@@ -13,7 +13,7 @@ namespace SharpFFI.Primitives.Utf8;
 public static class Utf8StringViewExtensions
 {
     private static readonly SearchValues<byte> AsciiWhiteSpace = SearchValues.Create(" \t\n\v\f\r"u8);
-    private static readonly SearchValues<byte> AsciiWhiteSpaceOrNonAscii = CreateAsciiWhiteSpaceOrNonAscii();
+    private static readonly SearchValues<byte> WhiteSpaceLeadBytes = SearchValues.Create((byte)' ', (byte)'\t', (byte)'\n', (byte)'\v', (byte)'\f', (byte)'\r', 0xC2, 0xE1, 0xE2, 0xE3);
 
     private enum SplitMode : byte
     {
@@ -1302,18 +1302,6 @@ public static class Utf8StringViewExtensions
 
     // --- Private Helpers ---
 
-    private static SearchValues<byte> CreateAsciiWhiteSpaceOrNonAscii()
-    {
-        Span<byte> bytes = stackalloc byte[6 + 128];
-        " \t\n\v\f\r"u8.CopyTo(bytes);
-        for (var i = 0; i < 128; i++)
-        {
-            bytes[6 + i] = (byte)(0x80 + i);
-        }
-
-        return SearchValues.Create(bytes);
-    }
-
     [DoesNotReturn]
     private static void ThrowInvalidStringComparison(StringComparison comparisonType)
         => throw new ArgumentException("The string comparison type passed in is currently not supported.", nameof(comparisonType));
@@ -1615,7 +1603,7 @@ public static class Utf8StringViewExtensions
         var offset = 0;
         while (offset < span.Length)
         {
-            var rel = span[offset..].IndexOfAny(AsciiWhiteSpaceOrNonAscii);
+            var rel = span[offset..].IndexOfAny(WhiteSpaceLeadBytes);
             if (rel < 0)
                 return -1;
 
@@ -1638,20 +1626,17 @@ public static class Utf8StringViewExtensions
         var end = span.Length;
         while (end > 0)
         {
-            var idx = span[..end].LastIndexOfAny(AsciiWhiteSpaceOrNonAscii);
+            var idx = span[..end].LastIndexOfAny(WhiteSpaceLeadBytes);
             if (idx < 0)
                 return -1;
 
             if (span[idx] < 0x80)
                 return idx;
 
-            var sliceEnd = idx + 1;
-            var status = Rune.DecodeLastFromUtf8(span[..sliceEnd], out var rune, out var consumed);
-            var runeStart = sliceEnd - consumed;
-            if (status == OperationStatus.Done && Rune.IsWhiteSpace(rune))
-                return runeStart;
+            if (Rune.DecodeFromUtf8(span[idx..], out var rune, out _) == OperationStatus.Done && Rune.IsWhiteSpace(rune))
+                return idx;
 
-            end = runeStart;
+            end = idx;
         }
 
         return -1;
@@ -1833,15 +1818,8 @@ public static class Utf8StringViewExtensions
                     return false;
                 }
 
-                if (slice[sepIndex] < 0x80)
-                {
-                    sepLength = 1;
-                }
-                else
-                {
-                    _ = Rune.DecodeFromUtf8(slice[sepIndex..], out _, out sepLength);
-                }
-
+                var lead = slice[sepIndex];
+                sepLength = lead < 0x80 ? 1 : (lead == 0xC2 ? 2 : 3);
                 return true;
 
             default:
