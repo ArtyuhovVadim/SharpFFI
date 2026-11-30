@@ -564,8 +564,8 @@ public static unsafe partial class ModernRuntimeFeaturesTests
             mutCstr16.CompareTo(roCstr16).ShouldBe(0);
         }
 
-        // 4. Hybrid GetHashCode fast-path across all length buckets (0..33, 64), byte sensitivity, and zero-byte length distinction
-        int[] lengths = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 15, 16, 17, 24, 31, 32, 33, 64];
+        // 4. Hybrid GetHashCode fast-path & 4-lane 64-bit long path across all length buckets, byte sensitivity, and zero-byte length distinction
+        int[] lengths = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 15, 16, 17, 24, 31, 32, 33, 40, 48, 63, 64, 65, 96, 127, 128, 129, 256];
         foreach (var len in lengths)
         {
             var bufA = new byte[len];
@@ -602,9 +602,15 @@ public static unsafe partial class ModernRuntimeFeaturesTests
             Utf8StringView.GetHashCode(new byte[17]),
             Utf8StringView.GetHashCode(new byte[24]),
             Utf8StringView.GetHashCode(new byte[32]),
-            Utf8StringView.GetHashCode(new byte[33])
+            Utf8StringView.GetHashCode(new byte[33]),
+            Utf8StringView.GetHashCode(new byte[40]),
+            Utf8StringView.GetHashCode(new byte[48]),
+            Utf8StringView.GetHashCode(new byte[63]),
+            Utf8StringView.GetHashCode(new byte[64]),
+            Utf8StringView.GetHashCode(new byte[65]),
+            Utf8StringView.GetHashCode(new byte[128])
         };
-        zeroHashes.Count.ShouldBe(13);
+        zeroHashes.Count.ShouldBe(19);
     }
 
     [Fact]
