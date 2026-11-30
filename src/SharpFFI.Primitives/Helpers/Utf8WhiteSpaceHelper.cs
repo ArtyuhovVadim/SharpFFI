@@ -10,6 +10,9 @@ internal static class Utf8WhiteSpaceHelper
     private const byte SpaceByte = (byte)' ';
     private const byte HorizontalTabByte = (byte)'\t';
     private const byte CarriageReturnByte = (byte)'\r';
+    private const byte PrintableAsciiFirstByte = (byte)'!';
+    private const byte PrintableAsciiLastByte = (byte)'~';
+    private const uint PrintableAsciiRange = PrintableAsciiLastByte - PrintableAsciiFirstByte;
 
     private const byte Latin1LeadByte = 0xC2;
     private const byte OghamLeadByte = 0xE1;
@@ -113,6 +116,9 @@ internal static class Utf8WhiteSpaceHelper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlySpan<byte> TrimStart(ReadOnlySpan<byte> span)
     {
+        if (span.IsEmpty || IsPrintableAsciiNonWhiteSpace(span[0]))
+            return span;
+
         var start = IndexOfAnyExceptWhiteSpace(span);
         return start < 0 ? default : span[start..];
     }
@@ -120,6 +126,9 @@ internal static class Utf8WhiteSpaceHelper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Span<byte> TrimStart(Span<byte> span)
     {
+        if (span.IsEmpty || IsPrintableAsciiNonWhiteSpace(span[0]))
+            return span;
+
         var start = IndexOfAnyExceptWhiteSpace(span);
         return start < 0 ? default : span[start..];
     }
@@ -127,6 +136,9 @@ internal static class Utf8WhiteSpaceHelper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlySpan<byte> TrimEnd(ReadOnlySpan<byte> span)
     {
+        if (span.IsEmpty || IsPrintableAsciiNonWhiteSpace(span[^1]))
+            return span;
+
         _ = FindLastNonWhiteSpace(span, out var len);
         return span[..len];
     }
@@ -134,6 +146,9 @@ internal static class Utf8WhiteSpaceHelper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Span<byte> TrimEnd(Span<byte> span)
     {
+        if (span.IsEmpty || IsPrintableAsciiNonWhiteSpace(span[^1]))
+            return span;
+
         _ = FindLastNonWhiteSpace(span, out var len);
         return span[..len];
     }
@@ -141,11 +156,22 @@ internal static class Utf8WhiteSpaceHelper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlySpan<byte> Trim(ReadOnlySpan<byte> span)
     {
-        var start = IndexOfAnyExceptWhiteSpace(span);
+        if (span.IsEmpty)
+            return span;
+
+        var startClean = IsPrintableAsciiNonWhiteSpace(span[0]);
+        var endClean = IsPrintableAsciiNonWhiteSpace(span[^1]);
+        if (startClean && endClean)
+            return span;
+
+        var start = startClean ? 0 : IndexOfAnyExceptWhiteSpace(span);
         if (start < 0)
             return default;
 
         var sliced = span[start..];
+        if (endClean)
+            return sliced;
+
         _ = FindLastNonWhiteSpace(sliced, out var len);
         return sliced[..len];
     }
@@ -153,11 +179,22 @@ internal static class Utf8WhiteSpaceHelper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Span<byte> Trim(Span<byte> span)
     {
-        var start = IndexOfAnyExceptWhiteSpace(span);
+        if (span.IsEmpty)
+            return span;
+
+        var startClean = IsPrintableAsciiNonWhiteSpace(span[0]);
+        var endClean = IsPrintableAsciiNonWhiteSpace(span[^1]);
+        if (startClean && endClean)
+            return span;
+
+        var start = startClean ? 0 : IndexOfAnyExceptWhiteSpace(span);
         if (start < 0)
             return default;
 
         var sliced = span[start..];
+        if (endClean)
+            return sliced;
+
         _ = FindLastNonWhiteSpace(sliced, out var len);
         return sliced[..len];
     }
@@ -165,15 +202,29 @@ internal static class Utf8WhiteSpaceHelper
     public static Range TrimRange(ReadOnlySpan<byte> source, int start, int end)
     {
         var slice = source[start..end];
-        var relStart = IndexOfAnyExceptWhiteSpace(slice);
+        if (slice.IsEmpty)
+            return start..end;
+
+        var startClean = IsPrintableAsciiNonWhiteSpace(slice[0]);
+        var endClean = IsPrintableAsciiNonWhiteSpace(slice[^1]);
+        if (startClean && endClean)
+            return start..end;
+
+        var relStart = startClean ? 0 : IndexOfAnyExceptWhiteSpace(slice);
         if (relStart < 0)
             return end..end;
 
-        var afterStart = slice[relStart..];
-        _ = FindLastNonWhiteSpace(afterStart, out var len);
         var finalStart = start + relStart;
+        if (endClean)
+            return finalStart..end;
+
+        _ = FindLastNonWhiteSpace(slice[relStart..], out var len);
         return finalStart..(finalStart + len);
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsPrintableAsciiNonWhiteSpace(byte value)
+        => (uint)(value - PrintableAsciiFirstByte) <= PrintableAsciiRange;
 
     private static int FindLastNonWhiteSpace(ReadOnlySpan<byte> span, out int trimEndLength)
     {

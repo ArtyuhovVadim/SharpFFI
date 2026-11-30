@@ -155,6 +155,10 @@ public readonly unsafe struct Utf8String :
     /// <summary>
     /// Creates a new <see cref="Utf8String"/> of a specific byte length and initializes it after allocation using the specified callback.
     /// </summary>
+    /// <remarks>
+    /// The <see cref="Span{Byte}"/> passed to <paramref name="action"/> is backed by an uninitialized buffer;
+    /// <paramref name="action"/> must overwrite all <paramref name="length"/> bytes. The trailing null terminator is written automatically.
+    /// </remarks>
     /// <typeparam name="TState">The type of the state element to pass to <paramref name="action"/>.</typeparam>
     /// <param name="length">The number of UTF-8 bytes in the created string (excluding the trailing null terminator).</param>
     /// <param name="state">The state element to pass to <paramref name="action"/>.</param>
@@ -170,8 +174,9 @@ public readonly unsafe struct Utf8String :
         if (length == 0)
             return Empty;
 
-        var bytes = new byte[length + 1];
+        var bytes = GC.AllocateUninitializedArray<byte>(length + 1);
         action(bytes.AsSpan(0, length), state);
+        bytes[length] = 0;
         return new Utf8String(bytes);
     }
 
@@ -270,9 +275,12 @@ public readonly unsafe struct Utf8String :
     public ReadOnlySpan<byte> Span
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _bytes is { Length: > 1 } bytes
-            ? MemoryMarshal.CreateReadOnlySpan(ref MemoryMarshal.GetArrayDataReference(bytes), bytes.Length - 1)
-            : default;
+        get
+        {
+            // Invariant: every non-null _bytes array (including EmptyBytes = [0]) has Length >= 1 for its trailing null terminator.
+            var bytes = _bytes ?? EmptyBytes;
+            return MemoryMarshal.CreateReadOnlySpan(ref MemoryMarshal.GetArrayDataReference(bytes), bytes.Length - 1);
+        }
     }
 
     internal ReadOnlySpan<byte> NullTerminatedSpan
@@ -298,7 +306,12 @@ public readonly unsafe struct Utf8String :
     public int Length
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _bytes is { Length: > 1 } bytes ? bytes.Length - 1 : 0;
+        get
+        {
+            // Invariant: every non-null _bytes array has Length >= 1, so bytes.Length - 1 is always >= 0.
+            var bytes = _bytes;
+            return bytes is not null ? bytes.Length - 1 : 0;
+        }
     }
 
     /// <summary>

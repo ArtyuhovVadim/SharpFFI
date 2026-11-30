@@ -50,16 +50,16 @@ public struct InlineList<TItem, TBuffer> where TBuffer : struct, IInlineArray<TB
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public InlineList(scoped ReadOnlySpan<TItem> items)
     {
-        if (items.Length > TBuffer.Length)
+        var count = items.Length;
+        if ((uint)count > (uint)TBuffer.Length)
             ThrowCapacityExceeded();
 
-        if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
-            _buffer = default;
-        else
-            Unsafe.SkipInit(out _buffer);
+        Unsafe.SkipInit(out _buffer);
+        _count = count;
+        items.CopyTo(TBuffer.AsSpan(ref _buffer, count));
 
-        _count = items.Length;
-        items.CopyTo(TBuffer.AsSpan(ref _buffer, items.Length));
+        if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
+            TBuffer.AsSpan(ref _buffer, count, TBuffer.Length - count).Clear();
     }
 
     /// <summary>
