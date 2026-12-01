@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using SharpFFI.Primitives.Utf8;
 
 namespace SharpFFI.Primitives.Tests;
@@ -182,6 +183,64 @@ public unsafe class ReadOnlyUtf8CStringTests
 
             hi.Equals(a1).ShouldBeFalse();
             hi.CompareTo(a1).ShouldBeGreaterThan(0);
+        }
+    }
+
+    [Theory]
+    [InlineData(64, 0)]
+    [InlineData(256, 0)]
+    [InlineData(1024, 0)]
+    [InlineData(1024, 1)]
+    public void LongAlignedAndUnalignedStrings_EqualsAndCompareTo_PreserveExactSemantics(int length, int offset)
+    {
+        var rawA = (byte*)NativeMemory.AlignedAlloc((nuint)(length + offset + 8), 64);
+        var rawB = (byte*)NativeMemory.AlignedAlloc((nuint)(length + offset + 8), 64);
+        try
+        {
+            var pA = rawA + offset;
+            var pB = rawB + offset;
+
+            for (var i = 0; i < length; i++)
+            {
+                var b = (byte)('a' + (i % 26));
+                pA[i] = b;
+                pB[i] = b;
+            }
+            pA[length] = 0;
+            pB[length] = 0;
+
+            var sA = ReadOnlyUtf8CString.FromPointer(pA);
+            var sB = ReadOnlyUtf8CString.FromPointer(pB);
+
+            // 1. Equal long buffers at distinct pointers
+            sA.Equals(sB).ShouldBeTrue();
+            sA.CompareTo(sB).ShouldBe(0);
+
+            // 2. Last-byte mismatch
+            var savedLast = pB[length - 1];
+            pB[length - 1] = (byte)'~';
+            sA.Equals(sB).ShouldBeFalse();
+            sA.CompareTo(sB).ShouldBeLessThan(0);
+            sB.CompareTo(sA).ShouldBeGreaterThan(0);
+            pB[length - 1] = savedLast;
+
+            // 3. Prefix length mismatch (length - 1 vs length)
+            pA[length - 1] = 0;
+            sA.Equals(sB).ShouldBeFalse();
+            sA.CompareTo(sB).ShouldBeLessThan(0);
+            sB.CompareTo(sA).ShouldBeGreaterThan(0);
+            pA[length - 1] = savedLast;
+
+            // 4. First-byte mismatch
+            pB[0] = (byte)'~';
+            sA.Equals(sB).ShouldBeFalse();
+            sA.CompareTo(sB).ShouldBeLessThan(0);
+            sB.CompareTo(sA).ShouldBeGreaterThan(0);
+        }
+        finally
+        {
+            NativeMemory.AlignedFree(rawA);
+            NativeMemory.AlignedFree(rawB);
         }
     }
 }

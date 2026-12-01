@@ -353,7 +353,7 @@ public readonly unsafe ref struct Utf8StringView :
     /// <param name="charsWritten">When this method returns, contains the number of characters written into <paramref name="destination"/>.</param>
     /// <returns><see langword="true"/> if the view fit into <paramref name="destination"/>; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool TryFormat(Span<char> destination, out int charsWritten) => Encoding.UTF8.TryGetChars(Span, destination, out charsWritten);
+    public bool TryFormat(Span<char> destination, out int charsWritten) => Utf8FormatHelper.TryFormatToUtf16(Span, destination, out charsWritten);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

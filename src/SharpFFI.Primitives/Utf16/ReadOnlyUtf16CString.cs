@@ -140,7 +140,7 @@ public readonly unsafe struct ReadOnlyUtf16CString :
         if (first == NullTerminator)
             return true;
 
-        return MemoryMarshal.CreateReadOnlySpanFromNullTerminated(p0 + 1).SequenceEqual(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(p1 + 1));
+        return MemoryMarshal.CreateReadOnlySpanFromNullTerminated(p0).SequenceEqual(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(p1));
     }
 
     /// <summary>
@@ -167,7 +167,7 @@ public readonly unsafe struct ReadOnlyUtf16CString :
         if (first == NullTerminator)
             return 0;
 
-        return MemoryMarshal.CreateReadOnlySpanFromNullTerminated(p0 + 1).SequenceCompareTo(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(p1 + 1));
+        return MemoryMarshal.CreateReadOnlySpanFromNullTerminated(p0).SequenceCompareTo(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(p1));
     }
 
     /// <inheritdoc/>

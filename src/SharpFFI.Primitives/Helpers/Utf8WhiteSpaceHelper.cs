@@ -199,16 +199,21 @@ internal static class Utf8WhiteSpaceHelper
         return sliced[..len];
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Range TrimRange(ReadOnlySpan<byte> source, int start, int end)
     {
         var slice = source[start..end];
-        if (slice.IsEmpty)
+        if (slice.IsEmpty || (IsPrintableAsciiNonWhiteSpace(slice[0]) && IsPrintableAsciiNonWhiteSpace(slice[^1])))
             return start..end;
 
+        return TrimRangeSlow(slice, start, end);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Range TrimRangeSlow(ReadOnlySpan<byte> slice, int start, int end)
+    {
         var startClean = IsPrintableAsciiNonWhiteSpace(slice[0]);
         var endClean = IsPrintableAsciiNonWhiteSpace(slice[^1]);
-        if (startClean && endClean)
-            return start..end;
 
         var relStart = startClean ? 0 : IndexOfAnyExceptWhiteSpace(slice);
         if (relStart < 0)
@@ -218,8 +223,8 @@ internal static class Utf8WhiteSpaceHelper
         if (endClean)
             return finalStart..end;
 
-        _ = FindLastNonWhiteSpace(slice[relStart..], out var len);
-        return finalStart..(finalStart + len);
+        _ = FindLastNonWhiteSpace(slice[relStart..], out var trimmedLen);
+        return finalStart..(finalStart + trimmedLen);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

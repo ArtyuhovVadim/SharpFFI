@@ -310,4 +310,67 @@ public class Bool32Tests
         falseOnFalse.ShouldBeTrue();
         falseOnTrue.ShouldBeFalse();
     }
+
+    [Fact]
+    public void Utf8Parse_And_TryParse_HandleFastAndSlowPaths_AndResetOutOnFailure()
+    {
+        // Fast-path exact 4-byte True and 5-byte False (mixed casing)
+        Bool32.TryParse("True"u8, out var r).ShouldBeTrue();
+        r.Value.ShouldBe(1u);
+        Bool32.TryParse("TRUE"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe(1u);
+        Bool32.TryParse("tRuE"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe(1u);
+
+        r = Bool32.True;
+        Bool32.TryParse("False"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe(0u);
+        Bool32.TryParse("false"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe(0u);
+        Bool32.TryParse("fAlSe"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe(0u);
+
+        // 5-byte padded "True" (length == 5 && !IsFalseExact -> falls through to TryParseUtf8Slow)
+        Bool32.TryParse(" True"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe(1u);
+        Bool32.TryParse("True\0"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe(1u);
+        Bool32.TryParse("\nTrue"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe(1u);
+
+        // Slow-path ASCII + Unicode whitespace + NUL trimming
+        Bool32.TryParse(" \t\r\n\0 tRuE \0\r\n "u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe(1u);
+        Bool32.TryParse("\u00A0\u2003fAlSe\u3000\0"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe(0u);
+        ParseViaGeneric<Bool32>("  False\0"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe(0u);
+
+        // Invalid inputs must return false AND reset `out result` to default (0u)
+        AssertInvalid(default);
+        AssertInvalid("F"u8);
+        AssertInvalid("Tru"u8);
+        AssertInvalid("    "u8);
+        AssertInvalid("\0\0\0\0"u8);
+        AssertInvalid("Tr\0e"u8);
+        AssertInvalid("Falsx"u8);
+        AssertInvalid("Truex"u8);
+        AssertInvalid("True\0False"u8);
+        AssertInvalid("\u200BTrue"u8);
+        AssertInvalid([0xFF, (byte)'T', (byte)'r', (byte)'u', (byte)'e']);
+
+        Bool32.Parse("  true\0"u8).Value.ShouldBe(1u);
+        Should.Throw<FormatException>(() => _ = Bool32.Parse("Fals"u8));
+        Should.Throw<FormatException>(() => _ = Bool32.Parse([0xFF, (byte)'T', (byte)'r', (byte)'u', (byte)'e']));
+
+        static void AssertInvalid(ReadOnlySpan<byte> utf8)
+        {
+            var result = Bool32.True;
+            Bool32.TryParse(utf8, out result).ShouldBeFalse();
+            result.Value.ShouldBe(0u);
+        }
+
+        static bool ParseViaGeneric<T>(ReadOnlySpan<byte> utf8, out T value) where T : struct, IUtf8SpanParsable<T>
+            => T.TryParse(utf8, null, out value);
+    }
 }

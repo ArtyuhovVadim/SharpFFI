@@ -307,4 +307,67 @@ public class Bool8Tests
         falseOnFalse.ShouldBeTrue();
         falseOnTrue.ShouldBeFalse();
     }
+
+    [Fact]
+    public void Utf8Parse_And_TryParse_HandleFastAndSlowPaths_AndResetOutOnFailure()
+    {
+        // Fast-path exact 4-byte True and 5-byte False (mixed casing)
+        Bool8.TryParse("True"u8, out var r).ShouldBeTrue();
+        r.Value.ShouldBe((byte)1);
+        Bool8.TryParse("true"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe((byte)1);
+        Bool8.TryParse("tRuE"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe((byte)1);
+
+        r = Bool8.True;
+        Bool8.TryParse("False"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe((byte)0);
+        Bool8.TryParse("FALSE"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe((byte)0);
+        Bool8.TryParse("fAlSe"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe((byte)0);
+
+        // 5-byte padded "True" (length == 5 && !IsFalseExact -> falls through to TryParseUtf8Slow)
+        Bool8.TryParse(" True"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe((byte)1);
+        Bool8.TryParse("True\0"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe((byte)1);
+        Bool8.TryParse("\tTrue"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe((byte)1);
+
+        // Slow-path ASCII + Unicode whitespace + NUL trimming
+        Bool8.TryParse(" \t\r\n\0 tRuE \0\r\n "u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe((byte)1);
+        Bool8.TryParse("\u00A0\u2003fAlSe\u3000\0"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe((byte)0);
+        ParseViaGeneric<Bool8>("  True\0"u8, out r).ShouldBeTrue();
+        r.Value.ShouldBe((byte)1);
+
+        // Invalid inputs must return false AND reset `out result` to default (0)
+        AssertInvalid(default);
+        AssertInvalid("T"u8);
+        AssertInvalid("Tru"u8);
+        AssertInvalid("    "u8);
+        AssertInvalid("\0\0\0\0"u8);
+        AssertInvalid("Tr\0e"u8);
+        AssertInvalid("Falsx"u8);
+        AssertInvalid("Truex"u8);
+        AssertInvalid("True\0False"u8);
+        AssertInvalid("\u200BTrue"u8);
+        AssertInvalid([0xFF, (byte)'T', (byte)'r', (byte)'u', (byte)'e']);
+
+        Bool8.Parse("  false\0"u8).Value.ShouldBe((byte)0);
+        Should.Throw<FormatException>(() => _ = Bool8.Parse("Trux"u8));
+        Should.Throw<FormatException>(() => _ = Bool8.Parse([0xFF, (byte)'T', (byte)'r', (byte)'u', (byte)'e']));
+
+        static void AssertInvalid(ReadOnlySpan<byte> utf8)
+        {
+            var result = Bool8.True;
+            Bool8.TryParse(utf8, out result).ShouldBeFalse();
+            result.Value.ShouldBe((byte)0);
+        }
+
+        static bool ParseViaGeneric<T>(ReadOnlySpan<byte> utf8, out T value) where T : struct, IUtf8SpanParsable<T>
+            => T.TryParse(utf8, null, out value);
+    }
 }

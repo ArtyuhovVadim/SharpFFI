@@ -297,6 +297,200 @@ public class Utf8StringViewExtensionsTests
         Assert.Throws<ArgumentException>(() => ReadOnlyUtf8StringView.FromUtf8Span("a"u8).Equals("a"u8, (StringComparison)999));
     }
 
+    [Fact]
+    public void CompareToOrdinalIgnoreCase_HandlesLongCaseDifferingRunsAlternatingPunctuationAndUnicodeBoundaries()
+    {
+        static void AssertMatchesBcl(string left, string right)
+        {
+            var leftBytes = System.Text.Encoding.UTF8.GetBytes(left);
+            var rightBytes = System.Text.Encoding.UTF8.GetBytes(right);
+            var expectedCmp = Math.Sign(left.AsSpan().CompareTo(right.AsSpan(), StringComparison.OrdinalIgnoreCase));
+            var expectedEq = left.AsSpan().Equals(right.AsSpan(), StringComparison.OrdinalIgnoreCase);
+
+            var roView = ReadOnlyUtf8StringView.FromUtf8Span(leftBytes);
+            var mutView = Utf8StringView.FromUtf8Span(leftBytes);
+
+            Assert.Equal(expectedCmp, Math.Sign(roView.CompareTo(rightBytes, StringComparison.OrdinalIgnoreCase)));
+            Assert.Equal(expectedCmp, Math.Sign(mutView.CompareTo(rightBytes, StringComparison.OrdinalIgnoreCase)));
+            Assert.Equal(expectedEq, roView.Equals(rightBytes, StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(expectedEq, mutView.Equals(rightBytes, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Long consecutive opposite-case ASCII runs + shared SIMD blocks
+        var lowerBlock = string.Concat(Enumerable.Repeat("abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", 5));
+        var upperBlock = lowerBlock.ToUpperInvariant();
+        AssertMatchesBcl(lowerBlock, upperBlock);
+        AssertMatchesBcl(lowerBlock + "a", upperBlock + "b");
+        AssertMatchesBcl(lowerBlock + "z", upperBlock + "a");
+        AssertMatchesBcl(lowerBlock, upperBlock + "tail");
+        AssertMatchesBcl(lowerBlock + "tail", upperBlock);
+
+        // Alternating case and isolated single-byte punctuation (HTTP headers / kebab-case)
+        const string alternatingA = "aBcDeFgHiJkLmNoPqRsTuVwXyZ-cOnTeNt-TyPe: aPpLiCaTiOn/JsOn; cHaRsEt=UtF-8";
+        const string alternatingB = "AbCdEfGhIjKlMnOpQrStUvWxYz-CoNtEnT-tYpE: ApPlIcAtIoN/jSoN; ChArSeT=uTf-8";
+        AssertMatchesBcl(alternatingA, alternatingB);
+        AssertMatchesBcl(alternatingA + "!", alternatingB + "?");
+
+        // ASCII bracket / underscore boundary characters around 'A'..'Z' (0x41..0x5A) and 'a'..'z' (0x61..0x7A)
+        string[] boundaryTokens = ["@", "A", "Z", "[", "\\", "_", "`", "a", "z", "{", "~"];
+        foreach (var t1 in boundaryTokens)
+        {
+            foreach (var t2 in boundaryTokens)
+            {
+                AssertMatchesBcl("prefix" + t1, "PREFIX" + t2);
+            }
+        }
+
+        // Case-differing ASCII prefix transitioning directly into Cyrillic (shared 0xD0 lead byte), 3-byte BMP ('K' U+212A, 'Ɐ' U+2C6F), and 4-byte emoji
+        AssertMatchesBcl("abcdefПриВЕт🚀Конец", "ABCDEFпривет🚀конец");
+        AssertMatchesBcl("abcdefПриВЕт🚀А", "ABCDEFпривет🚀Б");
+        AssertMatchesBcl("header-key: Kelvin_ɐ", "HEADER-KEY: kelvin_Ɐ");
+        AssertMatchesBcl("abcПри", "ABCПривет");
+    }
+
+    [Fact]
+    public void NonAsciiStartsWithAndEndsWithOrdinalIgnoreCase_HandleLargeMixedBuffersSurrogatesAndRuneBoundaries()
+    {
+        static void AssertAffixMatchesBcl(string haystack, string needle)
+        {
+            var haystackUtf8 = System.Text.Encoding.UTF8.GetBytes(haystack);
+            var needleUtf8 = System.Text.Encoding.UTF8.GetBytes(needle);
+            var view = ReadOnlyUtf8StringView.FromUtf8Span(haystackUtf8);
+            var mutView = Utf8StringView.FromUtf8Span(haystackUtf8);
+
+            var expectedStarts = haystack.AsSpan().StartsWith(needle.AsSpan(), StringComparison.OrdinalIgnoreCase);
+            var expectedEnds = haystack.AsSpan().EndsWith(needle.AsSpan(), StringComparison.OrdinalIgnoreCase);
+
+            Assert.Equal(expectedStarts, view.StartsWith(needleUtf8, StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(expectedStarts, mutView.StartsWith(needleUtf8, StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(expectedEnds, view.EndsWith(needleUtf8, StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(expectedEnds, mutView.EndsWith(needleUtf8, StringComparison.OrdinalIgnoreCase));
+        }
+
+        var middlePayload = string.Concat(Enumerable.Repeat("Payload_Привет_世界_🚀🔥🎉_1234567890;", 120)); // > 5 KB UTF-8
+        var largeDoc = "🚀ПриветМир€K_" + middlePayload + "_КонецСтроки🎉Я";
+
+        AssertAffixMatchesBcl(largeDoc, "🚀ПРИВЕТМИР€k_");
+        AssertAffixMatchesBcl(largeDoc, "🚀ПРИВЕТМИР€x_");
+        AssertAffixMatchesBcl(largeDoc, "_КОНЕЦСТРОКИ🎉я");
+        AssertAffixMatchesBcl(largeDoc, "_КОНЕЦСТРОКИ🎉ю");
+
+        // Surrogate pair straddling exact needle char length boundary (needle = 3 BMP chars, haystack has emoji at char index 2..3)
+        AssertAffixMatchesBcl("АБ🚀" + middlePayload, "абв");
+        AssertAffixMatchesBcl("АБ🚀" + middlePayload, "аб🚀");
+        AssertAffixMatchesBcl(middlePayload + "🚀АБ", "ваб");
+        AssertAffixMatchesBcl(middlePayload + "🚀АБ", "🚀аб");
+
+        // Non-ASCII vs ASCII non-folding in Ordinal ('K' U+212A vs 'k' 0x6B), cross-byte-length BMP case folding ('ɐ' U+0250 vs 'Ɐ' U+2C6F), and 'ß'
+        AssertAffixMatchesBcl("k" + middlePayload + "k", "K");
+        AssertAffixMatchesBcl("K" + middlePayload + "K", "k");
+        AssertAffixMatchesBcl("ɐ" + middlePayload + "ɐ", "Ɐ");
+        AssertAffixMatchesBcl("straße_" + middlePayload + "_straße", "STRASSE");
+        AssertAffixMatchesBcl("straße_" + middlePayload + "_straße", "straße");
+
+        // Exact 256-char stack threshold needle, haystack shorter than needle, & large (> 256 char) Cyrillic needle exercising ArrayPool fallback
+        var exact256NeedleUpper = new string('П', 256);
+        var exact256Haystack = new string('п', 256) + middlePayload + new string('п', 256);
+        AssertAffixMatchesBcl(exact256Haystack, exact256NeedleUpper);
+
+        AssertAffixMatchesBcl("Короткая", "КОРОТКАЯ_НО_ДЛИННЕЕ");
+        var longNeedleUpper = string.Concat(Enumerable.Repeat("ПРИВЕТ🚀МИР", 32)); // > 300 UTF-16 chars
+        var longHaystack = longNeedleUpper.ToLowerInvariant() + middlePayload + longNeedleUpper.ToLowerInvariant();
+        AssertAffixMatchesBcl(longHaystack, longNeedleUpper);
+    }
+
+    [Fact]
+    public void SplitTrimEntries_HandlesSingleSpaceMultiSpaceTabsUnicodeAndEmptySegments()
+    {
+        var singleSpaceCsv = ReadOnlyUtf8StringView.FromUtf8Span(" alpha , beta , ,  ,   , gamma , delta "u8);
+        Span<Range> ranges = stackalloc Range[16];
+
+        var countRemoved = singleSpaceCsv.Split(ranges, (byte)',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(4, countRemoved);
+        Assert.Equal("alpha", singleSpaceCsv[ranges[0]].ToString());
+        Assert.Equal("beta", singleSpaceCsv[ranges[1]].ToString());
+        Assert.Equal("gamma", singleSpaceCsv[ranges[2]].ToString());
+        Assert.Equal("delta", singleSpaceCsv[ranges[3]].ToString());
+
+        var countKept = singleSpaceCsv.Split(ranges, (byte)',', StringSplitOptions.TrimEntries);
+        Assert.Equal(7, countKept);
+        Assert.True(singleSpaceCsv[ranges[2]].IsEmpty);
+        Assert.True(singleSpaceCsv[ranges[3]].IsEmpty);
+        Assert.True(singleSpaceCsv[ranges[4]].IsEmpty);
+
+        var mixedWsCsv = ReadOnlyUtf8StringView.FromUtf8Span("  \talpha\u00A0 , \u2003beta  , clean , x ,  \u3000 "u8);
+        var mixedCount = mixedWsCsv.Split(ranges, (byte)',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(4, mixedCount);
+        Assert.Equal("alpha", mixedWsCsv[ranges[0]].ToString());
+        Assert.Equal("beta", mixedWsCsv[ranges[1]].ToString());
+        Assert.Equal("clean", mixedWsCsv[ranges[2]].ToString());
+        Assert.Equal("x", mixedWsCsv[ranges[3]].ToString());
+    }
+
+    [Fact]
+    public void EnumerateLines_LongLinesCrossingVector512BoundariesAndCaseUndersizedDestination_MatchExpectedBehavior()
+    {
+        static void AssertLinesMatchBcl(string text)
+        {
+            var utf8 = System.Text.Encoding.UTF8.GetBytes(text);
+            var view = ReadOnlyUtf8StringView.FromUtf8Span(utf8);
+
+            var expected = new List<string>();
+            foreach (var line in text.AsSpan().EnumerateLines())
+                expected.Add(line.ToString());
+
+            var actual = new List<string>();
+            foreach (var line in view.EnumerateLines())
+                actual.Add(line.ToString());
+
+            Assert.Equal(expected, actual);
+        }
+
+        string[] breaks = ["\n", "\r", "\r\n", "\f", "\u0085", "\u2028", "\u2029"];
+        int[] prefixLengths = [61, 62, 63, 64, 65, 66, 95, 126, 127, 128, 129, 192];
+
+        foreach (var brk in breaks)
+        {
+            foreach (var prefixLen in prefixLengths)
+            {
+                var line1 = new string('a', prefixLen);
+                var line2 = new string('b', 70);
+                var line3 = "tail";
+                AssertLinesMatchBcl(string.Concat(line1, brk, line2, brk, line3));
+            }
+        }
+
+        // Dense 0xC2 / 0xE2 false-positive typography spanning multiple 64-byte Vector512 windows
+        var denseTypography = string.Concat(Enumerable.Repeat("«Цена — €100»©“Тест”", 6)); // > 200 UTF-8 bytes
+        AssertLinesMatchBcl($"{denseTypography}\r\n{denseTypography}\u2028{denseTypography}\u0085Конец\n");
+
+        // Unicode case conversion returning -1 when destination is smaller than UTF-8 byte count (both < charCount and >= charCount)
+        var cyrillic = ReadOnlyUtf8StringView.FromUtf8Span("привет"u8); // 6 chars, 12 UTF-8 bytes
+        Span<byte> caseDst = stackalloc byte[16];
+        Assert.Equal(-1, cyrillic.ToUpperInvariant(Span<byte>.Empty));
+        Assert.Equal(-1, cyrillic.ToUpperInvariant(caseDst[..4]));
+        Assert.Equal(-1, cyrillic.ToUpperInvariant(caseDst[..8]));
+        Assert.Equal(12, cyrillic.ToUpperInvariant(caseDst[..12]));
+        Assert.Equal("ПРИВЕТ"u8, caseDst[..12]);
+
+        // Culture-sensitive case expansion exceeding StackCharBufferLength (256) and charCount ('ß' -> "SS" in de-DE, 'ΐ' -> 3 chars in el-GR)
+        var deCulture = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+        var eszettInput = new string('ß', 200);
+        var eszettUtf8 = System.Text.Encoding.UTF8.GetBytes(eszettInput);
+        var expectedUpperDe = System.Text.Encoding.UTF8.GetBytes(eszettInput.ToUpper(deCulture));
+        var deDst = new byte[expectedUpperDe.Length];
+        Assert.Equal(expectedUpperDe.Length, ReadOnlyUtf8StringView.FromUtf8Span(eszettUtf8).ToUpper(deDst, deCulture));
+        Assert.Equal(expectedUpperDe, deDst);
+
+        var elCulture = System.Globalization.CultureInfo.GetCultureInfo("el-GR");
+        var greekInput = new string('ΐ', 100); // 200 UTF-8 bytes (<= 256 stack threshold), expands up to 300 chars in ICU
+        var greekUtf8 = System.Text.Encoding.UTF8.GetBytes(greekInput);
+        var expectedUpperEl = System.Text.Encoding.UTF8.GetBytes(greekInput.ToUpper(elCulture));
+        var elDst = new byte[expectedUpperEl.Length];
+        Assert.Equal(expectedUpperEl.Length, ReadOnlyUtf8StringView.FromUtf8Span(greekUtf8).ToUpper(elDst, elCulture));
+        Assert.Equal(expectedUpperEl, elDst);
+    }
+
 #if NET11_0_OR_GREATER
     [Fact]
     public void Net11MinMaxWhiteSpaceAndOrdinalCase_WorkCorrectly()

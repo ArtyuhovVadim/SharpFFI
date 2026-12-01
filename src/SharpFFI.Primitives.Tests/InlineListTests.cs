@@ -382,4 +382,108 @@ public static unsafe class InlineListTests
             }
         }
     }
+
+    [Fact]
+    public static void ReferenceTypes_ConstructorFullPartialAndReinit_AcrossSmallAndLargeBuffers_ClearStaleReferences()
+    {
+        // 1. Partial, full, empty, and overflow construction across buffer capacities (Buffer8, Buffer32, Buffer64)
+        var template64 = new string[64];
+        for (var i = 0; i < template64.Length; i++)
+            template64[i] = $"item_{i}";
+
+        InlineList<string, InlineBuffer8<string>> list8Full = new(template64.AsSpan(0, 8));
+        list8Full.Count.ShouldBe(8);
+        list8Full.IsFull.ShouldBeTrue();
+        list8Full.AsReadOnlySpan().ToArray().ShouldBe(template64[..8]);
+
+        InlineList<string, InlineBuffer32<string>> list32Partial = new(template64.AsSpan(0, 16));
+        list32Partial.Count.ShouldBe(16);
+        list32Partial.AsReadOnlySpan().ToArray().ShouldBe(template64[..16]);
+
+        InlineList<string, InlineBuffer32<string>> list32Full = new(template64.AsSpan(0, 32));
+        list32Full.Count.ShouldBe(32);
+        list32Full.IsFull.ShouldBeTrue();
+        list32Full.AsReadOnlySpan().ToArray().ShouldBe(template64[..32]);
+
+        InlineList<string, InlineBuffer64<string>> list64Empty = new(default);
+        list64Empty.IsEmpty.ShouldBeTrue();
+
+        InlineList<string, InlineBuffer64<string>> list64Partial = new(template64.AsSpan(0, 20));
+        list64Partial.Count.ShouldBe(20);
+        list64Partial.AsReadOnlySpan().ToArray().ShouldBe(template64[..20]);
+
+        InlineList<string, InlineBuffer64<string>> list64Full = new(template64);
+        list64Full.Count.ShouldBe(64);
+        list64Full.IsFull.ShouldBeTrue();
+        list64Full.AsReadOnlySpan().ToArray().ShouldBe(template64);
+
+        var over64 = new string[65];
+        Should.Throw<InvalidOperationException>(() => _ = new InlineList<string, InlineBuffer8<string>>(template64.AsSpan(0, 9)));
+        Should.Throw<InvalidOperationException>(() => _ = new InlineList<string, InlineBuffer32<string>>(template64.AsSpan(0, 33)));
+        Should.Throw<InvalidOperationException>(() => _ = new InlineList<string, InlineBuffer64<string>>(over64));
+
+        // 2. Re-initializing existing reference-type lists must clear stale tail references for GC
+        InlineList<object, InlineBuffer8<object>> buf8 = default;
+        InlineList<object, InlineBuffer32<object>> buf32 = default;
+        InlineList<object, InlineBuffer64<object>> buf64 = default;
+        InlineList<object, InlineBuffer64<object>> buf64ReusedFull = default;
+
+        var weakRefs = PopulateAndReinitializeInIsolatedFrame(ref buf8, ref buf32, ref buf64, ref buf64ReusedFull);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        buf8.Count.ShouldBe(2);
+        buf32.Count.ShouldBe(3);
+        buf64.Count.ShouldBe(4);
+        buf64ReusedFull.Count.ShouldBe(64);
+
+        foreach (var wr in weakRefs)
+            wr.IsAlive.ShouldBeFalse();
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference[] PopulateAndReinitializeInIsolatedFrame(
+            ref InlineList<object, InlineBuffer8<object>> target8,
+            ref InlineList<object, InlineBuffer32<object>> target32,
+            ref InlineList<object, InlineBuffer64<object>> target64,
+            ref InlineList<object, InlineBuffer64<object>> target64Full)
+        {
+            var stale = new List<WeakReference>();
+
+            var init8 = CreateObjects(8, stale);
+            target8 = new InlineList<object, InlineBuffer8<object>>(init8);
+            target8 = new InlineList<object, InlineBuffer8<object>>([new object(), new object()]);
+
+            var init32 = CreateObjects(32, stale);
+            target32 = new InlineList<object, InlineBuffer32<object>>(init32);
+            target32 = new InlineList<object, InlineBuffer32<object>>([new object(), new object(), new object()]);
+
+            var init64 = CreateObjects(64, stale);
+            target64 = new InlineList<object, InlineBuffer64<object>>(init64);
+            target64 = new InlineList<object, InlineBuffer64<object>>([new object(), new object(), new object(), new object()]);
+
+            var init64First = CreateObjects(64, stale);
+            target64Full = new InlineList<object, InlineBuffer64<object>>(init64First);
+            var replacement64 = new object[64];
+            for (var i = 0; i < replacement64.Length; i++)
+                replacement64[i] = new object();
+            target64Full = new InlineList<object, InlineBuffer64<object>>(replacement64);
+
+            return stale.ToArray();
+        }
+
+        static object[] CreateObjects(int length, List<WeakReference> tracker)
+        {
+            var arr = new object[length];
+            for (var i = 0; i < length; i++)
+            {
+                var obj = new object();
+                arr[i] = obj;
+                tracker.Add(new WeakReference(obj));
+            }
+
+            return arr;
+        }
+    }
 }

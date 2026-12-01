@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Text;
+using SharpFFI.Primitives.Helpers;
 
 namespace SharpFFI.Primitives.Utf8;
 
@@ -71,7 +72,7 @@ public readonly unsafe struct Utf8String :
 
         var byteCount = Encoding.UTF8.GetByteCount(value);
         var bytes = GC.AllocateUninitializedArray<byte>(byteCount + 1);
-        _ = Encoding.UTF8.GetBytes(value, bytes.AsSpan(0, byteCount));
+        _ = System.Text.Unicode.Utf8.FromUtf16(value, bytes.AsSpan(0, byteCount), out _, out _, replaceInvalidSequences: true);
         bytes[byteCount] = 0;
         return new Utf8String(bytes);
     }
@@ -280,8 +281,10 @@ public readonly unsafe struct Utf8String :
         get
         {
             // Invariant: every non-null _bytes array (including EmptyBytes = [0]) has Length >= 1 for its trailing null terminator.
-            var bytes = _bytes ?? EmptyBytes;
-            return MemoryMarshal.CreateReadOnlySpan(ref MemoryMarshal.GetArrayDataReference(bytes), bytes.Length - 1);
+            var bytes = _bytes;
+            return bytes is not null
+                ? MemoryMarshal.CreateReadOnlySpan(ref MemoryMarshal.GetArrayDataReference(bytes), bytes.Length - 1)
+                : default;
         }
     }
 
@@ -531,7 +534,7 @@ public readonly unsafe struct Utf8String :
     /// <param name="charsWritten">When this method returns, contains the number of characters written into <paramref name="destination"/>.</param>
     /// <returns><see langword="true"/> if the string fit into <paramref name="destination"/>; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool TryFormat(Span<char> destination, out int charsWritten) => Encoding.UTF8.TryGetChars(Span, destination, out charsWritten);
+    public bool TryFormat(Span<char> destination, out int charsWritten) => Utf8FormatHelper.TryFormatToUtf16(Span, destination, out charsWritten);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

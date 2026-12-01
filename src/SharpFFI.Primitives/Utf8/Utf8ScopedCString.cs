@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
@@ -68,10 +69,17 @@ public unsafe ref struct Utf8ScopedCString :
         if (indexOfNullTerminator >= 0)
             value = value[..indexOfNullTerminator];
 
-        if (!pinnedBuffer.IsEmpty && Encoding.UTF8.TryGetBytes(value, pinnedBuffer[..^1], out var written))
+        if (value.Length < pinnedBuffer.Length)
         {
-            pinnedBuffer[written] = NullByte;
-            return new Utf8ScopedCString((byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(pinnedBuffer)), written, heapAllocated: false);
+            var status = System.Text.Unicode.Utf8.FromUtf16(value, pinnedBuffer[..^1], out var charsRead, out var written, replaceInvalidSequences: true);
+
+            if (status == OperationStatus.Done)
+            {
+                pinnedBuffer[written] = NullByte;
+                return new Utf8ScopedCString((byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(pinnedBuffer)), written, heapAllocated: false);
+            }
+
+            return AllocateFromUtf16Remainder(pinnedBuffer[..written], value[charsRead..]);
         }
 
         return AllocateFromUtf16(value);
@@ -109,10 +117,24 @@ public unsafe ref struct Utf8ScopedCString :
         var length = value.IsEmpty ? 0 : Encoding.UTF8.GetByteCount(value);
         var pointer = (byte*)NativeMemory.Alloc((nuint)(length + 1));
         if (length > 0)
-            _ = Encoding.UTF8.GetBytes(value, new Span<byte>(pointer, length));
+            _ = System.Text.Unicode.Utf8.FromUtf16(value, new Span<byte>(pointer, length), out _, out _, replaceInvalidSequences: true);
 
         pointer[length] = NullByte;
         return new Utf8ScopedCString(pointer, length, heapAllocated: true);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Utf8ScopedCString AllocateFromUtf16Remainder(ReadOnlySpan<byte> encodedPrefix, ReadOnlySpan<char> remaining)
+    {
+        var tailLength = Encoding.UTF8.GetByteCount(remaining);
+        var totalLength = checked(encodedPrefix.Length + tailLength);
+        var pointer = (byte*)NativeMemory.Alloc((nuint)totalLength + 1);
+
+        encodedPrefix.CopyTo(new Span<byte>(pointer, encodedPrefix.Length));
+        _ = System.Text.Unicode.Utf8.FromUtf16(remaining, new Span<byte>(pointer + encodedPrefix.Length, tailLength), out _, out _, replaceInvalidSequences: true);
+        pointer[totalLength] = NullByte;
+
+        return new Utf8ScopedCString(pointer, totalLength, heapAllocated: true);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

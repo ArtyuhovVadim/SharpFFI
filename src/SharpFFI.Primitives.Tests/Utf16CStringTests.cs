@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using SharpFFI.Primitives.Utf16;
 
 namespace SharpFFI.Primitives.Tests;
@@ -197,5 +198,40 @@ public unsafe class Utf16CStringTests
         // Unterminated span
         var unterminated = "NoTerminator".ToCharArray();
         Utf16StringView.GetLength(unterminated.AsSpan()).ShouldBe(unterminated.Length);
+    }
+
+    [Fact]
+    public void LongAlignedStrings_EqualsAndCompareTo_MatchReadOnlySemantics()
+    {
+        const int length = 1024;
+        var pA = (char*)NativeMemory.AlignedAlloc((length + 1) * sizeof(char), 64);
+        var pB = (char*)NativeMemory.AlignedAlloc((length + 1) * sizeof(char), 64);
+        try
+        {
+            for (var i = 0; i < length; i++)
+            {
+                var c = (char)('a' + (i % 26));
+                pA[i] = c;
+                pB[i] = c;
+            }
+            pA[length] = '\0';
+            pB[length] = '\0';
+
+            var sA = Utf16CString.FromPointer(pA);
+            var sB = Utf16CString.FromPointer(pB);
+
+            sA.Equals(sB).ShouldBeTrue();
+            sA.CompareTo(sB).ShouldBe(0);
+
+            pB[length - 1] = '~';
+            sA.Equals(sB).ShouldBeFalse();
+            (sA < sB).ShouldBeTrue();
+            (sB > sA).ShouldBeTrue();
+        }
+        finally
+        {
+            NativeMemory.AlignedFree(pA);
+            NativeMemory.AlignedFree(pB);
+        }
     }
 }

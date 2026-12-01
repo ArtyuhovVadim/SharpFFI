@@ -13,8 +13,8 @@ namespace SharpFFI.Primitives.Utf16;
 /// Owns the underlying native memory and frees it when disposed or finalized.
 /// </summary>
 /// <remarks>
-/// Can be passed directly to <see cref="LibraryImportAttribute"/> input parameters via <see cref="NativeUtf16CStringMarshaller"/>,
-/// which forwards the unmanaged pointer with zero copying and keeps this wrapper alive for the duration of the native call.
+/// Can be passed directly to <see cref="LibraryImportAttribute"/> input parameters and read-only input spans/collections via <see cref="NativeUtf16CStringMarshaller"/>,
+/// which forwards the unmanaged pointer with zero copying and keeps direct input arguments alive for the duration of the native call.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [NativeMarshalling(typeof(NativeUtf16CStringMarshaller))]
@@ -90,7 +90,7 @@ public sealed unsafe class NativeUtf16CString :
         var result = new NativeUtf16CString(pointer, charCount);
 
         if (charCount > 0)
-            Encoding.UTF8.GetChars(value, result.Span);
+            _ = System.Text.Unicode.Utf8.ToUtf16(value, result.Span, out _, out _, replaceInvalidSequences: true);
 
         pointer[charCount] = '\0';
 

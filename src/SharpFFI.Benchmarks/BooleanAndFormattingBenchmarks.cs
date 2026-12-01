@@ -147,6 +147,13 @@ public unsafe class BooleanAndFormattingBenchmarks
     // =========================================================================
 
     [Benchmark]
+    public int Bool8_TryFormat_Utf8_False()
+    {
+        _ = _b8False.TryFormat(_utf8Dest.AsSpan(), out int written);
+        return written;
+    }
+
+    [Benchmark]
     public int Format_Utf8TryWrite_Utf8String_And_Bool8()
     {
         _ = System.Text.Unicode.Utf8.TryWrite(_utf8Dest.AsSpan(), $"[{_utf8Str}:{_b8True}]", out int written);

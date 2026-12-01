@@ -157,4 +157,30 @@ public static unsafe partial class Utf8StringTests
             Utf8StringMarshaller.Free(emptyPtr);
         }
     }
+
+    [Fact]
+    public static void SpanEqualityAndComparison_HandleDefaultEmptySameRefAndDistinctInstances()
+    {
+        Utf8String def = default;
+        Utf8String empty = Utf8String.Empty;
+        var a1 = Utf8String.FromString("SharpFFI");
+        var a2 = Utf8String.FromUtf8Span("SharpFFI"u8);
+        var b = Utf8String.FromString("SharpFFJ");
+
+        Assert.True(def.Span.IsEmpty);
+        Assert.True(empty.Span.IsEmpty);
+        Assert.True(def.Equals(def));
+        Assert.True(def.Equals(empty));
+        Assert.True(empty.Equals(def));
+        Assert.True(a1.Equals(a1));
+        Assert.True(a1.Equals(a2));
+        Assert.False(a1.Equals(b));
+        Assert.False(a1.Equals(def));
+
+        Assert.Equal(0, def.CompareTo(empty));
+        Assert.Equal(0, a1.CompareTo(a1));
+        Assert.Equal(0, a1.CompareTo(a2));
+        Assert.True(a1.CompareTo(b) < 0);
+        Assert.True(b.CompareTo(a1) > 0);
+    }
 }

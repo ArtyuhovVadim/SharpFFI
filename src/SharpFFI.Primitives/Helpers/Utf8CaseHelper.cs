@@ -8,6 +8,7 @@ namespace SharpFFI.Primitives.Helpers;
 internal static class Utf8CaseHelper
 {
     private const int StackCharBufferLength = 256;
+    private const int MaxCaseExpansionFactor = 3;
     private const char LowerILetter = 'i';
     private const char UpperILetter = 'I';
 
@@ -125,27 +126,27 @@ internal static class Utf8CaseHelper
         try
         {
             var srcBuf = !stackSrc.IsEmpty ? stackSrc : (rentedSrc = ArrayPool<char>.Shared.Rent(source.Length));
-            var charCount = Encoding.UTF8.GetChars(source, srcBuf);
+            _ = System.Text.Unicode.Utf8.ToUtf16(source, srcBuf, out _, out var charCount, replaceInvalidSequences: true);
             ReadOnlySpan<char> srcChars = srcBuf[..charCount];
-            var dstBuf = !stackDst.IsEmpty ? stackDst : (rentedDst = ArrayPool<char>.Shared.Rent(charCount));
 
-            var writtenChars = mode switch
+            var maxDstChars = mode is CaseMode.LowerCulture or CaseMode.UpperCulture
+                ? (int)Math.Min((long)charCount * MaxCaseExpansionFactor, destination.Length)
+                : charCount;
+            var dstBuf = !stackDst.IsEmpty ? stackDst : (rentedDst = ArrayPool<char>.Shared.Rent(maxDstChars));
+
+            var writtenChars = ChangeCharsCase(srcChars, dstBuf, culture, mode);
+            if (writtenChars < 0 && dstBuf.Length < maxDstChars)
             {
-                CaseMode.LowerInvariant => srcChars.ToLowerInvariant(dstBuf),
-                CaseMode.UpperInvariant => srcChars.ToUpperInvariant(dstBuf),
-                CaseMode.LowerCulture => srcChars.ToLower(dstBuf, culture),
-                CaseMode.UpperCulture => srcChars.ToUpper(dstBuf, culture),
-#if NET11_0_OR_GREATER
-                CaseMode.LowerOrdinal => srcChars.ToLowerOrdinal(dstBuf),
-                CaseMode.UpperOrdinal => srcChars.ToUpperOrdinal(dstBuf),
-#endif
-                _ => -1
-            };
+                dstBuf = rentedDst = ArrayPool<char>.Shared.Rent(maxDstChars);
+                writtenChars = ChangeCharsCase(srcChars, dstBuf, culture, mode);
+            }
 
-            if (writtenChars < 0)
+            if (writtenChars < 0 || destination.Length < writtenChars)
                 return -1;
 
-            return Encoding.UTF8.TryGetBytes(dstBuf[..writtenChars], destination, out var bytesWritten) ? bytesWritten : -1;
+            return System.Text.Unicode.Utf8.FromUtf16(dstBuf[..writtenChars], destination, out _, out var bytesWritten, replaceInvalidSequences: true) == OperationStatus.Done
+                ? bytesWritten
+                : -1;
         }
         finally
         {
@@ -155,4 +156,19 @@ internal static class Utf8CaseHelper
                 ArrayPool<char>.Shared.Return(rentedDst);
         }
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int ChangeCharsCase(ReadOnlySpan<char> srcChars, Span<char> dstBuf, CultureInfo culture, CaseMode mode)
+        => mode switch
+        {
+            CaseMode.LowerInvariant => srcChars.ToLowerInvariant(dstBuf),
+            CaseMode.UpperInvariant => srcChars.ToUpperInvariant(dstBuf),
+            CaseMode.LowerCulture => srcChars.ToLower(dstBuf, culture),
+            CaseMode.UpperCulture => srcChars.ToUpper(dstBuf, culture),
+#if NET11_0_OR_GREATER
+            CaseMode.LowerOrdinal => srcChars.ToLowerOrdinal(dstBuf),
+            CaseMode.UpperOrdinal => srcChars.ToUpperOrdinal(dstBuf),
+#endif
+            _ => -1
+        };
 }

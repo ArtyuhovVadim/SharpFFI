@@ -322,6 +322,30 @@ public class InlineCollectionsBenchmarks
         return firstLen + ConsumeEmpty(ref list);
     }
 
+    // =========================================================================
+    // 5. Stack/End Inspection: Peek, TryPeek & PeekMut (InlineList & InlineListView)
+    // =========================================================================
+
+    [Benchmark]
+    public int Peek_InlineList()
+        => _filledList64.Peek() + _filledList64.Peek(1);
+
+    [Benchmark]
+    public int TryPeek_InlineList()
+        => _filledList64.TryPeek(out int last) ? last : -1;
+
+    [Benchmark]
+    public int PeekMut_InlineListView()
+    {
+        var view = _workList64.AsView();
+        ref int top = ref view.PeekMut();
+        int original = top;
+        top = original + 1;
+        int peeked = view.Peek();
+        top = original;
+        return peeked;
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int Touch<TBuffer>(ref InlineList<int, TBuffer> list)
         where TBuffer : struct, IInlineArray<TBuffer, int>

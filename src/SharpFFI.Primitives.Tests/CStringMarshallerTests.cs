@@ -24,6 +24,18 @@ public static unsafe partial class CStringMarshallerTests
         out ReadOnlyUtf16CString output,
         ReadOnlySpan<ReadOnlyUtf16CString> spanElements);
 
+    [LibraryImport("SharpFFI_MockNative")]
+    private static partial void MockNativeUtf8Elements(
+        ReadOnlySpan<NativeUtf8CString> nonNullableSpan,
+        ReadOnlySpan<NativeUtf8CString?> nullableSpan,
+        NativeUtf8CString?[] arrayElements);
+
+    [LibraryImport("SharpFFI_MockNative")]
+    private static partial void MockNativeUtf16Elements(
+        ReadOnlySpan<NativeUtf16CString> nonNullableSpan,
+        ReadOnlySpan<NativeUtf16CString?> nullableSpan,
+        NativeUtf16CString?[] arrayElements);
+
     [LibraryImport("ucrtbase", EntryPoint = "strstr")]
     private static partial Utf8CString UcrtStrStr(ReadOnlyUtf8CString haystack, ReadOnlyUtf8CString needle);
 
@@ -124,5 +136,55 @@ public static unsafe partial class CStringMarshallerTests
         marshaller16.FromManaged(null);
         ((nint)marshaller16.ToUnmanaged()).ShouldBe(0);
         marshaller16.Free();
+    }
+
+    [Fact]
+    public static void NativeCStringMarshaller_ElementIn_RoundtripsAndPreservesOwnership()
+    {
+        ((nint)NativeUtf8CStringMarshaller.ElementIn.ConvertToUnmanaged(null)).ShouldBe(0);
+        NativeUtf8CStringMarshaller.ElementIn.ConvertToManaged(null).ShouldBeNull();
+
+        using (var active8 = NativeUtf8CString.FromString("alphaПривет"))
+        {
+            var ptr8 = NativeUtf8CStringMarshaller.ElementIn.ConvertToUnmanaged(active8);
+            ((nint)ptr8).ShouldBe((nint)active8.Pointer);
+            active8.ToString().ShouldBe("alphaПривет");
+        }
+
+        var disposed8 = NativeUtf8CString.FromString("disposed");
+        disposed8.Dispose();
+        ((nint)NativeUtf8CStringMarshaller.ElementIn.ConvertToUnmanaged(disposed8)).ShouldBe(0);
+
+        var rawUtf8 = "betaПривет\0"u8.ToArray();
+        fixed (byte* rawPtr8 = rawUtf8)
+        {
+            using var copied8 = NativeUtf8CStringMarshaller.ElementIn.ConvertToManaged(rawPtr8);
+            copied8.ShouldNotBeNull();
+            ((nint)copied8.Pointer).ShouldNotBe((nint)rawPtr8);
+            copied8.ToString().ShouldBe("betaПривет");
+        }
+
+        ((nint)NativeUtf16CStringMarshaller.ElementIn.ConvertToUnmanaged(null)).ShouldBe(0);
+        NativeUtf16CStringMarshaller.ElementIn.ConvertToManaged(null).ShouldBeNull();
+
+        using (var active16 = NativeUtf16CString.FromString("alphaПривет"))
+        {
+            var ptr16 = NativeUtf16CStringMarshaller.ElementIn.ConvertToUnmanaged(active16);
+            ((nint)ptr16).ShouldBe((nint)active16.Pointer);
+            active16.ToString().ShouldBe("alphaПривет");
+        }
+
+        var disposed16 = NativeUtf16CString.FromString("disposed");
+        disposed16.Dispose();
+        ((nint)NativeUtf16CStringMarshaller.ElementIn.ConvertToUnmanaged(disposed16)).ShouldBe(0);
+
+        char[] rawUtf16 = ['b', 'e', 't', 'a', 'П', 'р', 'и', '\0'];
+        fixed (char* rawPtr16 = rawUtf16)
+        {
+            using var copied16 = NativeUtf16CStringMarshaller.ElementIn.ConvertToManaged(rawPtr16);
+            copied16.ShouldNotBeNull();
+            ((nint)copied16.Pointer).ShouldNotBe((nint)rawPtr16);
+            copied16.ToString().ShouldBe("betaПри");
+        }
     }
 }

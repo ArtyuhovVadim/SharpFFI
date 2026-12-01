@@ -12,7 +12,7 @@
 ## Ключевые возможности
 
 * 🚀 **Zero-Allocation маршалинг и форматирование**: Прямая работа с нативными буферами через `Span<T>` и `ReadOnlySpan<T>`, реализация `ISpanFormattable` и `IUtf8SpanFormattable` (включая `ref struct` через `allows ref struct`) и безаллокационная строковая интерполяция (`$"..."` и `Utf8.TryWrite`).
-* 🔌 **Интеграция с `[LibraryImport]`**: Встроенные маршаллеры (`Utf8StringMarshaller` с zero-copy пиннингом для входных параметров, `NativeUtf8CStringMarshaller` / `NativeUtf16CStringMarshaller` с защитой от преждевременной финализации, а также non-owning `Utf8CStringMarshaller`, `Utf16CStringMarshaller` и `Bool8Marshaller`, `Bool32Marshaller` с поддержкой режимов `In`, `Ref`, `Out`, `Return` и элементов коллекций/спанов).
+* 🔌 **Интеграция с `[LibraryImport]`**: Встроенные маршаллеры (`Utf8StringMarshaller` с zero-copy пиннингом для входных параметров и маршалингом элементов, `NativeUtf8CStringMarshaller` / `NativeUtf16CStringMarshaller` с защитой от преждевременной финализации и zero-copy маршалингом входных спанов/массивов, а также non-owning `Utf8CStringMarshaller`, `Utf16CStringMarshaller` и `Bool8Marshaller`, `Bool32Marshaller` с поддержкой режимов `In`, `Ref`, `Out`, `Return` и элементов коллекций/спанов).
 * 🛡️ **Безопасное внутреннее представление и NativeAOT**: Защита от dangling pointer (висячих указателей), полная совместимость с Trimming и NativeAOT (`IsAotCompatible`, `IsTrimmable`).
 * ⚡ **Инкрементальные генераторы Roslyn (`IIncrementalGenerator`)**: Мгновенная кодогенерация с поддержкой кэширования и минимальным потреблением памяти в IDE.
 * 🔍 **Встроенные Roslyn-анализаторы и CodeFixes**: Проверка правил модификаторов типов и корректности объявления структур на этапе компиляции с автоматическими исправлениями.
@@ -29,7 +29,7 @@
 SharpFFI/
 ├── src/
 │   ├── SharpFFI.Annotations/          # Легковесные атрибуты ([FixedString], [FixedArray], [FixedList], [Handle])
-│   ├── SharpFFI.Primitives/           # Примитивы и маршаллеры (UTF-8/UTF-16 строки, Bool8/Bool32)
+│   ├── SharpFFI.Primitives/           # Примитивы, инлайн-коллекции и маршаллеры (UTF-8/UTF-16, InlineList, Bool8/Bool32)
 │   ├── SharpFFI.Generators.Core/      # Модели генераторов, анализаторы FFI0001–FFI0004, инфраструктура
 │   ├── SharpFFI.Generators.CodeFixes/ # Автоматические CodeFix-провайдеры для Visual Studio и Rider
 │   ├── SharpFFI.Generators.C/         # C# генераторы: FixedString, FixedArray, FixedList, Handle
@@ -127,7 +127,7 @@ if (handle == GlTextureHandle.Null)
 * **`Utf8String`**: неизменяемая нуль-терминированная UTF-8 строка в управляемой куче размером в одну ссылку (`byte[Length + 1]`). Экономит память в обычном C#-коде (поля классов, `List<T>`, ключи `Dictionary<Utf8String, T>`), мгновенно конвертируется в `ReadOnlyUtf8StringView` и передается во входные параметры синхронных `[LibraryImport]` вызовов через zero-copy пиннинг без копирования и без `Dispose()` (а для возвращаемых из C указателей используются невладеющие `ReadOnlyUtf8CString` / `Utf8CString` с явным `.ToUtf8String()` при необходимости).
 * **`Utf8StringView` / `Utf16StringView` (+ `ReadOnly*`)**: безаллокационные `ref struct` представления с поддержкой `fixed` (`GetPinnableReference`), валидацией (`IsAscii`, `IsValidUtf8`), `ISpanFormattable` / `IUtf8SpanFormattable` и полным паритетом методов расширения стандартной библиотеки (`IndexOf*`, `Contains*`, `StartsWith` / `EndsWith`, `Trim*`, `Split*`, `EnumerateLines`, `ToUpper*` / `ToLower*`, `Replace*`, `TryWrite`, `SearchValues`, `StringComparison`).
 * **`Utf8CString` / `ReadOnlyUtf8CString` и `Utf16CString` / `ReadOnlyUtf16CString`**: non-owning обертки над `char*` / `wchar_t*` с атрибутом `[NativeMarshalling]` для прямой передачи и возврата в `[LibraryImport]`.
-* **`NativeUtf8CString` / `NativeUtf16CString`**: нуль-терминированные строки со стабильным адресом в нативной куче (`NativeMemory`) для долгоживущих C-структур и асинхронного нативного кода (`IDisposable`, `ISpanParsable<T>`, `IUtf8SpanParsable<T>`), оснащенные входными маршаллерами `NativeUtf8CStringMarshaller` / `NativeUtf16CStringMarshaller` с защитой от преждевременной финализации (`GC.KeepAlive`).
+* **`NativeUtf8CString` / `NativeUtf16CString`**: нуль-терминированные строки со стабильным адресом в нативной куче (`NativeMemory`) для долгоживущих C-структур и асинхронного нативного кода (`IDisposable`, `ISpanParsable<T>`, `IUtf8SpanParsable<T>`), оснащенные входными маршаллерами `NativeUtf8CStringMarshaller` / `NativeUtf16CStringMarshaller` (`ManagedToUnmanagedIn` с `GC.KeepAlive` и zero-copy `ElementIn` для спанов и массивов).
 * **`Utf8ScopedCString` / `Utf16ScopedCString`**: одноразовый маршалинг UTF-16 `string` или `Span` в стековый буфер `stackalloc` с автоматическим fallback на нативную кучу при переполнении.
 * **`InlineList<T, TBuffer>` и `InlineListView<T>` (`SharpFFI.Primitives.Collections`)**: безаллокационный список переменной длины с инлайн-буфером (`IInlineArray<TSelf, T>`, готовые `InlineBuffer2<T>`–`InlineBuffer256<T>`), поддержкой `fixed` и универсальной `ref struct` вьюшкой `InlineListView<T>`, работающей поверх `InlineList`, `stackalloc`, массивов и C/C++ структур (`Span<T>` + `ref int` / `ref uint`):
 
@@ -182,12 +182,12 @@ Console.WriteLine($"Last ID: {ids.Peek()}, Count: {ids.Count}");
 
 ## Производительность и бенчмарки
 
-Библиотека `SharpFFI.Primitives` протестирована набором эталонных тестов производительности (BenchmarkDotNet):
+Библиотека `SharpFFI.Primitives` спроектирована и верифицирована набором эталонных тестов производительности (`BenchmarkDotNet`, `.NET 10.0` и `.NET 11.0`):
 
-* **0 байт аллокаций в управляемой куче (GC 0 Gen0/Gen1/Gen2)** при сканировании нуль-терминатора (`MemoryMarshal.CreateReadOnlySpanFromNullTerminated`), векторном разбиении строк (`Utf8LineHelper`), перечислении символов `Rune`/`char`, форматировании в спаны и гибридном 64-битном хешировании (`SpanHashHelper`).
-* Сборка примитивов размечена `[module: SkipLocalsInit]` без холостого зануления стековых буферов, а перекрывающиеся вставки в `InlineList` / `InlineListView` работают in-place на блочном развороте без временных массивов.
-* Минимальный оверхед по сравнению с копирующим маршалингом `Marshal.PtrToStringUTF8` и `Marshal.StringToCoTaskMemUTF8`.
-* Подробные исторические отчеты и замеры доступны в папке [`docs/benchmarks/`](docs/benchmarks/README.md).
+* **0 байт скрытых аллокаций в управляемой куче (`0 B` GC)** на всех неаллоцирующих путях: стековый маршалинг `ScopedCString` (включая fallback на `NativeMemory` при переполнении), форматирование `TryFormat` (`Utf8FormatHelper`), сканирование нуль-терминатора, трёхступенчатое SIMD-разбиение строк (`Vector512` / `Vector256` / `Vector128`), перечислители `Rune`/`char` и 64-битное хеширование (`SpanHashHelper`).
+* **Zero-copy интероп в `[LibraryImport]`**: входной пиннинг `Utf8StringMarshaller` выполняется за `O(1)` (`~0.9 ns`, в **6×–43× быстрее** копирующего `System.Runtime.InteropServices.Marshalling.Utf8StringMarshaller`), а `NativeUtf8CStringMarshaller` / `NativeUtf16CStringMarshaller` защищают нативный буфер от преждевременной финализации за `~1.0 ns`.
+* Сборка примитивов размечена `[module: SkipLocalsInit]` без холостого зануления стековых буферов, а перекрывающиеся вставки в `InlineList` / `InlineListView` работают in-place на блочном развороте (`RotateLeft`) без `ArrayPool`.
+* Сводная таблица замеров и инструкции по запуску бенчмарков приведены в [`docs/performance.md`](docs/performance.md).
 
 ---
 
@@ -195,7 +195,7 @@ Console.WriteLine($"Last ID: {ids.Peek()}, Count: {ids.Count}");
 
 * 📋 [Список задач и статус реализации (TODO)](docs/TODO.md)
 * 📐 [Подробный анализ архитектуры проекта](docs/project_info.md)
-* 📊 [Результаты эталонных замеров производительности](docs/benchmarks/README.md)
+* 📊 [Сводка производительности и бенчмарки](docs/performance.md)
 
 ---
 

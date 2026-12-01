@@ -1,3 +1,4 @@
+using System.Text;
 using SharpFFI.Primitives.Utf16;
 
 #pragma warning disable CS0809
@@ -188,5 +189,114 @@ public unsafe class Utf16ScopedCStringTests
         scoped1.Dispose();
         scoped2.Dispose();
         scopedDiff.Dispose();
+    }
+
+    [Fact]
+    public void FromUtf8Span_OverflowThreeByteBoundSurrogatesInvalidUtf8AndEmbeddedNull_ZeroManagedAllocations()
+    {
+        // 1. Empty UTF-8 span into 1-char buffer fits null terminator on stack
+        Span<char> buf1 = stackalloc char[1];
+        buf1[0] = 'X';
+        fixed (char* pBuf1 = buf1)
+        {
+            var scopedEmpty = Utf16ScopedCString.FromUtf8Span(ReadOnlySpan<byte>.Empty, buf1);
+            ((nint)scopedEmpty.Pointer).ShouldBe((nint)pBuf1);
+            scopedEmpty.Length.ShouldBe(0);
+            pBuf1[0].ShouldBe('\0');
+            scopedEmpty.Dispose();
+        }
+
+        // 2. Exact 3 * (bufferLength - 1) UTF-8 byte bound: 3 CJK chars = 9 UTF-8 bytes -> 3 UTF-16 chars
+        var cjkBytes = "\u4E00\u4E01\u4E02"u8;
+        cjkBytes.Length.ShouldBe(9);
+
+        Span<char> buf4 = stackalloc char[4];
+        fixed (char* pBuf4 = buf4)
+        {
+            var scopedCjkFit = Utf16ScopedCString.FromUtf8Span(cjkBytes, buf4);
+            ((nint)scopedCjkFit.Pointer).ShouldBe((nint)pBuf4);
+            scopedCjkFit.Length.ShouldBe(3);
+            scopedCjkFit.ToString().ShouldBe("\u4E00\u4E01\u4E02");
+            pBuf4[3].ShouldBe('\0');
+            scopedCjkFit.Dispose();
+        }
+
+        Span<char> buf3 = stackalloc char[3];
+        fixed (char* pBuf3 = buf3)
+        {
+            var scopedCjkHeap = Utf16ScopedCString.FromUtf8Span(cjkBytes, buf3);
+            ((nint)scopedCjkHeap.Pointer).ShouldNotBe((nint)pBuf3);
+            scopedCjkHeap.Length.ShouldBe(3);
+            scopedCjkHeap.ToString().ShouldBe("\u4E00\u4E01\u4E02");
+            scopedCjkHeap.Dispose();
+        }
+
+        // 3. Astral Emoji surrogate pairs ("🚀🔥"u8 = 8 UTF-8 bytes -> 4 UTF-16 chars) & invalid UTF-8 maximal subpart
+        var emojiBytes = "\U0001F680\U0001F525"u8;
+        Span<char> buf5 = stackalloc char[5];
+        fixed (char* pBuf5 = buf5)
+        {
+            var scopedEmojiFit = Utf16ScopedCString.FromUtf8Span(emojiBytes, buf5);
+            ((nint)scopedEmojiFit.Pointer).ShouldBe((nint)pBuf5);
+            scopedEmojiFit.Length.ShouldBe(4);
+            scopedEmojiFit.ToString().ShouldBe("\U0001F680\U0001F525");
+            scopedEmojiFit.Dispose();
+        }
+
+        byte[] invalidUtf8 = [0x61, 0xFF, 0xF0, 0x90, 0x80, 0x62];
+        var expectedDecoded = Encoding.UTF8.GetString(invalidUtf8);
+        expectedDecoded.Length.ShouldBe(4);
+
+        fixed (char* pBuf5 = buf5)
+        {
+            var scopedInvalidFit = Utf16ScopedCString.FromUtf8Span(invalidUtf8, buf5);
+            ((nint)scopedInvalidFit.Pointer).ShouldBe((nint)pBuf5);
+            scopedInvalidFit.ToString().ShouldBe(expectedDecoded);
+            scopedInvalidFit.Dispose();
+        }
+
+        fixed (char* pBuf4 = buf4)
+        {
+            var scopedInvalidHeap = Utf16ScopedCString.FromUtf8Span(invalidUtf8, buf4);
+            ((nint)scopedInvalidHeap.Pointer).ShouldNotBe((nint)pBuf4);
+            scopedInvalidHeap.ToString().ShouldBe(expectedDecoded);
+            scopedInvalidHeap.Dispose();
+        }
+
+        // 4. Embedded null byte after 300 bytes + zero managed GC allocations on overflow (300 B & 1024 B into char[256])
+        var ascii300WithNull = Encoding.UTF8.GetBytes(new string('m', 300) + "\0extra");
+        var ascii300 = Encoding.UTF8.GetBytes(new string('x', 300));
+        var ascii1024 = Encoding.UTF8.GetBytes(new string('y', 1024));
+        Span<char> buf256 = stackalloc char[256];
+
+        fixed (char* pBuf256 = buf256)
+        {
+            var scopedTrunc = Utf16ScopedCString.FromUtf8Span(ascii300WithNull, buf256);
+            ((nint)scopedTrunc.Pointer).ShouldNotBe((nint)pBuf256);
+            scopedTrunc.Length.ShouldBe(300);
+            scopedTrunc.Dispose();
+        }
+
+        for (var i = 0; i < 4; i++)
+        {
+            var w1 = Utf16ScopedCString.FromUtf8Span(ascii300, buf256);
+            w1.Dispose();
+            var w2 = Utf16ScopedCString.FromUtf8Span(ascii1024, buf256);
+            w2.Dispose();
+        }
+
+        var allocBefore = GC.GetAllocatedBytesForCurrentThread();
+        var s300 = Utf16ScopedCString.FromUtf8Span(ascii300, buf256);
+        var len300 = s300.Length;
+        s300.Dispose();
+
+        var s1024 = Utf16ScopedCString.FromUtf8Span(ascii1024, buf256);
+        var len1024 = s1024.Length;
+        s1024.Dispose();
+        var allocAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        len300.ShouldBe(300);
+        len1024.ShouldBe(1024);
+        (allocAfter - allocBefore).ShouldBe(0);
     }
 }

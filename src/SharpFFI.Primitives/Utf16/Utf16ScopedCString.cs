@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
@@ -27,6 +28,7 @@ public unsafe ref struct Utf16ScopedCString :
 {
     private const char NullChar = '\0';
     private const byte NullByte = 0;
+    private const ulong MaxUtf8BytesPerUtf16Char = 3UL;
 
     private char* _pointer;
     private int _length;
@@ -94,10 +96,17 @@ public unsafe ref struct Utf16ScopedCString :
         if (indexOfNullTerminator >= 0)
             value = value[..indexOfNullTerminator];
 
-        if (!pinnedBuffer.IsEmpty && Encoding.UTF8.TryGetChars(value, pinnedBuffer[..^1], out var written))
+        if (!pinnedBuffer.IsEmpty && (ulong)value.Length <= MaxUtf8BytesPerUtf16Char * (ulong)(pinnedBuffer.Length - 1))
         {
-            pinnedBuffer[written] = NullChar;
-            return new Utf16ScopedCString((char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(pinnedBuffer)), written, heapAllocated: false);
+            var status = System.Text.Unicode.Utf8.ToUtf16(value, pinnedBuffer[..^1], out var bytesRead, out var written, replaceInvalidSequences: true);
+
+            if (status == OperationStatus.Done)
+            {
+                pinnedBuffer[written] = NullChar;
+                return new Utf16ScopedCString((char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(pinnedBuffer)), written, heapAllocated: false);
+            }
+
+            return AllocateFromUtf8Remainder(pinnedBuffer[..written], value[bytesRead..]);
         }
 
         return AllocateFromUtf8(value);
@@ -119,10 +128,24 @@ public unsafe ref struct Utf16ScopedCString :
         var charCount = value.IsEmpty ? 0 : Encoding.UTF8.GetCharCount(value);
         var pointer = (char*)NativeMemory.Alloc((nuint)(charCount + 1) * sizeof(char));
         if (charCount > 0)
-            _ = Encoding.UTF8.GetChars(value, new Span<char>(pointer, charCount));
+            _ = System.Text.Unicode.Utf8.ToUtf16(value, new Span<char>(pointer, charCount), out _, out _, replaceInvalidSequences: true);
 
         pointer[charCount] = NullChar;
         return new Utf16ScopedCString(pointer, charCount, heapAllocated: true);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Utf16ScopedCString AllocateFromUtf8Remainder(ReadOnlySpan<char> decodedPrefix, ReadOnlySpan<byte> remaining)
+    {
+        var tailChars = Encoding.UTF8.GetCharCount(remaining);
+        var totalChars = checked(decodedPrefix.Length + tailChars);
+        var pointer = (char*)NativeMemory.Alloc(((nuint)totalChars + 1) * sizeof(char));
+
+        decodedPrefix.CopyTo(new Span<char>(pointer, decodedPrefix.Length));
+        _ = System.Text.Unicode.Utf8.ToUtf16(remaining, new Span<char>(pointer + decodedPrefix.Length, tailChars), out _, out _, replaceInvalidSequences: true);
+        pointer[totalChars] = NullChar;
+
+        return new Utf16ScopedCString(pointer, totalChars, heapAllocated: true);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

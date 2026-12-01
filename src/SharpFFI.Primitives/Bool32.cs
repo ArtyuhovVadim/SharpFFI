@@ -166,14 +166,9 @@ public readonly struct Bool32 :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryParse([NotNullWhen(true)] string? value, out Bool32 result)
     {
-        if (bool.TryParse(value, out var parsed))
-        {
-            result = new Bool32(parsed);
-            return true;
-        }
-
-        result = default;
-        return false;
+        var success = bool.TryParse(value, out var parsed);
+        result = new Bool32(parsed);
+        return success;
     }
 
     /// <summary>
@@ -185,14 +180,9 @@ public readonly struct Bool32 :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryParse(ReadOnlySpan<char> value, out Bool32 result)
     {
-        if (bool.TryParse(value, out var parsed))
-        {
-            result = new Bool32(parsed);
-            return true;
-        }
-
-        result = default;
-        return false;
+        var success = bool.TryParse(value, out var parsed);
+        result = new Bool32(parsed);
+        return success;
     }
 
     /// <summary>

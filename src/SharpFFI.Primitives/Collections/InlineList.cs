@@ -59,7 +59,7 @@ public struct InlineList<TItem, TBuffer> where TBuffer : struct, IInlineArray<TB
         _count = count;
         items.CopyTo(TBuffer.AsSpan(ref _buffer, count));
 
-        if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
+        if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>() && count < TBuffer.Length)
             TBuffer.AsSpan(ref _buffer, count, TBuffer.Length - count).Clear();
     }
 

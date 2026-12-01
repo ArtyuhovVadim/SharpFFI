@@ -35,6 +35,7 @@ public class StringViewExtensionsBenchmarks
 
     private byte[] _utf8AsciiWsAtEnd = null!;
     private byte[] _utf8CyrillicWsAtEnd = null!;
+    private byte[] _utf8MixedHttp512 = null!;
     private byte[] _destBytes = null!;
 
     [GlobalSetup]
@@ -68,6 +69,8 @@ public class StringViewExtensionsBenchmarks
 
         _utf8AsciiWsAtEnd = Encoding.UTF8.GetBytes(coreAscii + "\u2003");
         _utf8CyrillicWsAtEnd = Encoding.UTF8.GetBytes(coreCyrillic + "\u2003");
+        _utf8MixedHttp512 = Encoding.UTF8.GetBytes(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nX-Payload: " + coreCyrillic + " \uD83D\uDE80\uD83D\uDD25\uD83C\uDF89 " + coreCyrillic);
         _destBytes = new byte[512];
     }
 
@@ -229,4 +232,14 @@ public class StringViewExtensionsBenchmarks
         ReadOnlyUtf8StringView.FromUtf8Span(_utf8CsvInput).ReplaceAny(dest, SeparatorsSearchValues, (byte)'_');
         return dest[6];
     }
+
+    // --- f) Clean-edge Trim & Mixed-UTF8 ASCII-prefix fast paths ---
+
+    [Benchmark]
+    public int Utf8_Trim_CleanAscii()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8AsciiA).Trim().Length;
+
+    [Benchmark]
+    public bool Utf8_StartsWith_OrdinalIgnoreCase_MixedUtf8_AsciiPrefix()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8MixedHttp512).StartsWith("http/1.1"u8, StringComparison.OrdinalIgnoreCase);
 }

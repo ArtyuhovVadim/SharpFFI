@@ -221,4 +221,46 @@ public unsafe class ReadOnlyUtf8StringViewTests
         }
         hashThrew.ShouldBeTrue();
     }
+
+    [Fact]
+    public void TryFormat_DestinationTooSmallOrExact_MaintainsZeroWrittenOnFailureContract()
+    {
+        ReadOnlyUtf8StringView.Empty.TryFormat(Span<char>.Empty, out var emptyWritten).ShouldBeTrue();
+        emptyWritten.ShouldBe(0);
+        Utf8String.Empty.TryFormat(Span<char>.Empty, out emptyWritten).ShouldBeTrue();
+        emptyWritten.ShouldBe(0);
+
+        // "Привет🚀" -> 16 UTF-8 bytes, 8 UTF-16 chars (6 BMP + surrogate pair)
+        var utf8Bytes = "Привет🚀"u8.ToArray();
+        var roView = ReadOnlyUtf8StringView.FromUtf8Span(utf8Bytes);
+        var mutView = Utf8StringView.FromUtf8Span(utf8Bytes);
+        var u8Str = Utf8String.FromUtf8Span(utf8Bytes);
+        using var nativeStr = NativeUtf8CString.FromUtf8Span(utf8Bytes);
+
+        Span<char> dst = stackalloc char[16];
+        foreach (var tooSmallLen in new[] { 0, 1, 4, 6, 7 })
+        {
+            var slice = dst[..tooSmallLen];
+
+            roView.TryFormat(slice, out var w1).ShouldBeFalse();
+            w1.ShouldBe(0);
+
+            mutView.TryFormat(slice, out var w2).ShouldBeFalse();
+            w2.ShouldBe(0);
+
+            u8Str.TryFormat(slice, out var w3).ShouldBeFalse();
+            w3.ShouldBe(0);
+
+            nativeStr.TryFormat(slice, out var w4).ShouldBeFalse();
+            w4.ShouldBe(0);
+        }
+
+        roView.TryFormat(dst[..8], out var exact1).ShouldBeTrue();
+        exact1.ShouldBe(8);
+        dst[..8].ToString().ShouldBe("Привет🚀");
+
+        u8Str.TryFormat(dst[..8], out var exact2).ShouldBeTrue();
+        exact2.ShouldBe(8);
+        dst[..8].ToString().ShouldBe("Привет🚀");
+    }
 }

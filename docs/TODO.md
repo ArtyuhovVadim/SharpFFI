@@ -52,7 +52,7 @@
 
 ## 5. Доработка `[Handle]` (`HandleGenerator`)
 
-* Сгенерировать отсутствующее свойство `public readonly bool IsNull => Handle == default;` (уже используется в примерах `README.md`).
+* Сгенерировать отсутствующее свойство `public readonly bool IsNull => Handle == default;`.
 * Добавить поддержку настраиваемого базового типа дескриптора (`nint` по умолчанию, `nuint`, `int`, `uint`, `long`, `ulong`) с соответствующими конструкторами и операторами приведения.
 * Добавить `[DebuggerDisplay]`, `ToString()`, `IEqualityOperators<TSelf, TSelf, bool>` (для не-`ref struct`), `IComparable<TSelf>`, `ISpanFormattable` и `IUtf8SpanFormattable`.
 
@@ -66,9 +66,3 @@
   * `FFI0006`: запрет модификатора `readonly` на изменяемой структуре `[InlineList]` с автоматическим CodeFix.
   * Анализатор контроля времени жизни (`using` / явный `Dispose`) для `Utf8ScopedCString` и `Utf16ScopedCString`.
 * **Тестовый проект `SharpFFI.Generators.Tests`**: модульные тесты всех генераторов, граничных случаев сгенерированных структур, анализаторов `FFI0001`–`FFI0006` и CodeFix-провайдеров.
-
----
-
-## 7. Бенчмарки (`SharpFFI.Benchmarks`)
-
-* Перезапустить сьюты на `.NET 10.0` и `.NET 11.0` после всех оптимизаций `SharpFFI.Primitives` (`P0`–`P2`) и обновить первичные таблицы в [`benchmarks/RAW_RESULTS.md`](benchmarks/RAW_RESULTS.md) и артефакты в [`benchmarks/results/`](benchmarks/results/).

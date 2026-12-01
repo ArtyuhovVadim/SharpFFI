@@ -24,15 +24,15 @@ SharpFFI «переворачивает» этот подход:
      - `Utf8String`: неизменяемая управляемая нуль-терминированная UTF-8 строка размером в одну ссылку (`byte[Length + 1]`), поддерживающая `Utf8String.Create`, конкатенацию (`+`), срезы `ReadOnlyUtf8StringView`, `fixed`, zero-copy входной пиннинг в `[LibraryImport]` через `Utf8StringMarshaller` (`ManagedToUnmanagedIn`, `ElementIn`) и конвертацию `.ToUtf8String()` со всех UTF-8 типов.
      - `Utf8CString` / `ReadOnlyUtf8CString`, `Utf16CString` / `ReadOnlyUtf16CString`: тонкие non-owning указатели на нуль-терминированные строки с `[NativeMarshalling]` (`Utf8CStringMarshaller`, `Utf16CStringMarshaller`), операторами сравнения и форматированием (`ISpanFormattable`, `IUtf8SpanFormattable`).
      - `Utf8StringView` / `ReadOnlyUtf8StringView`, `Utf16StringView` / `ReadOnlyUtf16StringView`: `ref struct` представления со спанами, поддержкой `fixed` (`GetPinnableReference`), проверками (`IsAscii`, `IsValidUtf8`), методами `GetLength`, `GetHashCode`, реализацией интерфейсов (`IEquatable<T>`, `IComparable<T>`, `ISpanFormattable`, `IUtf8SpanFormattable` с `allows ref struct`) и полным набором методов расширения стандартной библиотеки (`Utf8StringViewExtensions`, `Utf16StringViewExtensions` на базе блоков `extension` C# 15, включая SIMD ASCII fast-paths и `.NET 11` API).
-     - `NativeUtf8CString` / `NativeUtf16CString`: строки со стабильным адресом в нативной куче (`NativeMemory`), реализующие `IDisposable`, `ISpanFormattable`, `IUtf8SpanFormattable`, `ISpanParsable<T>` и `IUtf8SpanParsable<T>`, со встроенными входными маршаллерами `NativeUtf8CStringMarshaller` и `NativeUtf16CStringMarshaller`.
+     - `NativeUtf8CString` / `NativeUtf16CString`: строки со стабильным адресом в нативной куче (`NativeMemory`), реализующие `IDisposable`, `ISpanFormattable`, `IUtf8SpanFormattable`, `ISpanParsable<T>` и `IUtf8SpanParsable<T>`, со встроенными входными маршаллерами `NativeUtf8CStringMarshaller` и `NativeUtf16CStringMarshaller` (`ManagedToUnmanagedIn`, `ElementIn`).
      - `Utf8ScopedCString` / `Utf16ScopedCString`: стековый маршалинг входных строк через `stackalloc` с автоматическим fallback на `NativeMemory`, реализацией `IDisposable`, `IEquatable<T>`, `IComparable<T>`, `ISpanFormattable` и `IUtf8SpanFormattable`.
      - `Utf8RuneEnumerator` / `Utf16RuneEnumerator`, `Utf8CharEnumerator` / `Utf16CharEnumerator` и `Utf8LineEnumerator`: безаллокационные перечислители Unicode-скаляров (`Rune`), UTF-16 кодовых единиц (`char`) и строк текста (`EnumerateLines()`), поддерживающие `foreach` напрямую.
    * **Булевы типы**: ABI-совместимые примитивы с фиксированным бинарным размером (`Bool8`, `Bool32`), stateless-маршаллерами (`Bool8Marshaller`, `Bool32Marshaller`) и полным набором современных интерфейсов BCL (`IEqualityOperators`, `IComparisonOperators`, `ISpanFormattable`, `IUtf8SpanFormattable`, `ISpanParsable`, `IUtf8SpanParsable`).
    * **Инлайн-коллекции (`SharpFFI.Primitives.Collections`)**: Безаллокационные коллекции фиксированной ёмкости для прикладных структур данных и FFI:
      - `IInlineArray<TSelf, TItem>` и набор готовых буферов `InlineBuffer2<T>`–`InlineBuffer256<T>` на базе `[InlineArray]`.
-     - `InlineList<TItem, TBuffer>`: список переменной длины с последовательной раскладкой `{ int _count; TBuffer _buffer; }` (совместимой с `[FixedList]` и C-структурами `struct { int count; T items[N]; }`), подходящий как для `unmanaged`, так и для ссылочных GC-типов с автоматической очисткой удалённых слотов, in-place обработкой перекрывающихся вставок (`InlineInsertHelper`), поддержкой `fixed` (`GetPinnableReference`) и проекции `.AsView()`.
+     - `InlineList<TItem, TBuffer>`: список переменной длины с последовательной раскладкой `{ int _count; TBuffer _buffer; }` (совместимой с `[FixedList]` и C-структурами `struct { int count; T items[N]; }`), подходящий как для `unmanaged`, так и для ссылочных GC-типов с автоматической очисткой удалённых слотов, стековыми операциями `Peek` / `PeekMut` / `TryPeek`, in-place обработкой перекрывающихся вставок (`InlineInsertHelper`), поддержкой `fixed` (`GetPinnableReference`) и проекции `.AsView()`.
      - `InlineListView<TItem>` (+ фабрика `InlineListView`): универсальная `readonly ref struct` проекция поверх произвольного `Span<TItem>` и внешнего счётчика (`ref int` / `ref uint` или сырых указателей `TItem*` + `int*` / `uint*`), стирающая тип `TBuffer` и позволяющая работать напрямую поверх `InlineList`, `stackalloc`, массивов и нативных C/C++ структур.
-   * **Внутренние хелперы (`SharpFFI.Primitives.Helpers`)**: Изолированный нижний слой без внешних зависимостей (`SpanHashHelper`, `SpanBufferHelper`, `InlineInsertHelper`, `BoolParseHelper`, `BoolFormatHelper`, `Utf8WhiteSpaceHelper`, `Utf8ComparisonHelper`, `Utf8CaseHelper`, `Utf8SplitHelper`, `Utf8LineHelper`).
+   * **Внутренние хелперы (`SharpFFI.Primitives.Helpers`)**: Изолированный нижний слой без внешних зависимостей (`SpanHashHelper`, `SpanBufferHelper`, `InlineInsertHelper`, `BoolParseHelper`, `BoolFormatHelper`, `Utf8FormatHelper`, `Utf8WhiteSpaceHelper`, `Utf8ComparisonHelper`, `Utf8CaseHelper`, `Utf8SplitHelper`, `Utf8LineHelper`).
 
 3. **`SharpFFI.Generators.Core`**
    * Фундамент для инкрементальных генераторов и анализаторов:
@@ -68,15 +68,15 @@ SharpFFI «переворачивает» этот подход:
 ## Roadmap и статус задач
 
 ### Базовые типы (Primitives & Runtime)
-* [x] Поддержка UTF-8 и UTF-16 примитивов (`StringView`, `CString`, `NativeCString`, `ScopedCString`, `RuneEnumerator`, `Utf8CharEnumerator`).
+* [x] Поддержка UTF-8 и UTF-16 примитивов (`StringView`, `CString`, `NativeCString`, `ScopedCString`, `RuneEnumerator`, `CharEnumerator`, `Utf8LineEnumerator`).
 * [x] Публичные статические методы `GetLength` и `GetHashCode` в `Utf8StringView` и `Utf16StringView` на базе современных SIMD-примитивов BCL.
 * [x] Поддержка современного форматирования и парсинга в `SharpFFI.Primitives` (`ISpanFormattable`, `IUtf8SpanFormattable`, `ISpanParsable`, `IUtf8SpanParsable`, `allows ref struct`, безаллокационная интерполяция `$"..."` и `Utf8.TryWrite`).
 * [x] Поддержка NativeAOT и Trimming (`IsAotCompatible`, `IsTrimmable`).
-* [x] Интеграция со стандартным генератором marshaller'ов (`[LibraryImport]` / `[NativeMarshalling]`): входные `Utf8StringMarshaller` (`ManagedToUnmanagedIn`, `ElementIn`), `NativeUtf8CStringMarshaller` и `NativeUtf16CStringMarshaller` (`ManagedToUnmanagedIn`), а также двунаправленные `Utf8CStringMarshaller`, `Utf16CStringMarshaller`, `Bool8Marshaller`, `Bool32Marshaller` (включая маршалинг элементов массивов и `Span<T>`).
+* [x] Интеграция со стандартным генератором marshaller'ов (`[LibraryImport]` / `[NativeMarshalling]`): входные `Utf8StringMarshaller`, `NativeUtf8CStringMarshaller` и `NativeUtf16CStringMarshaller` (`ManagedToUnmanagedIn`, `ElementIn`), а также двунаправленные `Utf8CStringMarshaller`, `Utf16CStringMarshaller`, `Bool8Marshaller`, `Bool32Marshaller` (включая маршалинг элементов массивов и `Span<T>`).
 * [x] Управляемая неизменяемая нуль-терминированная строка `Utf8String` с zero-copy пиннингом и конвертацией `.ToUtf8String()`.
 * [x] Полная поддержка методов расширения стандартной библиотеки (`Utf8StringViewExtensions`, `Utf16StringViewExtensions`), `Utf8LineEnumerator` и `GetPinnableReference()` для всех `StringView`.
 * [x] Безаллокационные инлайн-коллекции в `SharpFFI.Primitives.Collections`: `IInlineArray<TSelf, TItem>`, `InlineBuffer2<T>`–`InlineBuffer256<T>`, `InlineList<TItem, TBuffer>` и универсальная вьюшка `InlineListView<TItem>`.
-* [x] Комплексный аудит и оптимизация производительности `SharpFFI.Primitives` (`P0`–`P2`, `[module: SkipLocalsInit]`, векторные хелперы `SharpFFI.Primitives.Helpers`).
+* [x] Комплексная оптимизация производительности `SharpFFI.Primitives` (`[module: SkipLocalsInit]`, безвиртуальное транскодирование `System.Text.Unicode.Utf8`, векторные хелперы `SharpFFI.Primitives.Helpers` — см. [performance.md](performance.md)).
 
 ### Кодогенерация (Source Generators)
 * [x] Генерация фиксированных строк (`[FixedString]`) с безопасным внутренним представлением без dangling pointer.
@@ -97,4 +97,4 @@ SharpFFI «переворачивает» этот подход:
 * [x] Диагностика обязательных модификаторов `FFI0003` (`Error`).
 * [x] Диагностика partial для внешних типов `FFI0004` (`Error`).
 * [x] CodeFixProvider для автоматического исправления модификаторов.
-* [ ] Анализатор контроля времени жизни и утечек памяти для `ScopedCString` (требование `using` или явного `Dispose`).
+* [ ] Анализатор контроля времени жизни и утечек памяти для `Utf8ScopedCString` / `Utf16ScopedCString` (требование `using` или явного `Dispose`).

@@ -35,6 +35,8 @@ public unsafe class MarshallersBenchmarks
 
     private NativeUtf8CString _native16B = null!;
     private NativeUtf8CString _native17B = null!;
+    private NativeUtf8CString _native33B = null!;
+    private NativeUtf16CString _nativeUtf16_16 = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -75,6 +77,8 @@ public unsafe class MarshallersBenchmarks
 
         _native16B = NativeUtf8CString.FromString(TestData.GetString(16, Charset.Ascii));
         _native17B = NativeUtf8CString.FromString(TestData.GetString(17, Charset.Ascii));
+        _native33B = NativeUtf8CString.FromString(TestData.GetString(33, Charset.Ascii));
+        _nativeUtf16_16 = NativeUtf16CString.FromString(_str16);
     }
 
     [GlobalCleanup]
@@ -97,6 +101,12 @@ public unsafe class MarshallersBenchmarks
 
         _native17B?.Dispose();
         _native17B = null!;
+
+        _native33B?.Dispose();
+        _native33B = null!;
+
+        _nativeUtf16_16?.Dispose();
+        _nativeUtf16_16 = null!;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -215,28 +225,28 @@ public unsafe class MarshallersBenchmarks
     [Benchmark]
     public byte SharpUtf8String_NonPinnable_AllocFree_16()
     {
-        byte* ptr = SharpUtf8StringMarshaller.ConvertToUnmanaged(_u8Str16);
+        byte* ptr = SharpUtf8StringMarshaller.ElementIn.ConvertToUnmanaged(_u8Str16);
         try
         {
             return ConsumeUtf8(ptr);
         }
         finally
         {
-            SharpUtf8StringMarshaller.Free(ptr);
+            SharpUtf8StringMarshaller.ElementIn.Free(ptr);
         }
     }
 
     [Benchmark]
     public byte SharpUtf8String_NonPinnable_AllocFree_256()
     {
-        byte* ptr = SharpUtf8StringMarshaller.ConvertToUnmanaged(_u8Str256);
+        byte* ptr = SharpUtf8StringMarshaller.ElementIn.ConvertToUnmanaged(_u8Str256);
         try
         {
             return ConsumeUtf8(ptr);
         }
         finally
         {
-            SharpUtf8StringMarshaller.Free(ptr);
+            SharpUtf8StringMarshaller.ElementIn.Free(ptr);
         }
     }
 
@@ -256,7 +266,7 @@ public unsafe class MarshallersBenchmarks
     public string? BclUtf8StringMarshaller_ConvertToManaged_256()
         => BclUtf8StringMarshaller.ConvertToManaged(_nativeUtf8Ptr256);
 
-    // 4. Zero-overhead stateless CString pass-through marshallers
+    // 4. Zero-overhead stateless CString pass-through marshallers & stateful Native*CString input marshallers (GC.KeepAlive)
     [Benchmark]
     public nint Utf8CStringMarshaller_RoundTrip()
     {
@@ -278,12 +288,47 @@ public unsafe class MarshallersBenchmarks
         return (nint)Utf16CStringMarshaller.ConvertToManaged(raw).Pointer;
     }
 
-    // 5. Boundary cross-comparisons: GetHashCode 16B vs 17B cliff, UTF-8 -> UTF-16 Scoped/Native, CString Equals mismatch
+    [Benchmark]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public byte NativeUtf8CStringMarshaller_In_16()
+    {
+        NativeUtf8CStringMarshaller.ManagedToUnmanagedIn marshaller = default;
+        try
+        {
+            marshaller.FromManaged(_native16B);
+            return ConsumeUtf8(marshaller.ToUnmanaged());
+        }
+        finally
+        {
+            marshaller.Free();
+        }
+    }
+
+    [Benchmark]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public char NativeUtf16CStringMarshaller_In_16()
+    {
+        NativeUtf16CStringMarshaller.ManagedToUnmanagedIn marshaller = default;
+        try
+        {
+            marshaller.FromManaged(_nativeUtf16_16);
+            return ConsumeUtf16(marshaller.ToUnmanaged());
+        }
+        finally
+        {
+            marshaller.Free();
+        }
+    }
+
+    // 5. Boundary cross-comparisons: GetHashCode 16B / 17B / 33B regimes, UTF-8 -> UTF-16 Scoped/Native, CString Equals/CompareTo mismatch
     [Benchmark]
     public int NativeUtf8_GetHashCode_16B_FastPath() => _native16B.GetHashCode();
 
     [Benchmark]
     public int NativeUtf8_GetHashCode_17B_LongPathCliff() => _native17B.GetHashCode();
+
+    [Benchmark]
+    public int NativeUtf8_GetHashCode_33B_LongPath() => _native33B.GetHashCode();
 
     [Benchmark]
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -304,4 +349,8 @@ public unsafe class MarshallersBenchmarks
     [Benchmark]
     public bool ReadOnlyUtf8CString_Equals_FirstByteMismatch_256()
         => _roUtf8CString256.Equals(_roUtf8CString256Mismatch0);
+
+    [Benchmark]
+    public int ReadOnlyUtf8CString_CompareTo_FirstByteMismatch_256()
+        => _roUtf8CString256.CompareTo(_roUtf8CString256Mismatch0);
 }
