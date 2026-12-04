@@ -1,13 +1,14 @@
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 
 namespace SharpFFI.Generators.Core;
 
 public static class DiagnosticDescriptors
 {
-    public static readonly DiagnosticDescriptor InvalidNameError = new(
+    public static readonly DiagnosticDescriptor InvalidInlineSizeError = new(
         id: "FFI0001",
-        title: "Invalid FixedString struct name",
-        messageFormat: "The name of struct '{0}' decorated with [FixedString] must match the pattern 'Utf8FixedCString<size>' or 'ReadOnlyUtf8FixedCString<size>' (e.g., Utf8FixedCString16, ReadOnlyUtf8FixedCString67)",
+        title: "Invalid inline length or capacity",
+        messageFormat: "The length or capacity '{2}' specified in [{1}] on '{0}' must be greater than zero",
         category: "Design",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -35,4 +36,39 @@ public static class DiagnosticDescriptors
         category: "Design",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidHandleTypeError = new(
+        id: "FFI0005",
+        title: "Invalid underlying handle type",
+        messageFormat: "Type '{1}' is not a supported underlying handle type for '{0}'; use nint, nuint, byte, sbyte, short, ushort, int, uint, long, or ulong",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidTypeArityError = new(
+        id: "FFI0006",
+        title: "Invalid generic type parameter count",
+        messageFormat: "Type '{0}' decorated with [{1}] must declare {2} generic type parameter(s), but declares {3}",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor ConflictingAttributesError = new(
+        id: "FFI0007",
+        title: "Conflicting SharpFFI generator attributes",
+        messageFormat: "Type '{0}' cannot be decorated with multiple SharpFFI generator attributes ([{1}] and [{2}])",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static ImmutableArray<DiagnosticDescriptor> All { get; } =
+    [
+        InvalidInlineSizeError,
+        ForbiddenModifierError,
+        RequiredModifierMissingError,
+        EnclosingTypeMustBePartialError,
+        InvalidHandleTypeError,
+        InvalidTypeArityError,
+        ConflictingAttributesError
+    ];
 }

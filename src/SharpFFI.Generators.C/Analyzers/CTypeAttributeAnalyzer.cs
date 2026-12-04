@@ -1,0 +1,13 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
+using SharpFFI.Generators.Core.Analyzers;
+
+namespace SharpFFI.Generators.C.Analyzers;
+
+[DiagnosticAnalyzer(LanguageNames.CSharp)]
+public sealed class CTypeAttributeAnalyzer() : TypeAttributeAnalyzerBase(
+    HandleSpec.Instance,
+    InlineBufferSpec.Instance,
+    InlineListSpec.Instance,
+    InlineUtf8CStringSpec.Instance,
+    InlineUtf16CStringSpec.Instance);

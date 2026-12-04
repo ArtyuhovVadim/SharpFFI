@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using SharpFFI.Primitives.Helpers;
+using SharpFFI.Primitives.Utf8;
 
 #pragma warning disable CS0809
 
@@ -196,6 +197,19 @@ public readonly unsafe ref struct Utf16StringView :
     }
 
     /// <summary>
+    /// Gets a value indicating whether the character sequence in this view is well-formed UTF-16 (contains no unpaired surrogates).
+    /// </summary>
+    public bool IsValidUtf16
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#if NET11_0_OR_GREATER
+        get => System.Text.Unicode.Utf16.IsValid(Span);
+#else
+        get => Utf16ValidationHelper.IsValid(Span);
+#endif
+    }
+
+    /// <summary>
     /// Clears the contents of this view by filling it with zeroes (<c>'\0'</c>).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -318,6 +332,13 @@ public readonly unsafe ref struct Utf16StringView :
     /// <returns>A <see cref="Utf16CharEnumerator"/> usable in a <see langword="foreach"/> loop.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Utf16CharEnumerator EnumerateChars() => new(Span);
+
+    /// <summary>
+    /// Encodes the UTF-16 characters in this view into a new managed <see cref="Utf8String"/>.
+    /// </summary>
+    /// <returns>A managed <see cref="Utf8String"/> containing a null-terminated UTF-8 copy of this view.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Utf8String ToUtf8String() => Utf8String.FromUtf16Span(Span);
 
     /// <summary>
     /// Converts the characters in this view into a managed <see cref="string"/>.

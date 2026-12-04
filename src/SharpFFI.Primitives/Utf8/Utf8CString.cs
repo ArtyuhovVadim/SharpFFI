@@ -93,6 +93,18 @@ public readonly unsafe struct Utf8CString :
     }
 
     /// <summary>
+    /// Returns a mutable byte span over the string up to the null terminator, or an empty span if <see cref="Pointer"/> is <see langword="null"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Span<byte> AsSpan() => new(Pointer, Utf8StringView.GetLength(Pointer));
+
+    /// <summary>
+    /// Returns a read-only byte span over the string up to the null terminator, or an empty span if <see cref="Pointer"/> is <see langword="null"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySpan<byte> AsReadOnlySpan() => MemoryMarshal.CreateReadOnlySpanFromNullTerminated(Pointer);
+
+    /// <summary>
     /// Creates a mutable <see cref="Utf8StringView"/> over the string up to the null terminator.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

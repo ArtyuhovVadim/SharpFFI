@@ -11,10 +11,10 @@ namespace SharpFFI.Primitives.Collections;
 /// A zero-allocation, variable-length list backed by an inline fixed-capacity buffer.
 /// </summary>
 /// <typeparam name="TItem">The element type.</typeparam>
-/// <typeparam name="TBuffer">The inline buffer struct implementing <see cref="IInlineArray{TSelf, TItem}"/>.</typeparam>
+/// <typeparam name="TBuffer">The inline buffer struct implementing <see cref="IInlineBuffer{TSelf, TItem}"/>.</typeparam>
 /// <remarks>
 /// <list type="bullet">
-/// <item><description><b>Sequential layout:</b> Stores <c>int Count</c> at offset <c>0</c> followed immediately by the inline <typeparamref name="TBuffer"/> elements, matching <c>[FixedList]</c> and C <c>struct { int count; T items[N]; }</c> layouts while keeping <c>Count</c> and initial elements in the same cache line.</description></item>
+/// <item><description><b>Sequential layout:</b> Stores <c>int Count</c> at offset <c>0</c> followed immediately by the inline <typeparamref name="TBuffer"/> elements, matching <c>[InlineList]</c> and C <c>struct { int count; T items[N]; }</c> layouts while keeping <c>Count</c> and initial elements in the same cache line.</description></item>
 /// <item><description><b>Pass by reference:</b> Embeds the entire <typeparamref name="TBuffer"/> inline; pass by <c>in</c> or <c>ref</c> on hot paths, or project via <see cref="AsView"/> to erase <typeparamref name="TBuffer"/> and avoid copying the buffer.</description></item>
 /// <item><description><b>Read-only by default:</b> Non-mutating members are <c>readonly</c> (no defensive copies), and <c>this[int]</c> returns <c>ref readonly</c> — use <see cref="GetMutRef"/> or <see cref="AsSpan"/> to mutate elements in place.</description></item>
 /// <item><description><b>Span queries &amp; lifetime:</b> Use <see cref="AsReadOnlySpan"/> with <see cref="MemoryExtensions"/> for search/equality (<c>Contains</c>, <c>IndexOf</c>, <c>SequenceEqual</c>). Returned <c>ref</c>s, views, and spans point into this variable's inline storage, must not outlive it, and are not thread-safe.</description></item>
@@ -22,7 +22,8 @@ namespace SharpFFI.Primitives.Collections;
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [StructLayout(LayoutKind.Sequential)]
-public struct InlineList<TItem, TBuffer> where TBuffer : struct, IInlineArray<TBuffer, TItem>
+public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer>, TItem>
+    where TBuffer : struct, IInlineBuffer<TBuffer, TItem>
 {
     private int _count;
 
@@ -62,6 +63,15 @@ public struct InlineList<TItem, TBuffer> where TBuffer : struct, IInlineArray<TB
         if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>() && count < TBuffer.Length)
             TBuffer.AsSpan(ref _buffer, count, TBuffer.Length - count).Clear();
     }
+
+    /// <summary>
+    /// Creates a new <see cref="InlineList{TItem, TBuffer}"/> by copying elements from <paramref name="items"/>.
+    /// </summary>
+    /// <param name="items">The initial elements to copy into the list.</param>
+    /// <returns>A new <see cref="InlineList{TItem, TBuffer}"/> containing the copied elements.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="items"/> exceeds <see cref="Capacity"/>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static InlineList<TItem, TBuffer> FromSpan(scoped ReadOnlySpan<TItem> items) => new(items);
 
     /// <summary>
     /// Gets the number of elements in the list.
@@ -609,6 +619,13 @@ public struct InlineList<TItem, TBuffer> where TBuffer : struct, IInlineArray<TB
     /// <returns><see langword="true"/> if copied; <see langword="false"/> if <paramref name="destination"/> is shorter than <see cref="Count"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly bool TryCopyTo(scoped Span<TItem> destination) => AsReadOnlySpan().TryCopyTo(destination);
+
+    /// <summary>
+    /// Copies the active elements into a new managed array.
+    /// </summary>
+    /// <returns>A new array containing the active elements.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly TItem[] ToArray() => AsReadOnlySpan().ToArray();
 
     /// <summary>
     /// Returns a read-only reference to the first active element, or a null reference if empty, for use with the <see langword="fixed"/> statement.

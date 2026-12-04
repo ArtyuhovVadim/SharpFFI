@@ -348,7 +348,7 @@ public class InlineCollectionsBenchmarks
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int Touch<TBuffer>(ref InlineList<int, TBuffer> list)
-        where TBuffer : struct, IInlineArray<TBuffer, int>
+        where TBuffer : struct, IInlineBuffer<TBuffer, int>
         => list.Count + list[0];
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -357,7 +357,7 @@ public class InlineCollectionsBenchmarks
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int ConsumeEmpty<TItem, TBuffer>(ref InlineList<TItem, TBuffer> list)
-        where TBuffer : struct, IInlineArray<TBuffer, TItem>
+        where TBuffer : struct, IInlineBuffer<TBuffer, TItem>
         => list.Count;
 
     [MethodImpl(MethodImplOptions.NoInlining)]

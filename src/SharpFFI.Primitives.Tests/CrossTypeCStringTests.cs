@@ -94,4 +94,84 @@ public unsafe class CrossTypeCStringTests
 
         scoped16.Dispose();
     }
+
+    [Fact]
+    public void CrossEncoding_ToUtf8String_AsSpan_AndCStringFactories_WorkAcrossAllPrimitives()
+    {
+        const string sample = "SharpFFI 🚀 Мир";
+        using var native8 = NativeUtf8CString.FromString(sample);
+        using var native16 = NativeUtf16CString.FromString(sample);
+
+        Span<byte> stack8 = stackalloc byte[128];
+        Span<char> stack16 = stackalloc char[128];
+        using var scoped8 = Utf8ScopedCString.FromUtf16CString(native16, stack8);
+        using var scoped16 = Utf16ScopedCString.FromUtf8CString(native8, stack16);
+
+        scoped8.ToString().ShouldBe(sample);
+        scoped16.ToString().ShouldBe(sample);
+
+        // Null CString round-trip preserves Null in ScopedCString
+        using var nullScoped8 = Utf8ScopedCString.FromUtf16CString(ReadOnlyUtf16CString.Null, stack8);
+        using var nullScoped16 = Utf16ScopedCString.FromUtf8CString(ReadOnlyUtf8CString.Null, stack16);
+        nullScoped8.IsNull.ShouldBeTrue();
+        nullScoped16.IsNull.ShouldBeTrue();
+
+        // ToUtf8String() across Utf8ScopedCString and all UTF-16 primitives
+        var expectedUtf8 = Utf8String.FromString(sample);
+        scoped8.ToUtf8String().ShouldBe(expectedUtf8);
+        native16.ToUtf8String().ShouldBe(expectedUtf8);
+        scoped16.ToUtf8String().ShouldBe(expectedUtf8);
+        native16.AsReadOnlyView().ToUtf8String().ShouldBe(expectedUtf8);
+        ((ReadOnlyUtf16CString)native16).ToUtf8String().ShouldBe(expectedUtf8);
+        Utf8String.FromUtf16Pointer(native16.Pointer).ShouldBe(expectedUtf8);
+        Utf8String.FromUtf16PointerLength((nint)native16.Pointer, native16.Length).ShouldBe(expectedUtf8);
+        Utf8String.FromUtf16CString(native16).ShouldBe(expectedUtf8);
+
+        // Native*CString FromPointer* and cross-encoding From*CString
+        using var native8FromPtr = NativeUtf8CString.FromPointer(native8.Pointer);
+        using var native8FromUtf16 = NativeUtf8CString.FromUtf16CString(native16);
+        using var native16FromPtr = NativeUtf16CString.FromPointer(native16.Pointer);
+        using var native16FromUtf8 = NativeUtf16CString.FromUtf8CString(native8);
+        native8FromPtr.ToString().ShouldBe(sample);
+        native8FromUtf16.ToString().ShouldBe(sample);
+        native16FromPtr.ToString().ShouldBe(sample);
+        native16FromUtf8.ToString().ShouldBe(sample);
+
+        // AsReadOnlySpan() / AsSpan() parity
+        expectedUtf8.AsReadOnlySpan().SequenceEqual(native8.AsReadOnlySpan()).ShouldBeTrue();
+        scoped8.AsReadOnlySpan().SequenceEqual(native8.AsReadOnlySpan()).ShouldBeTrue();
+        ((ReadOnlyUtf8CString)native8).AsReadOnlySpan().SequenceEqual(native8.AsReadOnlySpan()).ShouldBeTrue();
+
+        native16.AsReadOnlySpan().SequenceEqual(sample.AsSpan()).ShouldBeTrue();
+        scoped16.AsReadOnlySpan().SequenceEqual(sample.AsSpan()).ShouldBeTrue();
+        ((ReadOnlyUtf16CString)native16).AsReadOnlySpan().SequenceEqual(sample.AsSpan()).ShouldBeTrue();
+
+        Span<byte> mutBuf8 = stackalloc byte[] { (byte)'a', (byte)'b', 0 };
+        fixed (byte* pMut8 = mutBuf8)
+        {
+            var mutC8 = Utf8CString.FromPointer(pMut8);
+            mutC8.AsSpan()[0] = (byte)'A';
+            mutC8.AsReadOnlySpan().SequenceEqual("Ab"u8).ShouldBeTrue();
+            mutC8.ToUtf8String().ToString().ShouldBe("Ab");
+        }
+
+        Span<char> mutBuf16 = stackalloc char[] { 'x', 'y', '\0' };
+        fixed (char* pMut16 = mutBuf16)
+        {
+            var mutC16 = Utf16CString.FromPointer(pMut16);
+            mutC16.AsSpan()[0] = 'X';
+            mutC16.AsReadOnlySpan().SequenceEqual("Xy").ShouldBeTrue();
+            mutC16.ToUtf16ViewAndUtf8Check().ShouldBe("Xy");
+        }
+    }
+}
+
+file static class TestUtf16CStringExt
+{
+    public static string ToUtf16ViewAndUtf8Check(this Utf16CString value)
+    {
+        var view = value.AsView();
+        view.ToUtf8String().ToString().ShouldBe(value.ToUtf8String().ToString());
+        return view.ToString();
+    }
 }

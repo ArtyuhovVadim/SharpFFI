@@ -1,9 +1,13 @@
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
+#pragma warning disable CS1591
+
 namespace SharpFFI.Primitives.Helpers;
 
-internal static class SpanBufferHelper
+[EditorBrowsable(EditorBrowsableState.Never)]
+public static class SpanBufferHelper
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ref TItem GetItemRef<TItem>(ref TItem first, int index) => ref Unsafe.Add(ref first, (nint)(uint)index);

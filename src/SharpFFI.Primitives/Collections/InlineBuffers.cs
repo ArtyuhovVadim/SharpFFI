@@ -1,139 +1,59 @@
-using System.Runtime.CompilerServices;
+using SharpFFI.Annotations;
 
 namespace SharpFFI.Primitives.Collections;
 
 /// <summary>
-/// An inline fixed-capacity buffer of 2 elements implementing <see cref="IInlineArray{TSelf, TItem}"/>.
+/// An inline fixed-capacity buffer of 2 elements implementing <see cref="IInlineBuffer{TSelf, TItem}"/>.
 /// </summary>
 /// <typeparam name="TItem">The element type.</typeparam>
-[InlineArray(2)]
-public struct InlineBuffer2<TItem> : IInlineArray<InlineBuffer2<TItem>, TItem>
-{
-    private TItem _item0;
-
-    /// <inheritdoc/>
-    public static int Length
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => 2;
-    }
-}
+[InlineBuffer(2)]
+public partial struct InlineBuffer2<TItem>;
 
 /// <summary>
-/// An inline fixed-capacity buffer of 4 elements implementing <see cref="IInlineArray{TSelf, TItem}"/>.
+/// An inline fixed-capacity buffer of 4 elements implementing <see cref="IInlineBuffer{TSelf, TItem}"/>.
 /// </summary>
 /// <typeparam name="TItem">The element type.</typeparam>
-[InlineArray(4)]
-public struct InlineBuffer4<TItem> : IInlineArray<InlineBuffer4<TItem>, TItem>
-{
-    private TItem _item0;
-
-    /// <inheritdoc/>
-    public static int Length
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => 4;
-    }
-}
+[InlineBuffer(4)]
+public partial struct InlineBuffer4<TItem>;
 
 /// <summary>
-/// An inline fixed-capacity buffer of 8 elements implementing <see cref="IInlineArray{TSelf, TItem}"/>.
+/// An inline fixed-capacity buffer of 8 elements implementing <see cref="IInlineBuffer{TSelf, TItem}"/>.
 /// </summary>
 /// <typeparam name="TItem">The element type.</typeparam>
-[InlineArray(8)]
-public struct InlineBuffer8<TItem> : IInlineArray<InlineBuffer8<TItem>, TItem>
-{
-    private TItem _item0;
-
-    /// <inheritdoc/>
-    public static int Length
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => 8;
-    }
-}
+[InlineBuffer(8)]
+public partial struct InlineBuffer8<TItem>;
 
 /// <summary>
-/// An inline fixed-capacity buffer of 16 elements implementing <see cref="IInlineArray{TSelf, TItem}"/>.
+/// An inline fixed-capacity buffer of 16 elements implementing <see cref="IInlineBuffer{TSelf, TItem}"/>.
 /// </summary>
 /// <typeparam name="TItem">The element type.</typeparam>
-[InlineArray(16)]
-public struct InlineBuffer16<TItem> : IInlineArray<InlineBuffer16<TItem>, TItem>
-{
-    private TItem _item0;
-
-    /// <inheritdoc/>
-    public static int Length
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => 16;
-    }
-}
+[InlineBuffer(16)]
+public partial struct InlineBuffer16<TItem>;
 
 /// <summary>
-/// An inline fixed-capacity buffer of 32 elements implementing <see cref="IInlineArray{TSelf, TItem}"/>.
+/// An inline fixed-capacity buffer of 32 elements implementing <see cref="IInlineBuffer{TSelf, TItem}"/>.
 /// </summary>
 /// <typeparam name="TItem">The element type.</typeparam>
-[InlineArray(32)]
-public struct InlineBuffer32<TItem> : IInlineArray<InlineBuffer32<TItem>, TItem>
-{
-    private TItem _item0;
-
-    /// <inheritdoc/>
-    public static int Length
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => 32;
-    }
-}
+[InlineBuffer(32)]
+public partial struct InlineBuffer32<TItem>;
 
 /// <summary>
-/// An inline fixed-capacity buffer of 64 elements implementing <see cref="IInlineArray{TSelf, TItem}"/>.
+/// An inline fixed-capacity buffer of 64 elements implementing <see cref="IInlineBuffer{TSelf, TItem}"/>.
 /// </summary>
 /// <typeparam name="TItem">The element type.</typeparam>
-[InlineArray(64)]
-public struct InlineBuffer64<TItem> : IInlineArray<InlineBuffer64<TItem>, TItem>
-{
-    private TItem _item0;
-
-    /// <inheritdoc/>
-    public static int Length
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => 64;
-    }
-}
+[InlineBuffer(64)]
+public partial struct InlineBuffer64<TItem>;
 
 /// <summary>
-/// An inline fixed-capacity buffer of 128 elements implementing <see cref="IInlineArray{TSelf, TItem}"/>.
+/// An inline fixed-capacity buffer of 128 elements implementing <see cref="IInlineBuffer{TSelf, TItem}"/>.
 /// </summary>
 /// <typeparam name="TItem">The element type.</typeparam>
-[InlineArray(128)]
-public struct InlineBuffer128<TItem> : IInlineArray<InlineBuffer128<TItem>, TItem>
-{
-    private TItem _item0;
-
-    /// <inheritdoc/>
-    public static int Length
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => 128;
-    }
-}
+[InlineBuffer(128)]
+public partial struct InlineBuffer128<TItem>;
 
 /// <summary>
-/// An inline fixed-capacity buffer of 256 elements implementing <see cref="IInlineArray{TSelf, TItem}"/>.
+/// An inline fixed-capacity buffer of 256 elements implementing <see cref="IInlineBuffer{TSelf, TItem}"/>.
 /// </summary>
 /// <typeparam name="TItem">The element type.</typeparam>
-[InlineArray(256)]
-public struct InlineBuffer256<TItem> : IInlineArray<InlineBuffer256<TItem>, TItem>
-{
-    private TItem _item0;
-
-    /// <inheritdoc/>
-    public static int Length
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => 256;
-    }
-}
+[InlineBuffer(256)]
+public partial struct InlineBuffer256<TItem>;

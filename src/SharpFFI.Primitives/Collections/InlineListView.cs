@@ -683,6 +683,13 @@ public readonly ref struct InlineListView<TItem>
     public bool TryCopyTo(scoped Span<TItem> destination) => AsReadOnlySpan().TryCopyTo(destination);
 
     /// <summary>
+    /// Copies the active elements into a new managed array.
+    /// </summary>
+    /// <returns>A new array containing the active elements.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public TItem[] ToArray() => AsReadOnlySpan().ToArray();
+
+    /// <summary>
     /// Returns a mutable reference to the first active element, or a null reference if empty, for use with the <see langword="fixed"/> statement.
     /// </summary>
     /// <returns>A mutable reference to element <c>0</c>, or a null reference if <see cref="IsEmpty"/> is <see langword="true"/>.</returns>
@@ -712,6 +719,18 @@ public readonly ref struct InlineListView<TItem>
     /// </summary>
     /// <returns>A diagnostic string representation of this view.</returns>
     public override string ToString() => IsDefault ? $"InlineListView<{typeof(TItem).Name}>[default]" : $"InlineListView<{typeof(TItem).Name}>[{_count}/{_items.Length}]";
+
+    /// <summary>
+    /// Implicitly converts an <see cref="InlineListView{TItem}"/> to a mutable <see cref="Span{T}"/> over its active elements (<c>[0..Count)</c>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static implicit operator Span<TItem>(InlineListView<TItem> view) => view.AsSpan();
+
+    /// <summary>
+    /// Implicitly converts an <see cref="InlineListView{TItem}"/> to a <see cref="ReadOnlySpan{T}"/> over its active elements (<c>[0..Count)</c>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static implicit operator ReadOnlySpan<TItem>(InlineListView<TItem> view) => view.AsReadOnlySpan();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private int GetValidatedCount()

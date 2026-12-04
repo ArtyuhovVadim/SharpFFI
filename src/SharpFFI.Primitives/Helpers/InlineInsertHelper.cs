@@ -1,8 +1,12 @@
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
+
+#pragma warning disable CS1591
 
 namespace SharpFFI.Primitives.Helpers;
 
-internal static class InlineInsertHelper
+[EditorBrowsable(EditorBrowsableState.Never)]
+public static class InlineInsertHelper
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void InsertOverlapping<TItem>(Span<TItem> work, int moveCount, scoped ReadOnlySpan<TItem> items, int offset)

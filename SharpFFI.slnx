@@ -10,28 +10,9 @@
     <File Path="README.md" />
   </Folder>
   <Folder Name="/docs/">
+    <File Path="docs/performance.md" />
     <File Path="docs/project_info.md" />
     <File Path="docs/TODO.md" />
-  </Folder>
-  <Folder Name="/docs/benchmarks/">
-    <File Path="docs/benchmarks/README.md" />
-  </Folder>
-  <Folder Name="/docs/benchmarks/results/">
-    <File Path="docs/benchmarks/results/SharpFFI.Benchmarks.HashingAndEqualityBenchmarks-report-github.md" />
-    <File Path="docs/benchmarks/results/SharpFFI.Benchmarks.HashingAndEqualityBenchmarks-report.csv" />
-    <File Path="docs/benchmarks/results/SharpFFI.Benchmarks.HashingAndEqualityBenchmarks-report.html" />
-    <File Path="docs/benchmarks/results/SharpFFI.Benchmarks.NativeCStringBenchmarks-report-github.md" />
-    <File Path="docs/benchmarks/results/SharpFFI.Benchmarks.NativeCStringBenchmarks-report.csv" />
-    <File Path="docs/benchmarks/results/SharpFFI.Benchmarks.NativeCStringBenchmarks-report.html" />
-    <File Path="docs/benchmarks/results/SharpFFI.Benchmarks.NullTerminatedScanAndDecodeBenchmarks-report-github.md" />
-    <File Path="docs/benchmarks/results/SharpFFI.Benchmarks.NullTerminatedScanAndDecodeBenchmarks-report.csv" />
-    <File Path="docs/benchmarks/results/SharpFFI.Benchmarks.NullTerminatedScanAndDecodeBenchmarks-report.html" />
-    <File Path="docs/benchmarks/results/SharpFFI.Benchmarks.ScopedCStringBenchmarks-report-github.md" />
-    <File Path="docs/benchmarks/results/SharpFFI.Benchmarks.ScopedCStringBenchmarks-report.csv" />
-    <File Path="docs/benchmarks/results/SharpFFI.Benchmarks.ScopedCStringBenchmarks-report.html" />
-    <File Path="docs/benchmarks/results/SharpFFI.Benchmarks.Utf8CharEnumeratorBenchmarks-report-github.md" />
-    <File Path="docs/benchmarks/results/SharpFFI.Benchmarks.Utf8CharEnumeratorBenchmarks-report.csv" />
-    <File Path="docs/benchmarks/results/SharpFFI.Benchmarks.Utf8CharEnumeratorBenchmarks-report.html" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/SharpFFI.Primitives/SharpFFI.Primitives.csproj" />
@@ -41,6 +22,7 @@
     <Project Path="src/SharpFFI.Generators.C/SharpFFI.Generators.C.csproj" />
     <Project Path="src/SharpFFI.Generators.Cpp/SharpFFI.Generators.Cpp.csproj" />
     <Project Path="src/SharpFFI.Generators.CodeFixes/SharpFFI.Generators.CodeFixes.csproj" />
+    <Project Path="src/SharpFFI.Generators.Tests/SharpFFI.Generators.Tests.csproj" />
     <Project Path="src/SharpFFI.Annotations/SharpFFI.Annotations.csproj" />
     <Project Path="src/SharpFFI.Benchmarks/SharpFFI.Benchmarks.csproj" />
   </Folder>

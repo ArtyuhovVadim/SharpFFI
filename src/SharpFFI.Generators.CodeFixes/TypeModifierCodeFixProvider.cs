@@ -3,9 +3,10 @@ using System.Composition;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Editing;
 using SharpFFI.Generators.Core;
+using SharpFFI.Generators.Core.Analyzers;
 
 namespace SharpFFI.Generators.CodeFixes;
 
@@ -13,57 +14,75 @@ namespace SharpFFI.Generators.CodeFixes;
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(TypeModifierCodeFixProvider))]
 public class TypeModifierCodeFixProvider : CodeFixProvider
 {
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(
+    public override ImmutableArray<string> FixableDiagnosticIds { get; } =
+    [
         DiagnosticDescriptors.ForbiddenModifierError.Id,
         DiagnosticDescriptors.RequiredModifierMissingError.Id,
-        DiagnosticDescriptors.EnclosingTypeMustBePartialError.Id);
+        DiagnosticDescriptors.EnclosingTypeMustBePartialError.Id
+    ];
 
     public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
 
     public override async Task RegisterCodeFixesAsync(CodeFixContext context)
     {
         var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        var diagnostic = context.Diagnostics[0];
-        var token = root?.FindToken(diagnostic.Location.SourceSpan.Start);
-        var typeDeclaration = token?.Parent?.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().FirstOrDefault();
-
-        if (typeDeclaration is null || token is not { } modifierOrIdentifierToken)
+        if (root is null)
             return;
 
-        if (diagnostic.Id == DiagnosticDescriptors.ForbiddenModifierError.Id)
+        foreach (var diagnostic in context.Diagnostics)
         {
-            var title = $"Remove '{modifierOrIdentifierToken.ValueText}' modifier";
+            var token = root.FindToken(diagnostic.Location.SourceSpan.Start);
+            if (token.Parent?.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().FirstOrDefault() is not { } typeDeclaration)
+                continue;
+
+            if (diagnostic.Id == DiagnosticDescriptors.ForbiddenModifierError.Id)
+            {
+                if (typeDeclaration.Modifiers.IndexOf(token) < 0)
+                    continue;
+
+                var forbidden = ToDeclarationModifier(token.ValueText);
+                if (forbidden == DeclarationModifiers.None)
+                    continue;
+
+                var title = $"Remove '{token.ValueText}' modifier";
+                context.RegisterCodeFix(
+                    CodeAction.Create(title, ct => UpdateModifiersAsync(context.Document, typeDeclaration, forbidden, add: false, ct), title),
+                    diagnostic);
+                continue;
+            }
+
+            var requiredText = diagnostic.Properties.TryGetValue(AttributeRule.RequiredModifierPropertyName, out var prop) && !string.IsNullOrEmpty(prop)
+                ? prop!
+                : "partial";
+            var required = ToDeclarationModifier(requiredText);
+            var addTitle = $"Add '{requiredText}' modifier";
+
             context.RegisterCodeFix(
-                CodeAction.Create(title, ct => RemoveModifierAsync(context.Document, typeDeclaration, modifierOrIdentifierToken, ct), title),
+                CodeAction.Create(addTitle, ct => UpdateModifiersAsync(context.Document, typeDeclaration, required, add: true, ct), addTitle),
                 diagnostic);
         }
-        else
-        {
-            const string title = "Add 'partial' modifier";
-            context.RegisterCodeFix(
-                CodeAction.Create(title, ct => AddPartialModifierAsync(context.Document, typeDeclaration, ct), title),
-                diagnostic);
-        }
     }
 
-    private static async Task<Document> RemoveModifierAsync(Document document, TypeDeclarationSyntax typeDeclaration, SyntaxToken modifierToken, CancellationToken cancellationToken)
+    private static async Task<Document> UpdateModifiersAsync(
+        Document document,
+        TypeDeclarationSyntax typeDeclaration,
+        DeclarationModifiers modifier,
+        bool add,
+        CancellationToken cancellationToken)
     {
-        var newModifiers = typeDeclaration.Modifiers.Remove(modifierToken);
-        var newTypeDecl = typeDeclaration.WithModifiers(newModifiers);
-
-        var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-        var newRoot = root!.ReplaceNode(typeDeclaration, newTypeDecl);
-        return document.WithSyntaxRoot(newRoot);
+        var editor = await DocumentEditor.CreateAsync(document, cancellationToken).ConfigureAwait(false);
+        var current = editor.Generator.GetModifiers(typeDeclaration);
+        editor.SetModifiers(typeDeclaration, add ? current + modifier : current - modifier);
+        return editor.GetChangedDocument();
     }
 
-    private static async Task<Document> AddPartialModifierAsync(Document document, TypeDeclarationSyntax typeDeclaration, CancellationToken cancellationToken)
+    private static DeclarationModifiers ToDeclarationModifier(string modifierText) => modifierText switch
     {
-        var partialToken = SyntaxFactory.Token(SyntaxKind.PartialKeyword).WithTrailingTrivia(SyntaxFactory.Space);
-        var newModifiers = typeDeclaration.Modifiers.Add(partialToken);
-        var newTypeDecl = typeDeclaration.WithModifiers(newModifiers);
-
-        var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-        var newRoot = root!.ReplaceNode(typeDeclaration, newTypeDecl);
-        return document.WithSyntaxRoot(newRoot);
-    }
+        "partial" => DeclarationModifiers.Partial,
+        "readonly" => DeclarationModifiers.ReadOnly,
+        "ref" => DeclarationModifiers.Ref,
+        "static" => DeclarationModifiers.Static,
+        "unsafe" => DeclarationModifiers.Unsafe,
+        _ => DeclarationModifiers.None
+    };
 }

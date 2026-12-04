@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Text;
+using SharpFFI.Primitives.Utf8;
 
 namespace SharpFFI.Primitives.Utf16;
 
@@ -93,6 +94,18 @@ public readonly unsafe struct Utf16CString :
     }
 
     /// <summary>
+    /// Returns a mutable character span over the string up to the null terminator, or an empty span if <see cref="Pointer"/> is <see langword="null"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Span<char> AsSpan() => new(Pointer, Utf16StringView.GetLength(Pointer));
+
+    /// <summary>
+    /// Returns a read-only character span over the string up to the null terminator, or an empty span if <see cref="Pointer"/> is <see langword="null"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySpan<char> AsReadOnlySpan() => MemoryMarshal.CreateReadOnlySpanFromNullTerminated(Pointer);
+
+    /// <summary>
     /// Creates a mutable <see cref="Utf16StringView"/> over the string up to the null terminator.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -172,6 +185,13 @@ public readonly unsafe struct Utf16CString :
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public override int GetHashCode() => Utf16StringView.GetHashCode(Pointer);
+
+    /// <summary>
+    /// Encodes the null-terminated UTF-16 string into a new managed <see cref="Utf8String"/>.
+    /// </summary>
+    /// <returns>A managed <see cref="Utf8String"/> representing the content, or <see cref="Utf8String.Empty"/> if <see cref="Pointer"/> is <see langword="null"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Utf8String ToUtf8String() => Utf8String.FromUtf16Pointer(Pointer);
 
     /// <summary>
     /// Converts the null-terminated UTF-16 string into a managed <see cref="string"/>.

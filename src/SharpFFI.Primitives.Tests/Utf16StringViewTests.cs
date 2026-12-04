@@ -253,4 +253,26 @@ public unsafe class Utf16StringViewTests
         }
         hashThrew.ShouldBeTrue();
     }
+
+    [Fact]
+    public void IsValidUtf16_DetectsUnpairedSurrogatesAndAcceptsWellFormedSequences()
+    {
+        ReadOnlyUtf16StringView.Empty.IsValidUtf16.ShouldBeTrue();
+        Utf16StringView.Empty.IsValidUtf16.ShouldBeTrue();
+
+        ReadOnlyUtf16StringView.FromString("Hello, Привет! 🚀🎯").IsValidUtf16.ShouldBeTrue();
+
+        char[] loneHigh = ['A', '\uD83D'];
+        Utf16StringView.FromUtf16Span(loneHigh).IsValidUtf16.ShouldBeFalse();
+        ReadOnlyUtf16StringView.FromUtf16Span(loneHigh).IsValidUtf16.ShouldBeFalse();
+
+        char[] loneLow = ['\uDE80', 'B'];
+        ReadOnlyUtf16StringView.FromUtf16Span(loneLow).IsValidUtf16.ShouldBeFalse();
+
+        char[] doubleHighThenLow = ['\uD83D', '\uD83D', '\uDE80'];
+        ReadOnlyUtf16StringView.FromUtf16Span(doubleHighThenLow).IsValidUtf16.ShouldBeFalse();
+
+        char[] validPairThenLoneLow = ['\uD83D', '\uDE80', '\uDC00'];
+        ReadOnlyUtf16StringView.FromUtf16Span(validPairThenLoneLow).IsValidUtf16.ShouldBeFalse();
+    }
 }

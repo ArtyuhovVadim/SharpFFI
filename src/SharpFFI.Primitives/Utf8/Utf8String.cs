@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Text;
 using SharpFFI.Primitives.Helpers;
+using SharpFFI.Primitives.Utf16;
 
 namespace SharpFFI.Primitives.Utf8;
 
@@ -154,6 +155,67 @@ public readonly unsafe struct Utf8String :
     /// <returns>A new <see cref="Utf8String"/> instance.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Utf8String FromUtf8CString(ReadOnlyUtf8CString value) => FromPointer(value.Pointer);
+
+    /// <summary>
+    /// Creates a new <see cref="Utf8String"/> by encoding <paramref name="length"/> UTF-16 characters from the specified pointer.
+    /// </summary>
+    /// <param name="pointer">The pointer to the start of the UTF-16 characters.</param>
+    /// <param name="length">The number of UTF-16 characters to encode.</param>
+    /// <returns>A new <see cref="Utf8String"/> instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is <see langword="null"/> and <paramref name="length"/> is greater than 0.</exception>
+    public static Utf8String FromUtf16PointerLength(char* pointer, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        if (length == 0)
+            return Empty;
+
+        if (pointer is null)
+            throw new ArgumentNullException(nameof(pointer));
+
+        return FromUtf16Span(new ReadOnlySpan<char>(pointer, length));
+    }
+
+    /// <summary>
+    /// Creates a new <see cref="Utf8String"/> by encoding <paramref name="length"/> UTF-16 characters from the specified unmanaged integer pointer.
+    /// </summary>
+    /// <param name="pointer">The pointer to the start of the UTF-16 characters.</param>
+    /// <param name="length">The number of UTF-16 characters to encode.</param>
+    /// <returns>A new <see cref="Utf8String"/> instance.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Utf8String FromUtf16PointerLength(nint pointer, int length) => FromUtf16PointerLength((char*)pointer, length);
+
+    /// <summary>
+    /// Creates a new <see cref="Utf8String"/> by encoding characters from a null-terminated UTF-16 pointer up to the first null character.
+    /// </summary>
+    /// <param name="pointer">The pointer to the null-terminated UTF-16 string.</param>
+    /// <returns>A new <see cref="Utf8String"/> instance, or <see cref="Empty"/> if <paramref name="pointer"/> is <see langword="null"/> or empty.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Utf8String FromUtf16Pointer(char* pointer) => pointer is null ? Empty : FromUtf16Span(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer));
+
+    /// <summary>
+    /// Creates a new <see cref="Utf8String"/> by encoding characters from a null-terminated UTF-16 unmanaged integer pointer up to the first null character.
+    /// </summary>
+    /// <param name="pointer">The pointer to the null-terminated UTF-16 string.</param>
+    /// <returns>A new <see cref="Utf8String"/> instance, or <see cref="Empty"/> if <paramref name="pointer"/> is 0 or empty.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Utf8String FromUtf16Pointer(nint pointer) => FromUtf16Pointer((char*)pointer);
+
+    /// <summary>
+    /// Creates a new <see cref="Utf8String"/> by encoding a <see cref="Utf16CString"/> up to its null terminator.
+    /// </summary>
+    /// <param name="value">The null-terminated UTF-16 C string to encode.</param>
+    /// <returns>A new <see cref="Utf8String"/> instance.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Utf8String FromUtf16CString(Utf16CString value) => FromUtf16Pointer(value.Pointer);
+
+    /// <summary>
+    /// Creates a new <see cref="Utf8String"/> by encoding a <see cref="ReadOnlyUtf16CString"/> up to its null terminator.
+    /// </summary>
+    /// <param name="value">The read-only null-terminated UTF-16 C string to encode.</param>
+    /// <returns>A new <see cref="Utf8String"/> instance.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Utf8String FromUtf16CString(ReadOnlyUtf16CString value) => FromUtf16Pointer(value.Pointer);
 
     /// <summary>
     /// Creates a new <see cref="Utf8String"/> of a specific byte length and initializes it after allocation using the specified callback.
@@ -345,6 +407,13 @@ public readonly unsafe struct Utf8String :
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => System.Text.Unicode.Utf8.IsValid(Span);
     }
+
+    /// <summary>
+    /// Returns a read-only span over the UTF-8 bytes of this string (excluding the trailing null terminator).
+    /// </summary>
+    /// <returns>A read-only span over this string's UTF-8 bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySpan<byte> AsReadOnlySpan() => Span;
 
     /// <summary>
     /// Returns a <see cref="ReadOnlyUtf8StringView"/> over the content of this string (excluding the trailing null terminator).
@@ -606,10 +675,4 @@ public readonly unsafe struct Utf8String :
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static implicit operator ReadOnlySpan<byte>(Utf8String value) => value.Span;
-
-    /// <summary>
-    /// Explicitly encodes a managed UTF-16 <see cref="string"/> into a <see cref="Utf8String"/>.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static explicit operator Utf8String(string value) => FromString(value);
 }

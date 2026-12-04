@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using SharpFFI.Primitives.Utf8;
 
 #pragma warning disable CS0809
 
@@ -112,6 +113,26 @@ public unsafe ref struct Utf16ScopedCString :
         return AllocateFromUtf8(value);
     }
 
+    /// <summary>
+    /// Decodes a <see cref="ReadOnlyUtf8CString"/> into UTF-16, preserving <see cref="Null"/> when <paramref name="value"/> is null.
+    /// </summary>
+    /// <param name="value">The null-terminated UTF-8 C string to decode.</param>
+    /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
+    /// <returns>A new <see cref="Utf16ScopedCString"/>, or <see cref="Null"/> if <paramref name="value"/> is null.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Utf16ScopedCString FromUtf8CString(ReadOnlyUtf8CString value, Span<char> pinnedBuffer = default) =>
+        value.IsNull ? Null : FromUtf8Span(value.AsReadOnlySpan(), pinnedBuffer);
+
+    /// <summary>
+    /// Decodes a <see cref="Utf8CString"/> into UTF-16, preserving <see cref="Null"/> when <paramref name="value"/> is null.
+    /// </summary>
+    /// <param name="value">The null-terminated UTF-8 C string to decode.</param>
+    /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
+    /// <returns>A new <see cref="Utf16ScopedCString"/>, or <see cref="Null"/> if <paramref name="value"/> is null.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Utf16ScopedCString FromUtf8CString(Utf8CString value, Span<char> pinnedBuffer = default) =>
+        value.IsNull ? Null : FromUtf8Span(value.AsReadOnlySpan(), pinnedBuffer);
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Utf16ScopedCString AllocateFromUtf16(ReadOnlySpan<char> value)
     {
@@ -210,6 +231,12 @@ public unsafe ref struct Utf16ScopedCString :
     }
 
     /// <summary>
+    /// Returns a read-only span over the UTF-16 characters of this string (excluding the null terminator).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly ReadOnlySpan<char> AsReadOnlySpan() => Span;
+
+    /// <summary>
     /// Returns a <see cref="ReadOnlyUtf16StringView"/> representing the content of this string (excluding the null terminator).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -272,6 +299,13 @@ public unsafe ref struct Utf16ScopedCString :
         if (other._pointer is null) return 1;
         return AsReadOnlyView().CompareTo(other.AsReadOnlyView());
     }
+
+    /// <summary>
+    /// Encodes this UTF-16 string into a new managed <see cref="Utf8String"/>.
+    /// </summary>
+    /// <returns>A managed <see cref="Utf8String"/> representing the content.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly Utf8String ToUtf8String() => Utf8String.FromUtf16Span(Span);
 
     /// <summary>
     /// Converts this UTF-16 string into a managed <see cref="string"/>.

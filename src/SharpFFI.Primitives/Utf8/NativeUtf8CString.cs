@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Text;
+using SharpFFI.Primitives.Utf16;
 
 namespace SharpFFI.Primitives.Utf8;
 
@@ -96,6 +97,128 @@ public sealed unsafe class NativeUtf8CString :
 
         return result;
     }
+
+    /// <summary>
+    /// Creates a new <see cref="NativeUtf8CString"/> by copying <paramref name="length"/> UTF-8 bytes from the specified pointer.
+    /// </summary>
+    /// <param name="pointer">The pointer to the start of the UTF-8 bytes.</param>
+    /// <param name="length">The number of bytes to copy.</param>
+    /// <returns>A new <see cref="NativeUtf8CString"/> containing the null-terminated UTF-8 bytes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is <see langword="null"/> and <paramref name="length"/> is greater than 0.</exception>
+    public static NativeUtf8CString FromPointerLength(byte* pointer, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        if (length == 0)
+            return FromUtf8Span(default);
+
+        if (pointer is null)
+            throw new ArgumentNullException(nameof(pointer));
+
+        return FromUtf8Span(new ReadOnlySpan<byte>(pointer, length));
+    }
+
+    /// <summary>
+    /// Creates a new <see cref="NativeUtf8CString"/> by copying <paramref name="length"/> UTF-8 bytes from an unmanaged integer pointer.
+    /// </summary>
+    /// <param name="pointer">The pointer to the start of the UTF-8 bytes.</param>
+    /// <param name="length">The number of bytes to copy.</param>
+    /// <returns>A new <see cref="NativeUtf8CString"/> containing the null-terminated UTF-8 bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static NativeUtf8CString FromPointerLength(nint pointer, int length) => FromPointerLength((byte*)pointer, length);
+
+    /// <summary>
+    /// Creates a new <see cref="NativeUtf8CString"/> by copying a null-terminated UTF-8 pointer (treats <see langword="null"/> as empty).
+    /// </summary>
+    /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
+    /// <returns>A new <see cref="NativeUtf8CString"/> containing the null-terminated UTF-8 bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static NativeUtf8CString FromPointer(byte* pointer) => pointer is null ? FromUtf8Span(default) : FromUtf8Span(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer));
+
+    /// <summary>
+    /// Creates a new <see cref="NativeUtf8CString"/> by copying a null-terminated UTF-8 unmanaged integer pointer (treats <c>0</c> as empty).
+    /// </summary>
+    /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
+    /// <returns>A new <see cref="NativeUtf8CString"/> containing the null-terminated UTF-8 bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static NativeUtf8CString FromPointer(nint pointer) => FromPointer((byte*)pointer);
+
+    /// <summary>
+    /// Creates a new <see cref="NativeUtf8CString"/> by copying a <see cref="Utf8CString"/> into native memory.
+    /// </summary>
+    /// <param name="value">The null-terminated UTF-8 C string to copy.</param>
+    /// <returns>A new <see cref="NativeUtf8CString"/> containing the null-terminated UTF-8 bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static NativeUtf8CString FromUtf8CString(Utf8CString value) => FromPointer(value.Pointer);
+
+    /// <summary>
+    /// Creates a new <see cref="NativeUtf8CString"/> by copying a <see cref="ReadOnlyUtf8CString"/> into native memory.
+    /// </summary>
+    /// <param name="value">The read-only null-terminated UTF-8 C string to copy.</param>
+    /// <returns>A new <see cref="NativeUtf8CString"/> containing the null-terminated UTF-8 bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static NativeUtf8CString FromUtf8CString(ReadOnlyUtf8CString value) => FromPointer(value.Pointer);
+
+    /// <summary>
+    /// Creates a new <see cref="NativeUtf8CString"/> by encoding <paramref name="length"/> UTF-16 characters from the specified pointer.
+    /// </summary>
+    /// <param name="pointer">The pointer to the start of the UTF-16 characters.</param>
+    /// <param name="length">The number of UTF-16 characters to encode.</param>
+    /// <returns>A new <see cref="NativeUtf8CString"/> containing the null-terminated UTF-8 bytes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is <see langword="null"/> and <paramref name="length"/> is greater than 0.</exception>
+    public static NativeUtf8CString FromUtf16PointerLength(char* pointer, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        if (length == 0)
+            return FromUtf16Span(default);
+
+        if (pointer is null)
+            throw new ArgumentNullException(nameof(pointer));
+
+        return FromUtf16Span(new ReadOnlySpan<char>(pointer, length));
+    }
+
+    /// <summary>
+    /// Creates a new <see cref="NativeUtf8CString"/> by encoding <paramref name="length"/> UTF-16 characters from an unmanaged integer pointer.
+    /// </summary>
+    /// <param name="pointer">The pointer to the start of the UTF-16 characters.</param>
+    /// <param name="length">The number of UTF-16 characters to encode.</param>
+    /// <returns>A new <see cref="NativeUtf8CString"/> containing the null-terminated UTF-8 bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static NativeUtf8CString FromUtf16PointerLength(nint pointer, int length) => FromUtf16PointerLength((char*)pointer, length);
+
+    /// <summary>
+    /// Creates a new <see cref="NativeUtf8CString"/> by encoding a null-terminated UTF-16 pointer (treats <see langword="null"/> as empty).
+    /// </summary>
+    /// <param name="pointer">The pointer to the null-terminated UTF-16 string.</param>
+    /// <returns>A new <see cref="NativeUtf8CString"/> containing the null-terminated UTF-8 bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static NativeUtf8CString FromUtf16Pointer(char* pointer) => pointer is null ? FromUtf16Span(default) : FromUtf16Span(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer));
+
+    /// <summary>
+    /// Creates a new <see cref="NativeUtf8CString"/> by encoding a null-terminated UTF-16 unmanaged integer pointer (treats <c>0</c> as empty).
+    /// </summary>
+    /// <param name="pointer">The pointer to the null-terminated UTF-16 string.</param>
+    /// <returns>A new <see cref="NativeUtf8CString"/> containing the null-terminated UTF-8 bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static NativeUtf8CString FromUtf16Pointer(nint pointer) => FromUtf16Pointer((char*)pointer);
+
+    /// <summary>
+    /// Creates a new <see cref="NativeUtf8CString"/> by encoding a <see cref="Utf16CString"/> into native UTF-8 memory.
+    /// </summary>
+    /// <param name="value">The null-terminated UTF-16 C string to encode.</param>
+    /// <returns>A new <see cref="NativeUtf8CString"/> containing the null-terminated UTF-8 bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static NativeUtf8CString FromUtf16CString(Utf16CString value) => FromUtf16Pointer(value.Pointer);
+
+    /// <summary>
+    /// Creates a new <see cref="NativeUtf8CString"/> by encoding a <see cref="ReadOnlyUtf16CString"/> into native UTF-8 memory.
+    /// </summary>
+    /// <param name="value">The read-only null-terminated UTF-16 C string to encode.</param>
+    /// <returns>A new <see cref="NativeUtf8CString"/> containing the null-terminated UTF-8 bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static NativeUtf8CString FromUtf16CString(ReadOnlyUtf16CString value) => FromUtf16Pointer(value.Pointer);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -198,6 +321,12 @@ public sealed unsafe class NativeUtf8CString :
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => Length == 0;
     }
+
+    /// <summary>
+    /// Returns a read-only span over the UTF-8 bytes of this string (excluding the null terminator).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySpan<byte> AsReadOnlySpan() => Span;
 
     /// <summary>
     /// Returns a <see cref="ReadOnlyUtf8StringView"/> representing the content of this string (excluding the null terminator).

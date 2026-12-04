@@ -5,7 +5,7 @@
 ## Архитектурные принципы производительности
 
 * **Глобальный `[module: SkipLocalsInit]` и тонкие фасады**: сборка скомпилирована без автоматического обнуления стековых фреймов (`localsinit = false`), горячие пути оформлены компактными `[AggressiveInlining]` методами, а холодные ветки с `stackalloc` / `ArrayPool` вынесены в `[NoInlining]` хелперы (`SharpFFI.Primitives.Helpers`).
-* **Безвиртуальное транскодирование UTF-8 ↔ UTF-16 (`0 B` GC)**: все пути кодирования, декодирования и форматирования (`ScopedCString`, `Native*CString`, `Utf8String`, `Utf8FormatHelper`, `Utf8CaseHelper`, `Utf8ComparisonHelper`) используют статические методы `System.Text.Unicode.Utf8.FromUtf16` / `Utf8.ToUtf16` без `callvirt` и без скрытых аллокаций `EncoderNLS` / `DecoderNLS` при нехватке целевого буфера.
+* **Безвиртуальное транскодирование UTF-8 ↔ UTF-16 (`0 B` GC)**: все пути кодирования, декодирования и форматирования (`ScopedCString`, `Native*CString`, `Utf8String`, `InlineCStringHelper`, `Utf8FormatHelper`, `Utf8CaseHelper`, `Utf8ComparisonHelper`) используют статические методы `System.Text.Unicode.Utf8.FromUtf16` / `Utf8.ToUtf16` без `callvirt` и без скрытых аллокаций `EncoderNLS` / `DecoderNLS` при нехватке целевого буфера.
 * **Каскадная SIMD-векторизация**:
   * `Utf8LineHelper` (`EnumerateLines`): трёхступенчатый поиск переводов строк (`\r\n`, `\r`, `\n`, `\f`, `U+0085`, `U+2028`, `U+2029`) на `Vector512<byte>` (`>= 66 B`) → `Vector256<byte>` (`>= 34 B`) → `Vector128<byte>` (`>= 18 B`) с упреждающим 3-байтовым окном без выхода из SIMD на типографике `0xC2` / `0xE2`.
   * `Utf8WhiteSpaceHelper`: суженный `SearchValues<byte>` по 10 ведущим байтам пробелов Unicode с `O(1)` проверкой печатных ASCII-краёв в `Trim*`.

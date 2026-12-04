@@ -1,11 +1,11 @@
-﻿using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using SharpFFI.Primitives.Helpers;
 
 namespace SharpFFI.Primitives.Collections;
 
 /// <summary>
-/// Defines a fixed-capacity inline buffer for <see cref="InlineList{TItem, TBuffer}"/>.
+/// Defines a fixed-capacity contiguous inline buffer.
 /// </summary>
 /// <typeparam name="TSelf">The implementing buffer struct type.</typeparam>
 /// <typeparam name="TItem">The element type.</typeparam>
@@ -17,7 +17,7 @@ namespace SharpFFI.Primitives.Collections;
 /// <item><description>Read-only accessors take <c>ref readonly TSelf</c> to reject rvalue temporaries while avoiding defensive copies.</description></item>
 /// </list>
 /// </remarks>
-public interface IInlineArray<TSelf, TItem> where TSelf : struct, IInlineArray<TSelf, TItem>
+public interface IInlineBuffer<TSelf, TItem> where TSelf : struct, IInlineBuffer<TSelf, TItem>
 {
     /// <summary>
     /// Gets the fixed capacity of the buffer, in elements.
