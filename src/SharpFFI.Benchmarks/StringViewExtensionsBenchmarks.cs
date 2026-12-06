@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Text;
 using BenchmarkDotNet.Attributes;
 using SharpFFI.Primitives.Utf16;
@@ -9,237 +8,305 @@ namespace SharpFFI.Benchmarks;
 [MemoryDiagnoser]
 public class StringViewExtensionsBenchmarks
 {
-    private static readonly SearchValues<byte> SeparatorsSearchValues = SearchValues.Create(",;|"u8);
+    private const int BatchSize = 64;
 
-    private byte[] _utf8AsciiTrimInput = null!;
-    private byte[] _utf8UnicodeTrimInput = null!;
-    private string _utf16AsciiTrimInput = null!;
-    private string _utf16UnicodeTrimInput = null!;
+    private byte[] _utf8CleanAscii129 = null!;
+    private byte[] _utf8AsciiTrim137 = null!;
+    private byte[] _utf8UnicodeTrim195 = null!;
+    private byte[][] _utf8TrimBatch64 = null!;
+    private string[] _utf16TrimBatch64 = null!;
 
-    private byte[] _utf8AsciiA = null!;
-    private byte[] _utf8AsciiBEqual = null!;
-    private byte[] _utf8AsciiBIgnoreCase = null!;
-    private byte[] _utf8AsciiPrefixUpper = null!;
-    private byte[] _utf8AsciiNeedleExact = null!;
-    private byte[] _utf8AsciiNeedleUpper = null!;
+    private byte[] _utf8Ascii129 = null!;
+    private byte[] _utf8Ascii129Upper = null!;
+    private byte[] _utf8Ascii257A = null!;
+    private byte[] _utf8Ascii257BLateMismatch = null!;
+    private byte[] _utf8HttpKebabA = null!;
+    private byte[] _utf8HttpKebabBUpperLateDiff = null!;
+    private byte[] _utf8SharedPrefix257A = null!;
+    private byte[] _utf8SharedPrefix257BLateDiff = null!;
 
-    private string _strCyrillicA = null!;
-    private string _strCyrillicBIgnoreCase = null!;
-    private byte[] _utf8CyrillicA = null!;
-    private byte[] _utf8CyrillicBIgnoreCase = null!;
-    private byte[] _utf8CyrillicPrefixUpper = null!;
-    private byte[] _utf8CyrillicNeedleUpper = null!;
+    private string _strCyrillic95A = null!;
+    private string _strCyrillic95BLateMismatch = null!;
+    private byte[] _utf8Cyrillic190A = null!;
+    private byte[] _utf8Cyrillic190BLateMismatch = null!;
 
-    private byte[] _utf8CsvInput = null!;
-    private string _utf16CsvInput = null!;
-
-    private byte[] _utf8AsciiWsAtEnd = null!;
-    private byte[] _utf8CyrillicWsAtEnd = null!;
     private byte[] _utf8MixedHttp512 = null!;
-    private byte[] _destBytes = null!;
+    private byte[] _utf8LargeDoc4KB = null!;
+    private byte[] _utf8CyrillicPrefix15LateMismatch = null!;
+    private byte[] _utf8CyrillicSuffix15LateMismatch = null!;
+
+    private byte[] _utf8AsciiFalseLeads257 = null!;
+    private byte[] _utf8AsciiNeedle13Upper = null!;
+    private byte[] _utf8CyrillicNeedle9Upper = null!;
+
+    private byte[] _utf8SingleSpaceCsv = null!;
+    private string _utf16MixedCsv = null!;
+    private byte[] _utf8MixedCsv = null!;
+
+    private byte[] _utf8CyrillicWsLate193 = null!;
+    private byte[] _destBytes512 = null!;
+    private byte[] _destBytes120 = null!;
+    private byte[] _destBytes16 = null!;
+
+    private char[] _utf16Ascii257 = null!;
+    private char[] _utf16ValidSurrogates257 = null!;
+    private char[] _utf16LoneSurrogateLate257 = null!;
 
     [GlobalSetup]
     public void Setup()
     {
-        var coreAscii = TestData.GetString(128, Charset.Ascii);
-        var coreCyrillic = TestData.GetString(96, Charset.Cyrillic); // 96 chars = 192 UTF-8 bytes (<= 256B stackalloc threshold)
+        var coreAscii129 = TestData.GetString(129, Charset.Ascii);
+        var coreCyrillic95 = TestData.GetString(95, Charset.Cyrillic); // 95 chars = 190 UTF-8 bytes
 
-        _utf16AsciiTrimInput = "    \t\r\n " + coreAscii + " \r\n\t    ";
-        _utf8AsciiTrimInput = Encoding.UTF8.GetBytes(_utf16AsciiTrimInput);
+        _utf8CleanAscii129 = Encoding.UTF8.GetBytes(coreAscii129);
+        _utf8AsciiTrim137 = Encoding.UTF8.GetBytes("   \t\n" + coreAscii129 + "\r\n ");
+        _utf8UnicodeTrim195 = Encoding.UTF8.GetBytes("\u00A0\u2003" + coreCyrillic95[..93] + "\u3000 ");
 
-        _utf16UnicodeTrimInput = "\u00A0\u2003\u3000 " + coreCyrillic + " \u3000\u2003\u00A0";
-        _utf8UnicodeTrimInput = Encoding.UTF8.GetBytes(_utf16UnicodeTrimInput);
-
-        _utf8AsciiA = Encoding.UTF8.GetBytes(coreAscii);
-        _utf8AsciiBEqual = (byte[])_utf8AsciiA.Clone();
-        _utf8AsciiBIgnoreCase = Encoding.UTF8.GetBytes(coreAscii.ToUpperInvariant());
-        _utf8AsciiPrefixUpper = Encoding.UTF8.GetBytes(coreAscii[..12].ToUpperInvariant());
-        _utf8AsciiNeedleExact = Encoding.UTF8.GetBytes(coreAscii.Substring(96, 12));
-        _utf8AsciiNeedleUpper = Encoding.UTF8.GetBytes(coreAscii.Substring(96, 12).ToUpperInvariant());
-
-        _strCyrillicA = coreCyrillic;
-        _strCyrillicBIgnoreCase = coreCyrillic.ToUpperInvariant();
-        _utf8CyrillicA = Encoding.UTF8.GetBytes(_strCyrillicA);
-        _utf8CyrillicBIgnoreCase = Encoding.UTF8.GetBytes(_strCyrillicBIgnoreCase);
-        _utf8CyrillicPrefixUpper = Encoding.UTF8.GetBytes(coreCyrillic[..8].ToUpperInvariant());
-        _utf8CyrillicNeedleUpper = Encoding.UTF8.GetBytes(coreCyrillic.Substring(64, 8).ToUpperInvariant());
-
-        _utf16CsvInput = " alpha , beta , , gamma , delta , epsilon , zeta , eta , theta , iota , kappa ";
-        _utf8CsvInput = Encoding.UTF8.GetBytes(_utf16CsvInput);
-
-        _utf8AsciiWsAtEnd = Encoding.UTF8.GetBytes(coreAscii + "\u2003");
-        _utf8CyrillicWsAtEnd = Encoding.UTF8.GetBytes(coreCyrillic + "\u2003");
-        _utf8MixedHttp512 = Encoding.UTF8.GetBytes(
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nX-Payload: " + coreCyrillic + " \uD83D\uDE80\uD83D\uDD25\uD83C\uDF89 " + coreCyrillic);
-        _destBytes = new byte[512];
-    }
-
-    // --- a) Trim: ASCII vs Unicode whitespace vs ReadOnlySpan<char>.Trim ---
-
-    [Benchmark]
-    public int Utf8_Trim_AsciiWhitespace()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8AsciiTrimInput).Trim().Length;
-
-    [Benchmark]
-    public int Utf8_Trim_UnicodeWhitespace()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8UnicodeTrimInput).Trim().Length;
-
-    [Benchmark]
-    public int Utf16_Trim_UnicodeWhitespace()
-        => ReadOnlyUtf16StringView.FromUtf16Span(_utf16UnicodeTrimInput).Trim().Length;
-
-    [Benchmark]
-    public int Baseline_SpanChar_Trim_AsciiWhitespace()
-        => _utf16AsciiTrimInput.AsSpan().Trim().Length;
-
-    [Benchmark]
-    public int Baseline_SpanChar_Trim_UnicodeWhitespace()
-        => _utf16UnicodeTrimInput.AsSpan().Trim().Length;
-
-    // --- b) StringComparison: Ordinal vs OrdinalIgnoreCase (ASCII vs Cyrillic) ---
-
-    [Benchmark]
-    public bool Utf8_SequenceEqual_Ascii()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8AsciiA).SequenceEqual(_utf8AsciiBEqual);
-
-    [Benchmark]
-    public bool Utf8_Equals_Ordinal_Ascii()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8AsciiA).Equals(_utf8AsciiBEqual, StringComparison.Ordinal);
-
-    [Benchmark]
-    public bool Utf8_Equals_OrdinalIgnoreCase_Ascii()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8AsciiA).Equals(_utf8AsciiBIgnoreCase, StringComparison.OrdinalIgnoreCase);
-
-    [Benchmark]
-    public bool Utf8_Equals_OrdinalIgnoreCase_Cyrillic()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8CyrillicA).Equals(_utf8CyrillicBIgnoreCase, StringComparison.OrdinalIgnoreCase);
-
-    [Benchmark]
-    public bool Utf16_Equals_OrdinalIgnoreCase_Cyrillic()
-        => ReadOnlyUtf16StringView.FromUtf16Span(_strCyrillicA).Equals(_strCyrillicBIgnoreCase.AsSpan(), StringComparison.OrdinalIgnoreCase);
-
-    [Benchmark]
-    public int Utf8_CompareTo_OrdinalIgnoreCase_Ascii()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8AsciiA).CompareTo(_utf8AsciiBIgnoreCase, StringComparison.OrdinalIgnoreCase);
-
-    [Benchmark]
-    public bool Utf8_StartsWith_OrdinalIgnoreCase_Ascii()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8AsciiA).StartsWith(_utf8AsciiPrefixUpper, StringComparison.OrdinalIgnoreCase);
-
-    [Benchmark]
-    public bool Utf8_StartsWith_OrdinalIgnoreCase_Cyrillic()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8CyrillicA).StartsWith(_utf8CyrillicPrefixUpper, StringComparison.OrdinalIgnoreCase);
-
-    [Benchmark]
-    public int Utf8_IndexOf_Ordinal_Ascii()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8AsciiA).IndexOf(_utf8AsciiNeedleExact, StringComparison.Ordinal);
-
-    [Benchmark]
-    public int Utf8_IndexOf_OrdinalIgnoreCase_Ascii()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8AsciiA).IndexOf(_utf8AsciiNeedleUpper, StringComparison.OrdinalIgnoreCase);
-
-    [Benchmark]
-    public bool Utf8_Contains_OrdinalIgnoreCase_Cyrillic()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8CyrillicA).Contains(_utf8CyrillicNeedleUpper, StringComparison.OrdinalIgnoreCase);
-
-    // --- c) Split & SplitAny ---
-
-    [Benchmark]
-    public int Utf8_SplitEnumerator_Byte()
-    {
-        var view = ReadOnlyUtf8StringView.FromUtf8Span(_utf8CsvInput);
-        int totalLen = 0;
-        foreach (Range r in view.Split((byte)','))
+        // 64-item shuffled heterogeneous Trim batch (clean, single-space, multi-ASCII-ws, Unicode-ws, all-ws, empty)
+        _utf8TrimBatch64 = new byte[BatchSize][];
+        _utf16TrimBatch64 = new string[BatchSize];
+        uint rng = 0xA5A5F00Du;
+        for (int i = 0; i < BatchSize; i++)
         {
-            totalLen += r.End.Value - r.Start.Value;
+            rng ^= rng << 13;
+            rng ^= rng >> 17;
+            rng ^= rng << 5;
+
+            int coreLen = 5 + (int)(rng % 67);
+            string core = (rng & 4) == 0
+                ? TestData.GetString(coreLen, Charset.Ascii)
+                : TestData.GetString(coreLen / 2 + 1, Charset.Cyrillic);
+
+            string item = (rng % 6) switch
+            {
+                0 => core, // Clean both ends
+                1 => " " + core + " ", // Single ASCII space
+                2 => "   \t\r\n" + core + " \n\t  ", // Multi-ASCII whitespace
+                3 => "\u00A0\u2003" + core + "\u202F\u3000", // Multi-byte Unicode whitespace
+                4 => "   " + core, // Leading whitespace only, clean tail
+                _ => (i & 1) == 0 ? string.Empty : " \t\u00A0\u2003 ", // Empty or all-whitespace
+            };
+
+            _utf16TrimBatch64[i] = item;
+            _utf8TrimBatch64[i] = Encoding.UTF8.GetBytes(item);
         }
-        return totalLen;
+
+        _utf8Ascii129 = Encoding.UTF8.GetBytes(coreAscii129);
+        _utf8Ascii129Upper = Encoding.UTF8.GetBytes(coreAscii129.ToUpperInvariant());
+
+        // 257-byte late mismatch [256]: 200 identical bytes + 56 opposite-case ASCII letters + final byte mismatch
+        var prefix200 = TestData.GetString(200, Charset.Ascii);
+        const string letters56 = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcd";
+        _utf8Ascii257A = Encoding.UTF8.GetBytes(prefix200 + letters56 + "x");
+        _utf8Ascii257BLateMismatch = Encoding.UTF8.GetBytes(prefix200 + letters56.ToUpperInvariant() + "y");
+
+        // HTTP/kebab-case header with frequent single-byte separators ('-', ':', ' ', ';', '=') + late mismatch
+        const string kebabBase = "x-amz-server-side-encryption-customer-algorithm: aes256-gcm-sha384; x-request-mode=strict-validation-v2; cache-control=no-transform-";
+        _utf8HttpKebabA = Encoding.UTF8.GetBytes(kebabBase + "a");
+        _utf8HttpKebabBUpperLateDiff = Encoding.UTF8.GetBytes(kebabBase.ToUpperInvariant() + "b");
+
+        // 250 shared identical bytes + 6 case-differing letters + mismatch at [256]
+        var shared250 = TestData.GetString(250, Charset.Ascii);
+        _utf8SharedPrefix257A = Encoding.UTF8.GetBytes(shared250 + "abcdefg");
+        _utf8SharedPrefix257BLateDiff = Encoding.UTF8.GetBytes(shared250 + "ABCDEFz");
+
+        // Cyrillic 95 chars (190 B): opposite case for 94 chars, mismatch at final [94]th char
+        _strCyrillic95A = coreCyrillic95[..94] + "а";
+        _strCyrillic95BLateMismatch = coreCyrillic95[..94].ToUpperInvariant() + "я";
+        _utf8Cyrillic190A = Encoding.UTF8.GetBytes(_strCyrillic95A);
+        _utf8Cyrillic190BLateMismatch = Encoding.UTF8.GetBytes(_strCyrillic95BLateMismatch);
+
+        _utf8MixedHttp512 = Encoding.UTF8.GetBytes(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nX-Payload: " + coreCyrillic95 + " \uD83D\uDE80\uD83D\uDD25\uD83C\uDF89 " + coreCyrillic95);
+
+        // > 4 KB mixed UTF-8 document with 15-char Cyrillic+Emoji prefix & suffix failing on the final character
+        var body4KB = string.Concat(Enumerable.Repeat("Segment_Привет_世界_\uD83D\uDE80\uD83D\uDD25_0123456789;", 90));
+        const string docPrefix = "🚀ЗаголовокДок_А";
+        const string docSuffix = "_ПодвалДок🎉Конец";
+        _utf8LargeDoc4KB = Encoding.UTF8.GetBytes(docPrefix + body4KB + docSuffix);
+        _utf8CyrillicPrefix15LateMismatch = Encoding.UTF8.GetBytes("🚀ЗАГОЛОВОКДОК_Б");
+        _utf8CyrillicSuffix15LateMismatch = Encoding.UTF8.GetBytes("_ПОДВАЛДОК🎉КОНЕЧ");
+
+        // IndexOf with frequent false-positive lead letters ('s'/'S') before matching at index 244 of 257
+        var falseLeads = string.Concat(Enumerable.Repeat("s_skip_S_hit_", 19))[..244];
+        _utf8AsciiFalseLeads257 = Encoding.UTF8.GetBytes(falseLeads + "sharpffi_end!");
+        _utf8AsciiNeedle13Upper = Encoding.UTF8.GetBytes("SHARPFFI_END!");
+        _utf8CyrillicNeedle9Upper = Encoding.UTF8.GetBytes(coreCyrillic95.Substring(80, 9).ToUpperInvariant());
+
+        _utf8SingleSpaceCsv = Encoding.UTF8.GetBytes(" alpha , beta , , gamma , delta , epsilon , zeta , eta , theta , iota , kappa ");
+        _utf16MixedCsv = "alpha, beta ,  ,\tgamma\u00A0,clean_token, \u2003delta ,epsilon,  zeta\r\n,eta,\u3000,theta_end";
+        _utf8MixedCsv = Encoding.UTF8.GetBytes(_utf16MixedCsv);
+
+        _utf8CyrillicWsLate193 = Encoding.UTF8.GetBytes(coreCyrillic95 + "\u2003");
+        _destBytes512 = new byte[512];
+        _destBytes120 = new byte[120]; // >= 95 chars, but < 190 UTF-8 bytes!
+        _destBytes16 = new byte[16];   // < 95 chars
+
+        _utf16Ascii257 = TestData.GetString(257, Charset.Ascii).ToCharArray();
+        _utf16ValidSurrogates257 = TestData.GetString(257, Charset.MixedUnicode).ToCharArray();
+        _utf16LoneSurrogateLate257 = (char[])_utf16ValidSurrogates257.Clone();
+        // Place an unpaired high surrogate right near the end [254] followed by ASCII '!'
+        _utf16LoneSurrogateLate257[253] = 'A';
+        _utf16LoneSurrogateLate257[254] = '\uD83D';
+        _utf16LoneSurrogateLate257[255] = '!';
+        _utf16LoneSurrogateLate257[256] = 'Z';
+    }
+
+    // --- a) Trim: Clean vs Padded vs 64-Item Heterogeneous Batch ---
+
+    [Benchmark]
+    public int Utf8_Trim_CleanAscii_129()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8CleanAscii129).Trim().Length;
+
+    [Benchmark]
+    public int Utf8_Trim_AsciiWhitespace_137()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8AsciiTrim137).Trim().Length;
+
+    [Benchmark]
+    public int Utf8_Trim_UnicodeWhitespace_195()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8UnicodeTrim195).Trim().Length;
+
+    [Benchmark]
+    public int Utf8_Trim_Batch64_Heterogeneous()
+    {
+        var batch = _utf8TrimBatch64;
+        int total = 0;
+        for (int i = 0; i < batch.Length; i++)
+        {
+            total += ReadOnlyUtf8StringView.FromUtf8Span(batch[i]).Trim().Length;
+        }
+
+        return total;
     }
 
     [Benchmark]
-    public int Utf8_SplitRanges_TrimAndRemoveEmpty()
+    public int Baseline_SpanChar_Trim_Batch64_Heterogeneous()
+    {
+        var batch = _utf16TrimBatch64;
+        int total = 0;
+        for (int i = 0; i < batch.Length; i++)
+        {
+            total += batch[i].AsSpan().Trim().Length;
+        }
+
+        return total;
+    }
+
+    // --- b) StringComparison: Full Match vs Late [N-1] Mismatch, Kebab Headers & 4KB Affixes ---
+
+    [Benchmark]
+    public bool Utf8_Equals_OrdinalIgnoreCase_Ascii_129()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8Ascii129).Equals(_utf8Ascii129Upper, StringComparison.OrdinalIgnoreCase);
+
+    [Benchmark]
+    public bool Utf8_Equals_OrdinalIgnoreCase_LateMismatch_257()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8Ascii257A).Equals(_utf8Ascii257BLateMismatch, StringComparison.OrdinalIgnoreCase);
+
+    [Benchmark]
+    public bool Utf8_Equals_OrdinalIgnoreCase_Cyrillic_LateMismatch()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8Cyrillic190A).Equals(_utf8Cyrillic190BLateMismatch, StringComparison.OrdinalIgnoreCase);
+
+    [Benchmark]
+    public bool Utf16_Equals_OrdinalIgnoreCase_Cyrillic_LateMismatch()
+        => ReadOnlyUtf16StringView.FromUtf16Span(_strCyrillic95A).Equals(_strCyrillic95BLateMismatch.AsSpan(), StringComparison.OrdinalIgnoreCase);
+
+    [Benchmark]
+    public int Utf8_CompareTo_OrdinalIgnoreCase_Ascii_Contiguous_129()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8Ascii129).CompareTo(_utf8Ascii129Upper, StringComparison.OrdinalIgnoreCase);
+
+    [Benchmark]
+    public int Utf8_CompareTo_OrdinalIgnoreCase_HttpHeaders_Kebab_135()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8HttpKebabA).CompareTo(_utf8HttpKebabBUpperLateDiff, StringComparison.OrdinalIgnoreCase);
+
+    [Benchmark]
+    public int Utf8_CompareTo_OrdinalIgnoreCase_SharedPrefix_LateDiff_257()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8SharedPrefix257A).CompareTo(_utf8SharedPrefix257BLateDiff, StringComparison.OrdinalIgnoreCase);
+
+    [Benchmark]
+    public bool Utf8_StartsWith_OrdinalIgnoreCase_MixedUtf8_AsciiPrefix()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8MixedHttp512).StartsWith("http/1.1 200 "u8, StringComparison.OrdinalIgnoreCase);
+
+    [Benchmark]
+    public bool Utf8_StartsWith_OrdinalIgnoreCase_Large4KB_CyrillicLateMismatch()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8LargeDoc4KB).StartsWith(_utf8CyrillicPrefix15LateMismatch, StringComparison.OrdinalIgnoreCase);
+
+    [Benchmark]
+    public bool Utf8_EndsWith_OrdinalIgnoreCase_Large4KB_CyrillicLateMismatch()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8LargeDoc4KB).EndsWith(_utf8CyrillicSuffix15LateMismatch, StringComparison.OrdinalIgnoreCase);
+
+    [Benchmark]
+    public int Utf8_IndexOf_OrdinalIgnoreCase_Ascii_FalseLeads_257()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8AsciiFalseLeads257).IndexOf(_utf8AsciiNeedle13Upper, StringComparison.OrdinalIgnoreCase);
+
+    [Benchmark]
+    public bool Utf8_Contains_OrdinalIgnoreCase_Cyrillic_NearEnd()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8Cyrillic190A).Contains(_utf8CyrillicNeedle9Upper, StringComparison.OrdinalIgnoreCase);
+
+    // --- c) Split & TrimEntries: Single-Space CSV vs Heterogeneous Mixed CSV ---
+
+    [Benchmark]
+    public int Utf8_SplitRanges_TrimAndRemoveEmpty_SingleSpaceCsv()
     {
         Span<Range> ranges = stackalloc Range[16];
-        return ReadOnlyUtf8StringView.FromUtf8Span(_utf8CsvInput)
+        return ReadOnlyUtf8StringView.FromUtf8Span(_utf8SingleSpaceCsv)
             .Split(ranges, (byte)',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
     [Benchmark]
-    public int Utf8_SplitAnyRanges_Separators()
+    public int Utf8_SplitRanges_TrimAndRemoveEmpty_MixedCsv()
     {
         Span<Range> ranges = stackalloc Range[16];
-        return ReadOnlyUtf8StringView.FromUtf8Span(_utf8CsvInput)
-            .SplitAny(ranges, ",;|"u8, StringSplitOptions.RemoveEmptyEntries);
+        return ReadOnlyUtf8StringView.FromUtf8Span(_utf8MixedCsv)
+            .Split(ranges, (byte)',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
     [Benchmark]
-    public int Utf16_SplitRanges_TrimAndRemoveEmpty()
+    public int Utf16_SplitRanges_TrimAndRemoveEmpty_MixedCsv()
     {
         Span<Range> ranges = stackalloc Range[16];
-        return ReadOnlyUtf16StringView.FromUtf16Span(_utf16CsvInput)
+        return ReadOnlyUtf16StringView.FromUtf16Span(_utf16MixedCsv)
             .Split(ranges, ',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
-    // --- d) Case Conversion & .NET 11 Specific APIs ---
+    // --- d) Case Conversion (Success vs DestinationTooSmall -1) & .NET 11 APIs ---
 
     [Benchmark]
-    public int Utf8_ToLowerInvariant_Ascii()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8AsciiA).ToLowerInvariant(_destBytes);
+    public int Utf8_ToLowerInvariant_Ascii_129()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8Ascii129).ToLowerInvariant(_destBytes512);
 
     [Benchmark]
-    public int Utf8_ToUpperInvariant_Cyrillic()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8CyrillicA).ToUpperInvariant(_destBytes);
+    public int Utf8_ToUpperInvariant_Cyrillic_190()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8Cyrillic190A).ToUpperInvariant(_destBytes512);
+
+    [Benchmark]
+    public int Utf8_ToUpperInvariant_Cyrillic_DestTooSmall_16()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8Cyrillic190A).ToUpperInvariant(_destBytes16);
+
+    [Benchmark]
+    public int Utf8_ToUpperInvariant_Cyrillic_DestTooSmall_120()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8Cyrillic190A).ToUpperInvariant(_destBytes120);
 
 #if NET11_0_OR_GREATER
     [Benchmark]
-    public int Utf8_ToLowerOrdinal_Ascii()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8AsciiA).ToLowerOrdinal(_destBytes);
+    public int Utf8_ToUpperOrdinal_Cyrillic_190()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8Cyrillic190A).ToUpperOrdinal(_destBytes512);
 
     [Benchmark]
-    public int Utf8_ToUpperOrdinal_Cyrillic()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8CyrillicA).ToUpperOrdinal(_destBytes);
-
-    [Benchmark]
-    public int Utf8_IndexOfAnyWhiteSpace_Ascii()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8AsciiWsAtEnd).IndexOfAnyWhiteSpace();
-
-    [Benchmark]
-    public int Utf8_IndexOfAnyWhiteSpace_Cyrillic()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8CyrillicWsAtEnd).IndexOfAnyWhiteSpace();
-
-    [Benchmark]
-    public int Utf8_MinMax_Ascii()
-    {
-        var view = ReadOnlyUtf8StringView.FromUtf8Span(_utf8AsciiA);
-        return view.Min() + view.Max();
-    }
+    public int Utf8_IndexOfAnyWhiteSpace_Cyrillic_Late_193()
+        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8CyrillicWsLate193).IndexOfAnyWhiteSpace();
 #endif
 
-    // --- e) Copying Replace & ReplaceAny ---
+    // --- e) UTF-16 Surrogate Validation (.NET 11 Utf16.IsValid vs .NET 10 Utf16ValidationHelper) ---
 
     [Benchmark]
-    public byte Utf8_Replace_CopyByte()
-    {
-        var dest = _destBytes.AsSpan(0, _utf8CsvInput.Length);
-        ReadOnlyUtf8StringView.FromUtf8Span(_utf8CsvInput).Replace(dest, (byte)',', (byte)';');
-        return dest[6];
-    }
+    public bool Utf16_IsValidUtf16_Ascii_257()
+        => ReadOnlyUtf16StringView.FromUtf16Span(_utf16Ascii257).IsValidUtf16;
 
     [Benchmark]
-    public byte Utf8_ReplaceAny_SearchValues()
-    {
-        var dest = _destBytes.AsSpan(0, _utf8CsvInput.Length);
-        ReadOnlyUtf8StringView.FromUtf8Span(_utf8CsvInput).ReplaceAny(dest, SeparatorsSearchValues, (byte)'_');
-        return dest[6];
-    }
-
-    // --- f) Clean-edge Trim & Mixed-UTF8 ASCII-prefix fast paths ---
+    public bool Utf16_IsValidUtf16_ValidSurrogates_Mixed_257()
+        => ReadOnlyUtf16StringView.FromUtf16Span(_utf16ValidSurrogates257).IsValidUtf16;
 
     [Benchmark]
-    public int Utf8_Trim_CleanAscii()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8AsciiA).Trim().Length;
-
-    [Benchmark]
-    public bool Utf8_StartsWith_OrdinalIgnoreCase_MixedUtf8_AsciiPrefix()
-        => ReadOnlyUtf8StringView.FromUtf8Span(_utf8MixedHttp512).StartsWith("http/1.1"u8, StringComparison.OrdinalIgnoreCase);
+    public bool Utf16_IsValidUtf16_LoneSurrogate_Late_257()
+        => ReadOnlyUtf16StringView.FromUtf16Span(_utf16LoneSurrogateLate257).IsValidUtf16;
 }

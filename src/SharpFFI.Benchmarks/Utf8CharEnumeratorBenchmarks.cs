@@ -8,10 +8,12 @@ namespace SharpFFI.Benchmarks;
 [MemoryDiagnoser]
 public class Utf8CharEnumeratorBenchmarks
 {
-    [Params(128, 2048)]
+    // Odd non-power-of-two character counts; MixedUnicode alternates 1B ASCII, 2B Cyrillic, 3B CJK, and 4B Emoji
+    // on every character to defeat branch predictors inside MoveNext (_hasPending, <0x80, <=0xFFFF).
+    [Params(95, 1031)]
     public int Length;
 
-    [Params(Charset.Ascii, Charset.Cyrillic, Charset.EmojiHeavy)]
+    [Params(Charset.Ascii, Charset.Cyrillic, Charset.MixedUnicode, Charset.EmojiHeavy)]
     public Charset Charset;
 
     private byte[] _utf8Bytes = null!;
