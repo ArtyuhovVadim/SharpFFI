@@ -16,8 +16,8 @@ public class Bool32Tests
         var b32True = new Bool32(trueInput);
 
         // Assert
-        b32False.Value.ShouldBe(0u);
-        b32True.Value.ShouldBe(1u);
+        Assert.Equal(0u, b32False.Value);
+        Assert.Equal(1u, b32True.Value);
     }
 
     [Fact]
@@ -31,7 +31,7 @@ public class Bool32Tests
         {
             var bool32 = new Bool32(u);
             var expected = u == 0u ? 0u : 1u;
-            bool32.Value.ShouldBe(expected);
+            Assert.Equal(expected, bool32.Value);
         }
     }
 
@@ -47,8 +47,8 @@ public class Bool32Tests
         var b32From8True = new Bool32(b8True);
 
         // Assert
-        b32From8False.Value.ShouldBe(0u);
-        b32From8True.Value.ShouldBe(1u);
+        Assert.Equal(0u, b32From8False.Value);
+        Assert.Equal(1u, b32From8True.Value);
     }
 
     [Fact]
@@ -63,13 +63,13 @@ public class Bool32Tests
         ref var b32Unnormalized2 = ref Unsafe.As<uint, Bool32>(ref raw32_2);
 
         // Act & Assert
-        b32Unnormalized.RawValue.ShouldBe(100u);
-        b32Unnormalized.Value.ShouldBe(1u);
-        b32Unnormalized.ShouldBe(b32Canonical);
-        b32Unnormalized2.ShouldBe(b32Canonical);
-        b32Unnormalized.GetHashCode().ShouldBe(1);
-        b32Unnormalized.CompareTo(b32Canonical).ShouldBe(0);
-        b32Unnormalized.ToString().ShouldBe("True");
+        Assert.Equal(100u, b32Unnormalized.RawValue);
+        Assert.Equal(1u, b32Unnormalized.Value);
+        Assert.Equal(b32Canonical, b32Unnormalized);
+        Assert.Equal(b32Canonical, b32Unnormalized2);
+        Assert.Equal(1, b32Unnormalized.GetHashCode());
+        Assert.Equal(0, b32Unnormalized.CompareTo(b32Canonical));
+        Assert.Equal("True", b32Unnormalized.ToString());
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public class Bool32Tests
         var size = sizeof(Bool32);
 
         // Assert
-        size.ShouldBe(4);
+        Assert.Equal(4, size);
     }
 
     [Fact]
@@ -92,20 +92,20 @@ public class Bool32Tests
         var b32T2 = new Bool32(true);
 
         // Act & Assert
-        b32F1.ShouldBe(b32F2);
-        b32F1.Equals((object)b32F2).ShouldBeTrue();
+        Assert.Equal(b32F2, b32F1);
+        Assert.True(b32F1.Equals((object)b32F2));
 
-        b32F1.ShouldNotBe(b32T1);
-        b32F1.Equals((object)b32T1).ShouldBeFalse();
+        Assert.NotEqual(b32T1, b32F1);
+        Assert.False(b32F1.Equals((object)b32T1));
 
-        b32T1.ShouldNotBe(b32F1);
-        b32T1.Equals((object)b32F1).ShouldBeFalse();
+        Assert.NotEqual(b32F1, b32T1);
+        Assert.False(b32T1.Equals((object)b32F1));
 
-        b32T1.ShouldBe(b32T2);
-        b32T1.Equals((object)b32T2).ShouldBeTrue();
+        Assert.Equal(b32T2, b32T1);
+        Assert.True(b32T1.Equals((object)b32T2));
 
-        b32T1.Equals(null).ShouldBeFalse();
-        b32T1.Equals("wrong_type").ShouldBeFalse();
+        Assert.False(b32T1.Equals(null));
+        Assert.False(b32T1.Equals("wrong_type"));
     }
 
     [Fact]
@@ -120,8 +120,8 @@ public class Bool32Tests
         var hashTrue = b32True.GetHashCode();
 
         // Assert
-        hashFalse.ShouldBe(0);
-        hashTrue.ShouldBe(1);
+        Assert.Equal(0, hashFalse);
+        Assert.Equal(1, hashTrue);
     }
 
     [Fact]
@@ -134,21 +134,21 @@ public class Bool32Tests
         var b32T2 = new Bool32(true);
 
         // Act & Assert
-        b32F1.ShouldBeLessThan(b32T1);
-        b32F1.ShouldBeLessThanOrEqualTo(b32T1);
-        b32T1.ShouldBeGreaterThan(b32F1);
-        b32T1.ShouldBeGreaterThanOrEqualTo(b32F1);
+        Assert.True(b32F1 < b32T1);
+        Assert.True(b32F1 <= b32T1);
+        Assert.True(b32T1 > b32F1);
+        Assert.True(b32T1 >= b32F1);
 
-        b32F1.ShouldBeLessThanOrEqualTo(b32F2);
-        b32F1.ShouldBeGreaterThanOrEqualTo(b32F2);
-        b32F1.CompareTo(b32F2).ShouldBe(0);
+        Assert.True(b32F1 <= b32F2);
+        Assert.True(b32F1 >= b32F2);
+        Assert.Equal(0, b32F1.CompareTo(b32F2));
 
-        b32T1.ShouldBeLessThanOrEqualTo(b32T2);
-        b32T1.ShouldBeGreaterThanOrEqualTo(b32T2);
-        b32T1.CompareTo(b32T2).ShouldBe(0);
+        Assert.True(b32T1 <= b32T2);
+        Assert.True(b32T1 >= b32T2);
+        Assert.Equal(0, b32T1.CompareTo(b32T2));
 
-        b32F1.CompareTo(b32T1).ShouldBeNegative();
-        b32T1.CompareTo(b32F1).ShouldBePositive();
+        Assert.True(b32F1.CompareTo(b32T1) < 0);
+        Assert.True(b32T1.CompareTo(b32F1) > 0);
     }
 
     [Fact]
@@ -161,8 +161,8 @@ public class Bool32Tests
         var nullCompare = b32.CompareTo((object?)null);
 
         // Assert
-        nullCompare.ShouldBe(1);
-        Should.Throw<ArgumentException>(() => b32.CompareTo(12345));
+        Assert.Equal(1, nullCompare);
+        Assert.Throws<ArgumentException>(() => b32.CompareTo(12345));
     }
 
     [Fact]
@@ -183,14 +183,14 @@ public class Bool32Tests
         Bool32 b32FromB8 = b8;
 
         // Assert
-        b32FromTrue.Value.ShouldBe(1u);
-        boolFromB32True.ShouldBeTrue();
+        Assert.Equal(1u, b32FromTrue.Value);
+        Assert.True(boolFromB32True);
 
-        b32FromFalse.Value.ShouldBe(0u);
-        boolFromB32False.ShouldBeFalse();
+        Assert.Equal(0u, b32FromFalse.Value);
+        Assert.False(boolFromB32False);
 
-        b8.Value.ShouldBe((byte)1);
-        b32FromB8.Value.ShouldBe(1u);
+        Assert.Equal((byte)1, b8.Value);
+        Assert.Equal(1u, b32FromB8.Value);
     }
 
     [Fact]
@@ -201,19 +201,19 @@ public class Bool32Tests
         var b32False = new Bool32(false);
 
         // Act & Assert - Unary !
-        (!b32True).ShouldBeFalse();
-        (!b32False).ShouldBeTrue();
+        Assert.False(!b32True);
+        Assert.True(!b32False);
 
         // Act & Assert - If branches
         var ifTrueExecuted = false;
         if (b32True)
             ifTrueExecuted = true;
-        ifTrueExecuted.ShouldBeTrue();
+        Assert.True(ifTrueExecuted);
 
         var ifFalseExecuted = false;
         if (b32False)
             ifFalseExecuted = true;
-        ifFalseExecuted.ShouldBeFalse();
+        Assert.False(ifFalseExecuted);
 
         // Act & Assert - Short-circuiting
         var sideEffectCalled = false;
@@ -221,12 +221,12 @@ public class Bool32Tests
         if (b32False && SideEffect())
         {
         }
-        sideEffectCalled.ShouldBeFalse();
+        Assert.False(sideEffectCalled);
 
         if (b32True || SideEffect())
         {
         }
-        sideEffectCalled.ShouldBeFalse();
+        Assert.False(sideEffectCalled);
 
         return;
 
@@ -254,11 +254,11 @@ public class Bool32Tests
         var neqSame = b32False1 != b32False2;
 
         // Assert
-        eqSameFalse.ShouldBeTrue();
-        eqSameTrue.ShouldBeTrue();
-        eqDiff.ShouldBeFalse();
-        neqDiff.ShouldBeTrue();
-        neqSame.ShouldBeFalse();
+        Assert.True(eqSameFalse);
+        Assert.True(eqSameTrue);
+        Assert.False(eqDiff);
+        Assert.True(neqDiff);
+        Assert.False(neqSame);
     }
 
     [Fact]
@@ -280,14 +280,14 @@ public class Bool32Tests
         var notGt = b32False > b32True;
 
         // Assert
-        lt.ShouldBeTrue();
-        lteSame.ShouldBeTrue();
-        lteDiff.ShouldBeTrue();
-        gt.ShouldBeTrue();
-        gteSame.ShouldBeTrue();
-        gteDiff.ShouldBeTrue();
-        notLt.ShouldBeFalse();
-        notGt.ShouldBeFalse();
+        Assert.True(lt);
+        Assert.True(lteSame);
+        Assert.True(lteDiff);
+        Assert.True(gt);
+        Assert.True(gteSame);
+        Assert.True(gteDiff);
+        Assert.False(notLt);
+        Assert.False(notGt);
     }
 
     [Fact]
@@ -306,46 +306,46 @@ public class Bool32Tests
         var falseOnTrue = (bool)opFalse.Invoke(null, [b32True])!;
 
         // Assert
-        trueOnTrue.ShouldBeTrue();
-        trueOnFalse.ShouldBeFalse();
-        falseOnFalse.ShouldBeTrue();
-        falseOnTrue.ShouldBeFalse();
+        Assert.True(trueOnTrue);
+        Assert.False(trueOnFalse);
+        Assert.True(falseOnFalse);
+        Assert.False(falseOnTrue);
     }
 
     [Fact]
     public void Utf8Parse_And_TryParse_HandleFastAndSlowPaths_AndResetOutOnFailure()
     {
         // Fast-path exact 4-byte True and 5-byte False (mixed casing)
-        Bool32.TryParse("True"u8, out var r).ShouldBeTrue();
-        r.Value.ShouldBe(1u);
-        Bool32.TryParse("TRUE"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe(1u);
-        Bool32.TryParse("tRuE"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe(1u);
+        Assert.True(Bool32.TryParse("True"u8, out var r));
+        Assert.Equal(1u, r.Value);
+        Assert.True(Bool32.TryParse("TRUE"u8, out r));
+        Assert.Equal(1u, r.Value);
+        Assert.True(Bool32.TryParse("tRuE"u8, out r));
+        Assert.Equal(1u, r.Value);
 
         r = Bool32.True;
-        Bool32.TryParse("False"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe(0u);
-        Bool32.TryParse("false"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe(0u);
-        Bool32.TryParse("fAlSe"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe(0u);
+        Assert.True(Bool32.TryParse("False"u8, out r));
+        Assert.Equal(0u, r.Value);
+        Assert.True(Bool32.TryParse("false"u8, out r));
+        Assert.Equal(0u, r.Value);
+        Assert.True(Bool32.TryParse("fAlSe"u8, out r));
+        Assert.Equal(0u, r.Value);
 
         // 5-byte padded "True" (length == 5 && !IsFalseExact -> falls through to TryParseUtf8Slow)
-        Bool32.TryParse(" True"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe(1u);
-        Bool32.TryParse("True\0"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe(1u);
-        Bool32.TryParse("\nTrue"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe(1u);
+        Assert.True(Bool32.TryParse(" True"u8, out r));
+        Assert.Equal(1u, r.Value);
+        Assert.True(Bool32.TryParse("True\0"u8, out r));
+        Assert.Equal(1u, r.Value);
+        Assert.True(Bool32.TryParse("\nTrue"u8, out r));
+        Assert.Equal(1u, r.Value);
 
         // Slow-path ASCII + Unicode whitespace + NUL trimming
-        Bool32.TryParse(" \t\r\n\0 tRuE \0\r\n "u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe(1u);
-        Bool32.TryParse("\u00A0\u2003fAlSe\u3000\0"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe(0u);
-        ParseViaGeneric<Bool32>("  False\0"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe(0u);
+        Assert.True(Bool32.TryParse(" \t\r\n\0 tRuE \0\r\n "u8, out r));
+        Assert.Equal(1u, r.Value);
+        Assert.True(Bool32.TryParse("\u00A0\u2003fAlSe\u3000\0"u8, out r));
+        Assert.Equal(0u, r.Value);
+        Assert.True(ParseViaGeneric<Bool32>("  False\0"u8, out r));
+        Assert.Equal(0u, r.Value);
 
         // Invalid inputs must return false AND reset `out result` to default (0u)
         AssertInvalid(default);
@@ -360,15 +360,15 @@ public class Bool32Tests
         AssertInvalid("\u200BTrue"u8);
         AssertInvalid([0xFF, (byte)'T', (byte)'r', (byte)'u', (byte)'e']);
 
-        Bool32.Parse("  true\0"u8).Value.ShouldBe(1u);
-        Should.Throw<FormatException>(() => _ = Bool32.Parse("Fals"u8));
-        Should.Throw<FormatException>(() => _ = Bool32.Parse([0xFF, (byte)'T', (byte)'r', (byte)'u', (byte)'e']));
+        Assert.Equal(1u, Bool32.Parse("  true\0"u8).Value);
+        Assert.Throws<FormatException>(() => _ = Bool32.Parse("Fals"u8));
+        Assert.Throws<FormatException>(() => _ = Bool32.Parse([0xFF, (byte)'T', (byte)'r', (byte)'u', (byte)'e']));
 
         static void AssertInvalid(ReadOnlySpan<byte> utf8)
         {
             var result = Bool32.True;
-            Bool32.TryParse(utf8, out result).ShouldBeFalse();
-            result.Value.ShouldBe(0u);
+            Assert.False(Bool32.TryParse(utf8, out result));
+            Assert.Equal(0u, result.Value);
         }
 
         static bool ParseViaGeneric<T>(ReadOnlySpan<byte> utf8, out T value) where T : struct, IUtf8SpanParsable<T>

@@ -14,19 +14,19 @@ public unsafe class Utf8StringViewTests
         fixed (byte* p8 = arr8)
         {
             var viewFromSpan = Utf8StringView.FromUtf8Span(arr8.AsSpan(0, 3));
-            viewFromSpan.Length.ShouldBe(3);
-            viewFromSpan[1].ShouldBe((byte)0);
+            Assert.Equal(3, viewFromSpan.Length);
+            Assert.Equal((byte)0, viewFromSpan[1]);
 
             var viewFromPtrLen = Utf8StringView.FromPointerLength(p8, 3);
-            viewFromPtrLen.Length.ShouldBe(3);
-            viewFromPtrLen[1].ShouldBe((byte)0);
+            Assert.Equal(3, viewFromPtrLen.Length);
+            Assert.Equal((byte)0, viewFromPtrLen[1]);
 
             var viewFromPtr = Utf8StringView.FromPointer(p8);
-            viewFromPtr.Length.ShouldBe(1);
-            viewFromPtr[0].ShouldBe((byte)'a');
+            Assert.Equal(1, viewFromPtr.Length);
+            Assert.Equal((byte)'a', viewFromPtr[0]);
 
             var viewFromCStr = Utf8StringView.FromUtf8CString(Utf8CString.FromPointer(p8));
-            viewFromCStr.Length.ShouldBe(1);
+            Assert.Equal(1, viewFromCStr.Length);
         }
     }
 
@@ -39,14 +39,14 @@ public unsafe class Utf8StringViewTests
         var viewCStr = Utf8StringView.FromUtf8CString(Utf8CString.Null);
 
         // Assert
-        viewNull.IsEmpty.ShouldBeTrue();
-        viewNull.Length.ShouldBe(0);
+        Assert.True(viewNull.IsEmpty);
+        Assert.Equal(0, viewNull.Length);
 
-        viewNint.IsEmpty.ShouldBeTrue();
-        viewNint.Length.ShouldBe(0);
+        Assert.True(viewNint.IsEmpty);
+        Assert.Equal(0, viewNint.Length);
 
-        viewCStr.IsEmpty.ShouldBeTrue();
-        viewCStr.Length.ShouldBe(0);
+        Assert.True(viewCStr.IsEmpty);
+        Assert.Equal(0, viewCStr.Length);
     }
 
     [Fact]
@@ -58,15 +58,15 @@ public unsafe class Utf8StringViewTests
 
         // Act & Assert - Ref indexer
         view[0] = 42;
-        arr[0].ShouldBe((byte)42);
+        Assert.Equal((byte)42, arr[0]);
 
         // Act & Assert - Fill
         view.Fill(99);
-        arr.ShouldAllBe(b => b == 99);
+        Assert.All(arr, b => Assert.Equal(99, b));
 
         // Act & Assert - Clear
         view.Clear();
-        arr.ShouldAllBe(b => b == 0);
+        Assert.All(arr, b => Assert.Equal(0, b));
     }
 
     [Fact]
@@ -78,20 +78,20 @@ public unsafe class Utf8StringViewTests
 
         // Act & Assert - Larger destination
         var dstLarger = new byte[5];
-        srcView.TryCopyTo(Utf8StringView.FromUtf8Span(dstLarger)).ShouldBeTrue();
-        dstLarger[0].ShouldBe((byte)1);
-        dstLarger[1].ShouldBe((byte)2);
-        dstLarger[2].ShouldBe((byte)3);
+        Assert.True(srcView.TryCopyTo(Utf8StringView.FromUtf8Span(dstLarger)));
+        Assert.Equal((byte)1, dstLarger[0]);
+        Assert.Equal((byte)2, dstLarger[1]);
+        Assert.Equal((byte)3, dstLarger[2]);
 
         // Act & Assert - Equal destination
         var dstEqual = new byte[3];
         srcView.CopyTo(Utf8StringView.FromUtf8Span(dstEqual));
-        dstEqual.ShouldBe(src);
+        Assert.Equal(src, dstEqual);
 
         // Act & Assert - Smaller destination
         var dstSmaller = new byte[2];
-        srcView.TryCopyTo(Utf8StringView.FromUtf8Span(dstSmaller)).ShouldBeFalse();
-        Should.Throw<ArgumentException>(() => Utf8StringView.FromUtf8Span(src).CopyTo(Utf8StringView.FromUtf8Span(dstSmaller)));
+        Assert.False(srcView.TryCopyTo(Utf8StringView.FromUtf8Span(dstSmaller)));
+        Assert.Throws<ArgumentException>(() => Utf8StringView.FromUtf8Span(src).CopyTo(Utf8StringView.FromUtf8Span(dstSmaller)));
     }
 
     [Fact]
@@ -102,14 +102,14 @@ public unsafe class Utf8StringViewTests
         var view = Utf8StringView.FromUtf8Span(arr);
 
         // Act & Assert - Valid slices
-        view.Slice(1).Length.ShouldBe(4);
-        view.Slice(1, 2).ToString().ShouldBe("el");
-        view.Slice(5, 0).IsEmpty.ShouldBeTrue();
+        Assert.Equal(4, view.Slice(1).Length);
+        Assert.Equal("el", view.Slice(1, 2).ToString());
+        Assert.True(view.Slice(5, 0).IsEmpty);
 
         // Act & Assert - Invalid slices
-        Should.Throw<ArgumentOutOfRangeException>(() => Utf8StringView.FromUtf8Span(arr).Slice(-1));
-        Should.Throw<ArgumentOutOfRangeException>(() => Utf8StringView.FromUtf8Span(arr).Slice(6));
-        Should.Throw<ArgumentOutOfRangeException>(() => Utf8StringView.FromUtf8Span(arr).Slice(2, 4));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Utf8StringView.FromUtf8Span(arr).Slice(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Utf8StringView.FromUtf8Span(arr).Slice(6));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Utf8StringView.FromUtf8Span(arr).Slice(2, 4));
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public unsafe class Utf8StringViewTests
         copy[0] = 99;
 
         // Assert
-        view[0].ShouldBe((byte)1);
+        Assert.Equal((byte)1, view[0]);
     }
 
     [Fact]
@@ -141,12 +141,12 @@ public unsafe class Utf8StringViewTests
         ReadOnlyUtf8StringView roViewFromView = view;
 
         // Assert
-        view.Length.ShouldBe(4);
-        view[0].ShouldBe((byte)42);
-        roundtripSpan.Length.ShouldBe(4);
-        roundtripSpan[0].ShouldBe((byte)42);
-        roSpanFromView.Length.ShouldBe(4);
-        roViewFromView.Length.ShouldBe(4);
+        Assert.Equal(4, view.Length);
+        Assert.Equal((byte)42, view[0]);
+        Assert.Equal(4, roundtripSpan.Length);
+        Assert.Equal((byte)42, roundtripSpan[0]);
+        Assert.Equal(4, roSpanFromView.Length);
+        Assert.Equal(4, roViewFromView.Length);
     }
 
     [Fact]
@@ -156,8 +156,8 @@ public unsafe class Utf8StringViewTests
         var empty = Utf8StringView.Empty;
 
         // Assert
-        empty.IsEmpty.ShouldBeTrue();
-        empty.Length.ShouldBe(0);
+        Assert.True(empty.IsEmpty);
+        Assert.Equal(0, empty.Length);
     }
 
     [Fact]
@@ -170,8 +170,8 @@ public unsafe class Utf8StringViewTests
         fixed (byte* p = arr)
         {
             var view = Utf8StringView.FromPointerLength((nint)p, 4);
-            view.Length.ShouldBe(4);
-            view.ToString().ShouldBe("abcd");
+            Assert.Equal(4, view.Length);
+            Assert.Equal("abcd", view.ToString());
         }
     }
 
@@ -190,7 +190,7 @@ public unsafe class Utf8StringViewTests
         }
 
         // Assert
-        runes.ShouldBe("hello".EnumerateRunes().ToArray());
+        Assert.Equal("hello".EnumerateRunes().ToArray(), runes);
     }
 
     [Fact]
@@ -216,14 +216,14 @@ public unsafe class Utf8StringViewTests
         var opNeqDiff = v1 != vDiff;
 
         // Assert
-        eqSameSpan.ShouldBeTrue();
-        eqDiffSpan.ShouldBeTrue();
-        eqDiffContent.ShouldBeFalse();
+        Assert.True(eqSameSpan);
+        Assert.True(eqDiffSpan);
+        Assert.False(eqDiffContent);
 
-        opEqSame.ShouldBeTrue();
-        opEqDiff.ShouldBeFalse();
-        opNeqSame.ShouldBeFalse();
-        opNeqDiff.ShouldBeTrue();
+        Assert.True(opEqSame);
+        Assert.False(opEqDiff);
+        Assert.False(opNeqSame);
+        Assert.True(opNeqDiff);
     }
 
     [Fact]
@@ -242,7 +242,7 @@ public unsafe class Utf8StringViewTests
         {
             eqThrew = true;
         }
-        eqThrew.ShouldBeTrue();
+        Assert.True(eqThrew);
 
         var hashThrew = false;
         try
@@ -253,6 +253,6 @@ public unsafe class Utf8StringViewTests
         {
             hashThrew = true;
         }
-        hashThrew.ShouldBeTrue();
+        Assert.True(hashThrew);
     }
 }

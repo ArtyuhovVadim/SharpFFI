@@ -66,54 +66,54 @@ public static unsafe partial class ModernRuntimeFeaturesTests
     [Fact]
     public static void Bool8AndBool32_NormalizedValueRawValueAndInPlaceSpanPinning_WorkCorrectly()
     {
-        Unsafe.SizeOf<Bool8>().ShouldBe(1);
-        Unsafe.SizeOf<Bool32>().ShouldBe(4);
+        Assert.Equal(1, Unsafe.SizeOf<Bool8>());
+        Assert.Equal(4, Unsafe.SizeOf<Bool32>());
 
-        Bool8.False.Value.ShouldBe((byte)0);
-        Bool8.False.RawValue.ShouldBe((byte)0);
-        Bool8.True.Value.ShouldBe((byte)1);
-        Bool8.True.RawValue.ShouldBe((byte)1);
+        Assert.Equal((byte)0, Bool8.False.Value);
+        Assert.Equal((byte)0, Bool8.False.RawValue);
+        Assert.Equal((byte)1, Bool8.True.Value);
+        Assert.Equal((byte)1, Bool8.True.RawValue);
 
         byte dirty8 = 42;
         var rawBool8 = Unsafe.As<byte, Bool8>(ref dirty8);
-        rawBool8.RawValue.ShouldBe((byte)42);
-        rawBool8.Value.ShouldBe((byte)1);
-        ((bool)rawBool8).ShouldBeTrue();
-        (rawBool8 == Bool8.True).ShouldBeTrue();
-        rawBool8.GetHashCode().ShouldBe(1);
-        new Bool32(rawBool8).RawValue.ShouldBe(1u);
+        Assert.Equal((byte)42, rawBool8.RawValue);
+        Assert.Equal((byte)1, rawBool8.Value);
+        Assert.True((bool)rawBool8);
+        Assert.True(rawBool8 == Bool8.True);
+        Assert.Equal(1, rawBool8.GetHashCode());
+        Assert.Equal(1u, new Bool32(rawBool8).RawValue);
 
-        Bool32.False.Value.ShouldBe(0u);
-        Bool32.False.RawValue.ShouldBe(0u);
-        Bool32.True.Value.ShouldBe(1u);
-        Bool32.True.RawValue.ShouldBe(1u);
+        Assert.Equal(0u, Bool32.False.Value);
+        Assert.Equal(0u, Bool32.False.RawValue);
+        Assert.Equal(1u, Bool32.True.Value);
+        Assert.Equal(1u, Bool32.True.RawValue);
 
         uint dirty32 = 0xDEADBEEFu;
         var rawBool32 = Unsafe.As<uint, Bool32>(ref dirty32);
-        rawBool32.RawValue.ShouldBe(0xDEADBEEFu);
-        rawBool32.Value.ShouldBe(1u);
-        ((bool)rawBool32).ShouldBeTrue();
-        (rawBool32 == Bool32.True).ShouldBeTrue();
-        rawBool32.GetHashCode().ShouldBe(1);
-        new Bool8(rawBool32).RawValue.ShouldBe((byte)1);
+        Assert.Equal(0xDEADBEEFu, rawBool32.RawValue);
+        Assert.Equal(1u, rawBool32.Value);
+        Assert.True((bool)rawBool32);
+        Assert.True(rawBool32 == Bool32.True);
+        Assert.Equal(1, rawBool32.GetHashCode());
+        Assert.Equal((byte)1, new Bool8(rawBool32).RawValue);
 
-        new Bool8((sbyte)-5).ShouldBe(Bool8.True);
-        new Bool8((sbyte)0).ShouldBe(Bool8.False);
-        new Bool32(-1).ShouldBe(Bool32.True);
-        new Bool32(0).ShouldBe(Bool32.False);
+        Assert.Equal(Bool8.True, new Bool8((sbyte)-5));
+        Assert.Equal(Bool8.False, new Bool8((sbyte)0));
+        Assert.Equal(Bool32.True, new Bool32(-1));
+        Assert.Equal(Bool32.False, new Bool32(0));
 
         if (OperatingSystem.IsWindows())
         {
             Span<Bool8> span8 = stackalloc Bool8[4];
             UcrtMemSetBool8(span8, 1, 4);
-            span8[0].ShouldBe(Bool8.True);
-            span8[3].RawValue.ShouldBe((byte)1);
+            Assert.Equal(Bool8.True, span8[0]);
+            Assert.Equal((byte)1, span8[3].RawValue);
 
             Span<Bool32> span32 = stackalloc Bool32[2];
             UcrtMemSetBool32(span32, 0x2A, 2 * sizeof(uint));
-            span32[0].Value.ShouldBe(1u);
-            span32[0].RawValue.ShouldBe(0x2A2A2A2Au);
-            span32[1].ShouldBe(Bool32.True);
+            Assert.Equal(1u, span32[0].Value);
+            Assert.Equal(0x2A2A2A2Au, span32[0].RawValue);
+            Assert.Equal(Bool32.True, span32[1]);
         }
     }
 
@@ -121,46 +121,46 @@ public static unsafe partial class ModernRuntimeFeaturesTests
     public static void Bool8AndBool32_ParseAndTryParse_CharAndUtf8_WorkCorrectly()
     {
         // String & ReadOnlySpan<char>
-        Bool8.Parse("True").ShouldBe(new Bool8(true));
-        Bool8.Parse("  false  ".AsSpan()).ShouldBe(new Bool8(false));
-        Bool32.Parse("TRUE").ShouldBe(new Bool32(true));
-        Bool32.Parse("\tFalse\r\n".AsSpan()).ShouldBe(new Bool32(false));
+        Assert.Equal(new Bool8(true), Bool8.Parse("True"));
+        Assert.Equal(new Bool8(false), Bool8.Parse("  false  ".AsSpan()));
+        Assert.Equal(new Bool32(true), Bool32.Parse("TRUE"));
+        Assert.Equal(new Bool32(false), Bool32.Parse("\tFalse\r\n".AsSpan()));
 
-        GenericParseString<Bool8>("true").ShouldBe(new Bool8(true));
-        GenericParseChars<Bool32>("false").ShouldBe(new Bool32(false));
+        Assert.Equal(new Bool8(true), GenericParseString<Bool8>("true"));
+        Assert.Equal(new Bool32(false), GenericParseChars<Bool32>("false"));
 
         // UTF-8 spans including whitespace, Unicode whitespace, and embedded/trailing null padding
-        Bool8.Parse("true"u8).ShouldBe(new Bool8(true));
-        Bool8.Parse("FALSE"u8).ShouldBe(new Bool8(false));
-        Bool8.Parse("True\0"u8).ShouldBe(new Bool8(true));
-        Bool8.Parse(" True"u8).ShouldBe(new Bool8(true));
-        Bool8.Parse("\0  TrUe \t\n\0"u8).ShouldBe(new Bool8(true));
-        Bool8.Parse("\u00A0\u2003tRuE\u3000\0"u8).ShouldBe(new Bool8(true));
-        Bool32.Parse("\0\0fAlSe\0"u8).ShouldBe(new Bool32(false));
-        Bool32.Parse("\u00A0FaLsE\u2003"u8).ShouldBe(new Bool32(false));
-        GenericParseUtf8<Bool8>("True"u8).ShouldBe(new Bool8(true));
-        GenericParseUtf8<Bool32>("False"u8).ShouldBe(new Bool32(false));
+        Assert.Equal(new Bool8(true), Bool8.Parse("true"u8));
+        Assert.Equal(new Bool8(false), Bool8.Parse("FALSE"u8));
+        Assert.Equal(new Bool8(true), Bool8.Parse("True\0"u8));
+        Assert.Equal(new Bool8(true), Bool8.Parse(" True"u8));
+        Assert.Equal(new Bool8(true), Bool8.Parse("\0  TrUe \t\n\0"u8));
+        Assert.Equal(new Bool8(true), Bool8.Parse("\u00A0\u2003tRuE\u3000\0"u8));
+        Assert.Equal(new Bool32(false), Bool32.Parse("\0\0fAlSe\0"u8));
+        Assert.Equal(new Bool32(false), Bool32.Parse("\u00A0FaLsE\u2003"u8));
+        Assert.Equal(new Bool8(true), GenericParseUtf8<Bool8>("True"u8));
+        Assert.Equal(new Bool32(false), GenericParseUtf8<Bool32>("False"u8));
 
         // Invalid inputs (including 4-byte and 5-byte near-misses and untyped null via OverloadResolutionPriority)
-        Bool8.TryParse(null, out _).ShouldBeFalse();
-        Bool32.TryParse(null, out _).ShouldBeFalse();
-        GenericTryParseString<Bool8>(null, out _).ShouldBeFalse();
-        Bool8.TryParse("1", out _).ShouldBeFalse();
-        Bool8.TryParse("yes".AsSpan(), out _).ShouldBeFalse();
-        Bool8.TryParse(""u8, out _).ShouldBeFalse();
-        Bool8.TryParse("1"u8, out _).ShouldBeFalse();
-        Bool8.TryParse("tru"u8, out _).ShouldBeFalse();
-        Bool8.TryParse("truX"u8, out _).ShouldBeFalse();
-        Bool8.TryParse("falsX"u8, out _).ShouldBeFalse();
-        Bool8.TryParse("   \0\u00A0 "u8, out _).ShouldBeFalse();
-        Bool8.TryParse([0xFF, (byte)'T', (byte)'r', (byte)'u', (byte)'e'], out _).ShouldBeFalse();
-        Bool32.TryParse("invalid"u8, out _).ShouldBeFalse();
+        Assert.False(Bool8.TryParse(null, out _));
+        Assert.False(Bool32.TryParse(null, out _));
+        Assert.False(GenericTryParseString<Bool8>(null, out _));
+        Assert.False(Bool8.TryParse("1", out _));
+        Assert.False(Bool8.TryParse("yes".AsSpan(), out _));
+        Assert.False(Bool8.TryParse(""u8, out _));
+        Assert.False(Bool8.TryParse("1"u8, out _));
+        Assert.False(Bool8.TryParse("tru"u8, out _));
+        Assert.False(Bool8.TryParse("truX"u8, out _));
+        Assert.False(Bool8.TryParse("falsX"u8, out _));
+        Assert.False(Bool8.TryParse("   \0\u00A0 "u8, out _));
+        Assert.False(Bool8.TryParse([0xFF, (byte)'T', (byte)'r', (byte)'u', (byte)'e'], out _));
+        Assert.False(Bool32.TryParse("invalid"u8, out _));
 
-        Should.Throw<ArgumentNullException>(() => Bool8.Parse(null!));
-        Should.Throw<ArgumentNullException>(() => Bool32.Parse(null!));
-        Should.Throw<FormatException>(() => Bool8.Parse("not_a_bool"));
-        Should.Throw<FormatException>(() => Bool8.Parse("0"u8));
-        Should.Throw<FormatException>(() => Bool32.Parse("1"u8));
+        Assert.Throws<ArgumentNullException>(() => Bool8.Parse(null!));
+        Assert.Throws<ArgumentNullException>(() => Bool32.Parse(null!));
+        Assert.Throws<FormatException>(() => Bool8.Parse("not_a_bool"));
+        Assert.Throws<FormatException>(() => Bool8.Parse("0"u8));
+        Assert.Throws<FormatException>(() => Bool32.Parse("1"u8));
     }
 
     [Fact]
@@ -171,41 +171,41 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         var b32True = new Bool32(true);
         var b32False = new Bool32(false);
 
-        GenericOperatorEquals(b8True, new Bool8(42)).ShouldBeTrue();
-        GenericOperatorLessThan(b8False, b8True).ShouldBeTrue();
-        GenericOperatorEquals(b32True, new Bool32(99u)).ShouldBeTrue();
-        GenericOperatorLessThan(b32False, b32True).ShouldBeTrue();
+        Assert.True(GenericOperatorEquals(b8True, new Bool8(42)));
+        Assert.True(GenericOperatorLessThan(b8False, b8True));
+        Assert.True(GenericOperatorEquals(b32True, new Bool32(99u)));
+        Assert.True(GenericOperatorLessThan(b32False, b32True));
 
         // Span<char> TryFormat
         Span<char> charBuf = stackalloc char[8];
-        b8True.TryFormat(charBuf, out var cw).ShouldBeTrue();
-        charBuf[..cw].SequenceEqual("True").ShouldBeTrue();
-        b8False.TryFormat(charBuf[..4], out cw).ShouldBeFalse();
-        cw.ShouldBe(0);
+        Assert.True(b8True.TryFormat(charBuf, out var cw));
+        Assert.True(charBuf[..cw].SequenceEqual("True"));
+        Assert.False(b8False.TryFormat(charBuf[..4], out cw));
+        Assert.Equal(0, cw);
 
-        b32False.TryFormat(charBuf, out cw).ShouldBeTrue();
-        charBuf[..cw].SequenceEqual("False").ShouldBeTrue();
-        b32True.TryFormat(charBuf[..3], out cw).ShouldBeFalse();
-        cw.ShouldBe(0);
+        Assert.True(b32False.TryFormat(charBuf, out cw));
+        Assert.True(charBuf[..cw].SequenceEqual("False"));
+        Assert.False(b32True.TryFormat(charBuf[..3], out cw));
+        Assert.Equal(0, cw);
 
         // Span<byte> TryFormat
         Span<byte> utf8Buf = stackalloc byte[8];
-        b8False.TryFormat(utf8Buf, out var bw).ShouldBeTrue();
-        utf8Buf[..bw].SequenceEqual("False"u8).ShouldBeTrue();
-        b8True.TryFormat(utf8Buf[..3], out bw).ShouldBeFalse();
-        bw.ShouldBe(0);
+        Assert.True(b8False.TryFormat(utf8Buf, out var bw));
+        Assert.True(utf8Buf[..bw].SequenceEqual("False"u8));
+        Assert.False(b8True.TryFormat(utf8Buf[..3], out bw));
+        Assert.Equal(0, bw);
 
-        b32True.TryFormat(utf8Buf, out bw).ShouldBeTrue();
-        utf8Buf[..bw].SequenceEqual("True"u8).ShouldBeTrue();
-        b32False.TryFormat(utf8Buf[..4], out bw).ShouldBeFalse();
-        bw.ShouldBe(0);
+        Assert.True(b32True.TryFormat(utf8Buf, out bw));
+        Assert.True(utf8Buf[..bw].SequenceEqual("True"u8));
+        Assert.False(b32False.TryFormat(utf8Buf[..4], out bw));
+        Assert.Equal(0, bw);
 
         // Interpolation (UTF-16 and UTF-8)
-        $"{b8True}-{b8False}-{b32True}-{b32False}".ShouldBe("True-False-True-False");
+        Assert.Equal("True-False-True-False", $"{b8True}-{b8False}-{b32True}-{b32False}");
 
         Span<byte> interpUtf8 = stackalloc byte[32];
-        System.Text.Unicode.Utf8.TryWrite(interpUtf8, $"{b8True}/{b32False}", out var written).ShouldBeTrue();
-        interpUtf8[..written].SequenceEqual("True/False"u8).ShouldBeTrue();
+        Assert.True(System.Text.Unicode.Utf8.TryWrite(interpUtf8, $"{b8True}/{b32False}", out var written));
+        Assert.True(interpUtf8[..written].SequenceEqual("True/False"u8));
     }
 
     [Fact]
@@ -221,13 +221,13 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         using var scoped8A = Utf8ScopedCString.FromString("AB", stackalloc byte[16]);
         using var scoped8B = Utf8ScopedCString.FromString("AC", stackalloc byte[16]);
 
-        GenericEquals(view8A, Utf8StringView.FromUtf8Span("AB"u8.ToArray())).ShouldBeTrue();
-        GenericEquals(roView8A, ReadOnlyUtf8StringView.FromUtf8Span("AB"u8)).ShouldBeTrue();
-        GenericEquals(scoped8A, Utf8ScopedCString.FromString("AB", stackalloc byte[16])).ShouldBeTrue();
+        Assert.True(GenericEquals(view8A, Utf8StringView.FromUtf8Span("AB"u8.ToArray())));
+        Assert.True(GenericEquals(roView8A, ReadOnlyUtf8StringView.FromUtf8Span("AB"u8)));
+        Assert.True(GenericEquals(scoped8A, Utf8ScopedCString.FromString("AB", stackalloc byte[16])));
 
-        GenericCompare(view8A, view8B).ShouldBeNegative();
-        GenericCompare(roView8B, roView8A).ShouldBePositive();
-        GenericCompare(scoped8A, scoped8B).ShouldBeNegative();
+        Assert.True(GenericCompare(view8A, view8B) < 0);
+        Assert.True(GenericCompare(roView8B, roView8A) > 0);
+        Assert.True(GenericCompare(scoped8A, scoped8B) < 0);
 
         Span<char> utf16A = stackalloc char[] { 'A', 'B' };
         Span<char> utf16B = stackalloc char[] { 'A', 'C' };
@@ -239,26 +239,26 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         using var scoped16A = Utf16ScopedCString.FromString("AB", stackalloc char[16]);
         using var scoped16B = Utf16ScopedCString.FromString("AC", stackalloc char[16]);
 
-        GenericEquals(view16A, Utf16StringView.FromUtf16Span(['A', 'B'])).ShouldBeTrue();
-        GenericEquals(roView16A, ReadOnlyUtf16StringView.FromUtf16Span("AB")).ShouldBeTrue();
-        GenericEquals(scoped16A, Utf16ScopedCString.FromString("AB", stackalloc char[16])).ShouldBeTrue();
+        Assert.True(GenericEquals(view16A, Utf16StringView.FromUtf16Span(['A', 'B'])));
+        Assert.True(GenericEquals(roView16A, ReadOnlyUtf16StringView.FromUtf16Span("AB")));
+        Assert.True(GenericEquals(scoped16A, Utf16ScopedCString.FromString("AB", stackalloc char[16])));
 
-        GenericCompare(view16A, view16B).ShouldBeNegative();
-        GenericCompare(roView16B, roView16A).ShouldBePositive();
-        GenericCompare(scoped16A, scoped16B).ShouldBeNegative();
+        Assert.True(GenericCompare(view16A, view16B) < 0);
+        Assert.True(GenericCompare(roView16B, roView16A) > 0);
+        Assert.True(GenericCompare(scoped16A, scoped16B) < 0);
 
         Span<char> charOut = stackalloc char[16];
         Span<byte> byteOut = stackalloc byte[16];
 
-        GenericTryFormatChars(view8A, charOut, out var cw).ShouldBeTrue();
-        charOut[..cw].SequenceEqual("AB").ShouldBeTrue();
-        GenericTryFormatUtf8(view16A, byteOut, out var bw).ShouldBeTrue();
-        byteOut[..bw].SequenceEqual("AB"u8).ShouldBeTrue();
+        Assert.True(GenericTryFormatChars(view8A, charOut, out var cw));
+        Assert.True(charOut[..cw].SequenceEqual("AB"));
+        Assert.True(GenericTryFormatUtf8(view16A, byteOut, out var bw));
+        Assert.True(byteOut[..bw].SequenceEqual("AB"u8));
 
-        GenericTryFormatChars(scoped8A, charOut, out cw).ShouldBeTrue();
-        charOut[..cw].SequenceEqual("AB").ShouldBeTrue();
-        GenericTryFormatUtf8(scoped16A, byteOut, out bw).ShouldBeTrue();
-        byteOut[..bw].SequenceEqual("AB"u8).ShouldBeTrue();
+        Assert.True(GenericTryFormatChars(scoped8A, charOut, out cw));
+        Assert.True(charOut[..cw].SequenceEqual("AB"));
+        Assert.True(GenericTryFormatUtf8(scoped16A, byteOut, out bw));
+        Assert.True(byteOut[..bw].SequenceEqual("AB"u8));
     }
 
     [Fact]
@@ -286,59 +286,59 @@ public static unsafe partial class ModernRuntimeFeaturesTests
             using var scoped16 = Utf16ScopedCString.FromString(sample, stackalloc char[64]);
 
             // UTF-16 DefaultInterpolatedStringHandler
-            $"[{cstr8}]".ShouldBe($"[{sample}]");
-            $"[{roCstr8}]".ShouldBe($"[{sample}]");
-            $"[{native8}]".ShouldBe($"[{sample}]");
-            $"[{scoped8}]".ShouldBe($"[{sample}]");
-            $"[{Utf8CString.Null}][{ReadOnlyUtf8CString.Null}]".ShouldBe("[][]");
+            Assert.Equal($"[{sample}]", $"[{cstr8}]");
+            Assert.Equal($"[{sample}]", $"[{roCstr8}]");
+            Assert.Equal($"[{sample}]", $"[{native8}]");
+            Assert.Equal($"[{sample}]", $"[{scoped8}]");
+            Assert.Equal("[][]", $"[{Utf8CString.Null}][{ReadOnlyUtf8CString.Null}]");
 
-            $"[{view16}]".ShouldBe($"[{sample}]");
-            $"[{roView16}]".ShouldBe($"[{sample}]");
-            $"[{cstr16}]".ShouldBe($"[{sample}]");
-            $"[{roCstr16}]".ShouldBe($"[{sample}]");
-            $"[{native16}]".ShouldBe($"[{sample}]");
-            $"[{scoped16.AsReadOnlyView()}]".ShouldBe($"[{sample}]");
-            $"[{Utf16CString.Null}][{ReadOnlyUtf16CString.Null}][{ReadOnlyUtf16StringView.Empty}]".ShouldBe("[][][]");
+            Assert.Equal($"[{sample}]", $"[{view16}]");
+            Assert.Equal($"[{sample}]", $"[{roView16}]");
+            Assert.Equal($"[{sample}]", $"[{cstr16}]");
+            Assert.Equal($"[{sample}]", $"[{roCstr16}]");
+            Assert.Equal($"[{sample}]", $"[{native16}]");
+            Assert.Equal($"[{sample}]", $"[{scoped16.AsReadOnlyView()}]");
+            Assert.Equal("[][][]", $"[{Utf16CString.Null}][{ReadOnlyUtf16CString.Null}][{ReadOnlyUtf16StringView.Empty}]");
 
             // UTF-8 Utf8.TryWriteInterpolatedStringHandler
             var expectedUtf8 = Encoding.UTF8.GetBytes($"[{sample}]");
             Span<byte> dest = stackalloc byte[128];
 
-            System.Text.Unicode.Utf8.TryWrite(dest, $"[{view8}]", out var w).ShouldBeTrue();
-            dest[..w].SequenceEqual(expectedUtf8).ShouldBeTrue();
+            Assert.True(System.Text.Unicode.Utf8.TryWrite(dest, $"[{view8}]", out var w));
+            Assert.True(dest[..w].SequenceEqual(expectedUtf8));
 
-            System.Text.Unicode.Utf8.TryWrite(dest, $"[{roView8}]", out w).ShouldBeTrue();
-            dest[..w].SequenceEqual(expectedUtf8).ShouldBeTrue();
+            Assert.True(System.Text.Unicode.Utf8.TryWrite(dest, $"[{roView8}]", out w));
+            Assert.True(dest[..w].SequenceEqual(expectedUtf8));
 
-            System.Text.Unicode.Utf8.TryWrite(dest, $"[{cstr8}]", out w).ShouldBeTrue();
-            dest[..w].SequenceEqual(expectedUtf8).ShouldBeTrue();
+            Assert.True(System.Text.Unicode.Utf8.TryWrite(dest, $"[{cstr8}]", out w));
+            Assert.True(dest[..w].SequenceEqual(expectedUtf8));
 
-            System.Text.Unicode.Utf8.TryWrite(dest, $"[{roCstr8}]", out w).ShouldBeTrue();
-            dest[..w].SequenceEqual(expectedUtf8).ShouldBeTrue();
+            Assert.True(System.Text.Unicode.Utf8.TryWrite(dest, $"[{roCstr8}]", out w));
+            Assert.True(dest[..w].SequenceEqual(expectedUtf8));
 
-            System.Text.Unicode.Utf8.TryWrite(dest, $"[{native8}]", out w).ShouldBeTrue();
-            dest[..w].SequenceEqual(expectedUtf8).ShouldBeTrue();
+            Assert.True(System.Text.Unicode.Utf8.TryWrite(dest, $"[{native8}]", out w));
+            Assert.True(dest[..w].SequenceEqual(expectedUtf8));
 
-            System.Text.Unicode.Utf8.TryWrite(dest, $"[{scoped8.AsReadOnlyView()}]", out w).ShouldBeTrue();
-            dest[..w].SequenceEqual(expectedUtf8).ShouldBeTrue();
+            Assert.True(System.Text.Unicode.Utf8.TryWrite(dest, $"[{scoped8.AsReadOnlyView()}]", out w));
+            Assert.True(dest[..w].SequenceEqual(expectedUtf8));
 
-            System.Text.Unicode.Utf8.TryWrite(dest, $"[{view16}]", out w).ShouldBeTrue();
-            dest[..w].SequenceEqual(expectedUtf8).ShouldBeTrue();
+            Assert.True(System.Text.Unicode.Utf8.TryWrite(dest, $"[{view16}]", out w));
+            Assert.True(dest[..w].SequenceEqual(expectedUtf8));
 
-            System.Text.Unicode.Utf8.TryWrite(dest, $"[{roView16}]", out w).ShouldBeTrue();
-            dest[..w].SequenceEqual(expectedUtf8).ShouldBeTrue();
+            Assert.True(System.Text.Unicode.Utf8.TryWrite(dest, $"[{roView16}]", out w));
+            Assert.True(dest[..w].SequenceEqual(expectedUtf8));
 
-            System.Text.Unicode.Utf8.TryWrite(dest, $"[{cstr16}]", out w).ShouldBeTrue();
-            dest[..w].SequenceEqual(expectedUtf8).ShouldBeTrue();
+            Assert.True(System.Text.Unicode.Utf8.TryWrite(dest, $"[{cstr16}]", out w));
+            Assert.True(dest[..w].SequenceEqual(expectedUtf8));
 
-            System.Text.Unicode.Utf8.TryWrite(dest, $"[{roCstr16}]", out w).ShouldBeTrue();
-            dest[..w].SequenceEqual(expectedUtf8).ShouldBeTrue();
+            Assert.True(System.Text.Unicode.Utf8.TryWrite(dest, $"[{roCstr16}]", out w));
+            Assert.True(dest[..w].SequenceEqual(expectedUtf8));
 
-            System.Text.Unicode.Utf8.TryWrite(dest, $"[{native16}]", out w).ShouldBeTrue();
-            dest[..w].SequenceEqual(expectedUtf8).ShouldBeTrue();
+            Assert.True(System.Text.Unicode.Utf8.TryWrite(dest, $"[{native16}]", out w));
+            Assert.True(dest[..w].SequenceEqual(expectedUtf8));
 
-            System.Text.Unicode.Utf8.TryWrite(dest, $"[{scoped16.AsReadOnlyView()}]", out w).ShouldBeTrue();
-            dest[..w].SequenceEqual(expectedUtf8).ShouldBeTrue();
+            Assert.True(System.Text.Unicode.Utf8.TryWrite(dest, $"[{scoped16.AsReadOnlyView()}]", out w));
+            Assert.True(dest[..w].SequenceEqual(expectedUtf8));
         }
     }
 
@@ -350,13 +350,13 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         var view = Utf8StringView.FromUtf8Span(utf8Bytes);
 
         Span<char> charDest = new char[400];
-        view.TryFormat(charDest, out var charsWritten).ShouldBeTrue();
-        charsWritten.ShouldBe(400);
-        charDest.SequenceEqual(largeString).ShouldBeTrue();
+        Assert.True(view.TryFormat(charDest, out var charsWritten));
+        Assert.Equal(400, charsWritten);
+        Assert.True(charDest.SequenceEqual(largeString));
 
         var utf8Dest = new byte[820];
-        System.Text.Unicode.Utf8.TryWrite(utf8Dest, $"Header:{view}:Footer", out var bytesWritten).ShouldBeTrue();
-        Encoding.UTF8.GetString(utf8Dest.AsSpan(0, bytesWritten)).ShouldBe($"Header:{largeString}:Footer");
+        Assert.True(System.Text.Unicode.Utf8.TryWrite(utf8Dest, $"Header:{view}:Footer", out var bytesWritten));
+        Assert.Equal($"Header:{largeString}:Footer", Encoding.UTF8.GetString(utf8Dest.AsSpan(0, bytesWritten)));
     }
 
     [Fact]
@@ -368,36 +368,36 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         Span<char> tinyChars = stackalloc char[2];
         Span<byte> tinyBytes = stackalloc byte[3];
 
-        view8.TryFormat(tinyChars, out var cw).ShouldBeFalse();
-        cw.ShouldBe(0);
-        view8.TryFormat(tinyBytes, out var bw).ShouldBeFalse();
-        bw.ShouldBe(0);
+        Assert.False(view8.TryFormat(tinyChars, out var cw));
+        Assert.Equal(0, cw);
+        Assert.False(view8.TryFormat(tinyBytes, out var bw));
+        Assert.Equal(0, bw);
 
-        view16.TryFormat(tinyChars, out cw).ShouldBeFalse();
-        cw.ShouldBe(0);
-        view16.TryFormat(tinyBytes, out bw).ShouldBeFalse();
-        bw.ShouldBe(0);
+        Assert.False(view16.TryFormat(tinyChars, out cw));
+        Assert.Equal(0, cw);
+        Assert.False(view16.TryFormat(tinyBytes, out bw));
+        Assert.Equal(0, bw);
     }
 
     [Fact]
     public static void ValidationProperties_IsAsciiAndIsValidUtf8_ReturnExpected()
     {
-        ReadOnlyUtf8StringView.Empty.IsAscii.ShouldBeTrue();
-        ReadOnlyUtf8StringView.Empty.IsValidUtf8.ShouldBeTrue();
-        ReadOnlyUtf8StringView.FromUtf8Span("Hello_123!"u8).IsAscii.ShouldBeTrue();
-        ReadOnlyUtf8StringView.FromUtf8Span("Hello_123!"u8).IsValidUtf8.ShouldBeTrue();
-        ReadOnlyUtf8StringView.FromUtf8Span("Привет 🚀"u8).IsAscii.ShouldBeFalse();
-        ReadOnlyUtf8StringView.FromUtf8Span("Привет 🚀"u8).IsValidUtf8.ShouldBeTrue();
+        Assert.True(ReadOnlyUtf8StringView.Empty.IsAscii);
+        Assert.True(ReadOnlyUtf8StringView.Empty.IsValidUtf8);
+        Assert.True(ReadOnlyUtf8StringView.FromUtf8Span("Hello_123!"u8).IsAscii);
+        Assert.True(ReadOnlyUtf8StringView.FromUtf8Span("Hello_123!"u8).IsValidUtf8);
+        Assert.False(ReadOnlyUtf8StringView.FromUtf8Span("Привет 🚀"u8).IsAscii);
+        Assert.True(ReadOnlyUtf8StringView.FromUtf8Span("Привет 🚀"u8).IsValidUtf8);
 
         byte[] invalidUtf8 = [0xFF, 0x80];
         var mutableInvalid8 = Utf8StringView.FromUtf8Span(invalidUtf8);
-        mutableInvalid8.IsAscii.ShouldBeFalse();
-        mutableInvalid8.IsValidUtf8.ShouldBeFalse();
+        Assert.False(mutableInvalid8.IsAscii);
+        Assert.False(mutableInvalid8.IsValidUtf8);
 
-        ReadOnlyUtf16StringView.Empty.IsAscii.ShouldBeTrue();
-        ReadOnlyUtf16StringView.FromUtf16Span("Hello_123!").IsAscii.ShouldBeTrue();
-        ReadOnlyUtf16StringView.FromUtf16Span("Привет").IsAscii.ShouldBeFalse();
-        Utf16StringView.FromUtf16Span("🚀".ToCharArray()).IsAscii.ShouldBeFalse();
+        Assert.True(ReadOnlyUtf16StringView.Empty.IsAscii);
+        Assert.True(ReadOnlyUtf16StringView.FromUtf16Span("Hello_123!").IsAscii);
+        Assert.False(ReadOnlyUtf16StringView.FromUtf16Span("Привет").IsAscii);
+        Assert.False(Utf16StringView.FromUtf16Span("🚀".ToCharArray()).IsAscii);
     }
 
     [Fact]
@@ -416,16 +416,16 @@ public static unsafe partial class ModernRuntimeFeaturesTests
             var cAlpha = Utf8CString.FromPointer(pAlpha);
             var cBeta = Utf8CString.FromPointer(pBeta);
 
-            GenericOperatorLessThan(cNull, cEmpty).ShouldBeTrue();
-            GenericOperatorLessThan(cEmpty, cAlpha).ShouldBeTrue();
-            GenericOperatorLessThan(cAlpha, cBeta).ShouldBeTrue();
-            GenericOperatorEquals(cAlpha, Utf8CString.FromPointer(pAlpha)).ShouldBeTrue();
-            cAlpha.CompareTo((object?)null).ShouldBe(1);
-            Should.Throw<ArgumentException>(() => cAlpha.CompareTo("invalid"));
+            Assert.True(GenericOperatorLessThan(cNull, cEmpty));
+            Assert.True(GenericOperatorLessThan(cEmpty, cAlpha));
+            Assert.True(GenericOperatorLessThan(cAlpha, cBeta));
+            Assert.True(GenericOperatorEquals(cAlpha, Utf8CString.FromPointer(pAlpha)));
+            Assert.Equal(1, cAlpha.CompareTo((object?)null));
+            Assert.Throws<ArgumentException>(() => cAlpha.CompareTo("invalid"));
 
             ReadOnlyUtf8CString roNull = cNull;
             ReadOnlyUtf8CString roAlpha = cAlpha;
-            GenericOperatorLessThan(roNull, roAlpha).ShouldBeTrue();
+            Assert.True(GenericOperatorLessThan(roNull, roAlpha));
         }
 
         char[] empty16 = ['\0'];
@@ -441,31 +441,31 @@ public static unsafe partial class ModernRuntimeFeaturesTests
             var cAlpha = Utf16CString.FromPointer(pAlpha16);
             var cBeta = Utf16CString.FromPointer(pBeta16);
 
-            GenericOperatorLessThan(cNull, cEmpty).ShouldBeTrue();
-            GenericOperatorLessThan(cEmpty, cAlpha).ShouldBeTrue();
-            GenericOperatorLessThan(cAlpha, cBeta).ShouldBeTrue();
-            cAlpha.CompareTo((object?)null).ShouldBe(1);
-            Should.Throw<ArgumentException>(() => cAlpha.CompareTo("invalid"));
+            Assert.True(GenericOperatorLessThan(cNull, cEmpty));
+            Assert.True(GenericOperatorLessThan(cEmpty, cAlpha));
+            Assert.True(GenericOperatorLessThan(cAlpha, cBeta));
+            Assert.Equal(1, cAlpha.CompareTo((object?)null));
+            Assert.Throws<ArgumentException>(() => cAlpha.CompareTo("invalid"));
 
             ReadOnlyUtf16CString roNull = cNull;
             ReadOnlyUtf16CString roAlpha = cAlpha;
-            GenericOperatorLessThan(roNull, roAlpha).ShouldBeTrue();
+            Assert.True(GenericOperatorLessThan(roNull, roAlpha));
         }
 
         using var n8A = NativeUtf8CString.FromString("alpha");
         using var n8B = NativeUtf8CString.FromString("beta");
         NativeUtf8CString? n8Null = null;
-        (n8Null < n8A).ShouldBeTrue();
-        (n8A > n8Null).ShouldBeTrue();
-        GenericOperatorLessThan(n8A, n8B).ShouldBeTrue();
-        GenericOperatorEquals(n8A, NativeUtf8CString.FromString("alpha")).ShouldBeTrue();
+        Assert.True(n8Null < n8A);
+        Assert.True(n8A > n8Null);
+        Assert.True(GenericOperatorLessThan(n8A, n8B));
+        Assert.True(GenericOperatorEquals(n8A, NativeUtf8CString.FromString("alpha")));
 
         using var n16A = NativeUtf16CString.FromString("alpha");
         using var n16B = NativeUtf16CString.FromString("beta");
         NativeUtf16CString? n16Null = null;
-        (n16Null < n16A).ShouldBeTrue();
-        (n16A > n16Null).ShouldBeTrue();
-        GenericOperatorLessThan(n16A, n16B).ShouldBeTrue();
+        Assert.True(n16Null < n16A);
+        Assert.True(n16A > n16Null);
+        Assert.True(GenericOperatorLessThan(n16A, n16B));
     }
 
     [Fact]
@@ -481,27 +481,27 @@ public static unsafe partial class ModernRuntimeFeaturesTests
 
         var runesFromNative8 = new List<Rune>();
         foreach (var r in native8.EnumerateRunes()) runesFromNative8.Add(r);
-        runesFromNative8.ShouldBe(expectedRunes);
+        Assert.Equal(expectedRunes, runesFromNative8);
 
         var charsFromScoped8 = new List<char>();
         foreach (var c in scoped8.EnumerateChars()) charsFromScoped8.Add(c);
-        charsFromScoped8.ShouldBe(expectedChars);
+        Assert.Equal(expectedChars, charsFromScoped8);
 
         var charsFromCstr8 = new List<char>();
         foreach (var c in roCstr8.EnumerateChars()) charsFromCstr8.Add(c);
-        charsFromCstr8.ShouldBe(expectedChars);
+        Assert.Equal(expectedChars, charsFromCstr8);
 
         // Null CString yields 0 items
-        Utf8CString.Null.GetEnumerator().MoveNext().ShouldBeFalse();
-        Utf8CString.Null.EnumerateChars().MoveNext().ShouldBeFalse();
+        Assert.False(Utf8CString.Null.GetEnumerator().MoveNext());
+        Assert.False(Utf8CString.Null.EnumerateChars().MoveNext());
 
         // Malformed UTF-8 in Utf8CharEnumerator yields U+FFFD
         var malformedCharEnum = ReadOnlyUtf8StringView.FromUtf8Span([0xFF, (byte)'X']).EnumerateChars();
-        malformedCharEnum.MoveNext().ShouldBeTrue();
-        malformedCharEnum.Current.ShouldBe('\uFFFD');
-        malformedCharEnum.MoveNext().ShouldBeTrue();
-        malformedCharEnum.Current.ShouldBe('X');
-        malformedCharEnum.MoveNext().ShouldBeFalse();
+        Assert.True(malformedCharEnum.MoveNext());
+        Assert.Equal('\uFFFD', malformedCharEnum.Current);
+        Assert.True(malformedCharEnum.MoveNext());
+        Assert.Equal('X', malformedCharEnum.Current);
+        Assert.False(malformedCharEnum.MoveNext());
 
         using var native16 = NativeUtf16CString.FromString(sample);
         using var scoped16 = Utf16ScopedCString.FromString(sample, stackalloc char[64]);
@@ -509,23 +509,23 @@ public static unsafe partial class ModernRuntimeFeaturesTests
 
         var runesFromNative16 = new List<Rune>();
         foreach (var r in native16.EnumerateRunes()) runesFromNative16.Add(r);
-        runesFromNative16.ShouldBe(expectedRunes);
+        Assert.Equal(expectedRunes, runesFromNative16);
 
         var charsFromScoped16 = new List<char>();
         foreach (var c in scoped16.EnumerateChars()) charsFromScoped16.Add(c);
-        charsFromScoped16.ShouldBe(expectedChars);
+        Assert.Equal(expectedChars, charsFromScoped16);
 
         var charsFromView16 = new List<char>();
         var mutableView16 = Utf16StringView.FromUtf16Span(sample.ToCharArray());
         foreach (var c in mutableView16.EnumerateChars()) charsFromView16.Add(c);
-        charsFromView16.ShouldBe(expectedChars);
+        Assert.Equal(expectedChars, charsFromView16);
 
         var runesFromCstr16 = new List<Rune>();
         foreach (var r in roCstr16) runesFromCstr16.Add(r);
-        runesFromCstr16.ShouldBe(expectedRunes);
+        Assert.Equal(expectedRunes, runesFromCstr16);
 
-        Utf16CString.Null.GetEnumerator().MoveNext().ShouldBeFalse();
-        Utf16CString.Null.EnumerateChars().MoveNext().ShouldBeFalse();
+        Assert.False(Utf16CString.Null.GetEnumerator().MoveNext());
+        Assert.False(Utf16CString.Null.EnumerateChars().MoveNext());
     }
 
     [Fact]
@@ -533,57 +533,57 @@ public static unsafe partial class ModernRuntimeFeaturesTests
     {
         // 1. ScopedCString.Null vs empty FromString("") matches ReadOnly*CString semantics
         var scopedNull8 = Utf8ScopedCString.Null;
-        scopedNull8.IsNull.ShouldBeTrue();
-        ((nint)scopedNull8.Pointer).ShouldBe(0);
+        Assert.True(scopedNull8.IsNull);
+        Assert.Equal(0, (nint)scopedNull8.Pointer);
         using var scopedEmpty8 = Utf8ScopedCString.FromString("", stackalloc byte[4]);
-        scopedEmpty8.IsNull.ShouldBeFalse();
-        ((nint)scopedEmpty8.Pointer).ShouldNotBe(0);
-        (scopedNull8 == scopedEmpty8).ShouldBeFalse();
-        (scopedNull8 < scopedEmpty8).ShouldBeTrue();
-        ((ReadOnlyUtf8CString)scopedNull8 == (ReadOnlyUtf8CString)scopedEmpty8).ShouldBeFalse();
+        Assert.False(scopedEmpty8.IsNull);
+        Assert.NotEqual(0, (nint)scopedEmpty8.Pointer);
+        Assert.False(scopedNull8 == scopedEmpty8);
+        Assert.True(scopedNull8 < scopedEmpty8);
+        Assert.False((ReadOnlyUtf8CString)scopedNull8 == (ReadOnlyUtf8CString)scopedEmpty8);
 
         var scopedNull16 = Utf16ScopedCString.Null;
-        scopedNull16.IsNull.ShouldBeTrue();
-        ((nint)scopedNull16.Pointer).ShouldBe(0);
+        Assert.True(scopedNull16.IsNull);
+        Assert.Equal(0, (nint)scopedNull16.Pointer);
         using var scopedEmpty16 = Utf16ScopedCString.FromString("", stackalloc char[4]);
-        scopedEmpty16.IsNull.ShouldBeFalse();
-        (scopedNull16 == scopedEmpty16).ShouldBeFalse();
-        (scopedNull16 < scopedEmpty16).ShouldBeTrue();
+        Assert.False(scopedEmpty16.IsNull);
+        Assert.False(scopedNull16 == scopedEmpty16);
+        Assert.True(scopedNull16 < scopedEmpty16);
 
         // 2. Native*CString.Pointer and IsDisposed
         var native8 = NativeUtf8CString.FromString("test");
-        native8.IsDisposed.ShouldBeFalse();
-        ((nint)native8.Pointer).ShouldNotBe(0);
+        Assert.False(native8.IsDisposed);
+        Assert.NotEqual(0, (nint)native8.Pointer);
         native8.Dispose();
-        native8.IsDisposed.ShouldBeTrue();
-        ((nint)native8.Pointer).ShouldBe(0);
+        Assert.True(native8.IsDisposed);
+        Assert.Equal(0, (nint)native8.Pointer);
 
         var native16 = NativeUtf16CString.FromString("test");
-        native16.IsDisposed.ShouldBeFalse();
-        ((nint)native16.Pointer).ShouldNotBe(0);
+        Assert.False(native16.IsDisposed);
+        Assert.NotEqual(0, (nint)native16.Pointer);
         native16.Dispose();
-        native16.IsDisposed.ShouldBeTrue();
-        ((nint)native16.Pointer).ShouldBe(0);
+        Assert.True(native16.IsDisposed);
+        Assert.Equal(0, (nint)native16.Pointer);
 
         // 3. Two-way Equals & CompareTo between Mutable and ReadOnly views/CStrings + conversions & static helpers
         Span<byte> mutableBytes = stackalloc byte[] { (byte)'a', (byte)'b' };
         var mutView8 = Utf8StringView.FromUtf8Span(mutableBytes);
         ReadOnlyUtf8StringView roView8FromSpan = mutableBytes;
-        mutView8.Equals(roView8FromSpan).ShouldBeTrue();
-        roView8FromSpan.Equals(mutView8).ShouldBeTrue();
-        mutView8.CompareTo(roView8FromSpan).ShouldBe(0);
-        ReadOnlyUtf8StringView.GetLength("abc\0def"u8).ShouldBe(3);
-        ReadOnlyUtf8StringView.GetHashCode("abc"u8).ShouldBe(Utf8StringView.GetHashCode("abc"u8));
+        Assert.True(mutView8.Equals(roView8FromSpan));
+        Assert.True(roView8FromSpan.Equals(mutView8));
+        Assert.Equal(0, mutView8.CompareTo(roView8FromSpan));
+        Assert.Equal(3, ReadOnlyUtf8StringView.GetLength("abc\0def"u8));
+        Assert.Equal(Utf8StringView.GetHashCode("abc"u8), ReadOnlyUtf8StringView.GetHashCode("abc"u8));
 
         Span<char> mutableChars = stackalloc char[] { 'a', 'b' };
         var mutView16 = Utf16StringView.FromUtf16Span(mutableChars);
         ReadOnlyUtf16StringView roView16FromSpan = mutableChars;
         ReadOnlyUtf16StringView roView16FromString = "ab";
-        mutView16.Equals(roView16FromSpan).ShouldBeTrue();
-        mutView16.Equals(roView16FromString).ShouldBeTrue();
-        mutView16.CompareTo(ReadOnlyUtf16StringView.FromString("ac")).ShouldBeNegative();
-        ReadOnlyUtf16StringView.GetLength("abc\0def").ShouldBe(3);
-        ReadOnlyUtf16StringView.GetHashCode("abc").ShouldBe(Utf16StringView.GetHashCode("abc"));
+        Assert.True(mutView16.Equals(roView16FromSpan));
+        Assert.True(mutView16.Equals(roView16FromString));
+        Assert.True(mutView16.CompareTo(ReadOnlyUtf16StringView.FromString("ac")) < 0);
+        Assert.Equal(3, ReadOnlyUtf16StringView.GetLength("abc\0def"));
+        Assert.Equal(Utf16StringView.GetHashCode("abc"), ReadOnlyUtf16StringView.GetHashCode("abc"));
 
         var raw8 = "hello\0"u8.ToArray();
         var raw16 = "hello\0".ToCharArray();
@@ -592,13 +592,13 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         {
             var mutCstr8 = Utf8CString.FromPointer(p8);
             var roCstr8 = ReadOnlyUtf8CString.FromPointer(p8);
-            mutCstr8.Equals(roCstr8).ShouldBeTrue();
-            mutCstr8.CompareTo(roCstr8).ShouldBe(0);
+            Assert.True(mutCstr8.Equals(roCstr8));
+            Assert.Equal(0, mutCstr8.CompareTo(roCstr8));
 
             var mutCstr16 = Utf16CString.FromPointer(p16);
             var roCstr16 = ReadOnlyUtf16CString.FromPointer(p16);
-            mutCstr16.Equals(roCstr16).ShouldBeTrue();
-            mutCstr16.CompareTo(roCstr16).ShouldBe(0);
+            Assert.True(mutCstr16.Equals(roCstr16));
+            Assert.Equal(0, mutCstr16.CompareTo(roCstr16));
         }
 
         // 4. Hybrid GetHashCode fast-path & 4-lane 64-bit long path across all length buckets, byte sensitivity, and zero-byte length distinction
@@ -614,12 +614,12 @@ public static unsafe partial class ModernRuntimeFeaturesTests
             }
 
             var baseHash = Utf8StringView.GetHashCode(bufA);
-            baseHash.ShouldBe(Utf8StringView.GetHashCode(bufB));
+            Assert.Equal(Utf8StringView.GetHashCode(bufB), baseHash);
 
             for (var pos = 0; pos < len; pos++)
             {
                 bufB[pos] ^= 0x01;
-                Utf8StringView.GetHashCode(bufB).ShouldNotBe(baseHash);
+                Assert.NotEqual(baseHash, Utf8StringView.GetHashCode(bufB));
                 bufB[pos] ^= 0x01;
             }
         }
@@ -647,7 +647,7 @@ public static unsafe partial class ModernRuntimeFeaturesTests
             Utf8StringView.GetHashCode(new byte[65]),
             Utf8StringView.GetHashCode(new byte[128])
         };
-        zeroHashes.Count.ShouldBe(19);
+        Assert.Equal(19, zeroHashes.Count);
     }
 
     [Fact]
@@ -657,42 +657,175 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         using var parsed8FromStr = GenericParseString<NativeUtf8CString>("Hello 🚀");
         using var parsed8FromChars = GenericParseChars<NativeUtf8CString>("Hello 🚀");
         using var parsed8FromUtf8 = GenericParseUtf8<NativeUtf8CString>("Hello 🚀\0ignored"u8);
-        parsed8FromStr.ToString().ShouldBe("Hello 🚀");
-        parsed8FromChars.ToString().ShouldBe("Hello 🚀");
-        parsed8FromUtf8.ToString().ShouldBe("Hello 🚀");
-        GenericTryParseString<NativeUtf8CString>(null, out _).ShouldBeFalse();
+        Assert.Equal("Hello 🚀", parsed8FromStr.ToString());
+        Assert.Equal("Hello 🚀", parsed8FromChars.ToString());
+        Assert.Equal("Hello 🚀", parsed8FromUtf8.ToString());
+        Assert.False(GenericTryParseString<NativeUtf8CString>(null, out _));
 
         using var parsed16FromStr = GenericParseString<NativeUtf16CString>("Привет 🚀");
         using var parsed16FromChars = GenericParseChars<NativeUtf16CString>("Привет 🚀");
         using var parsed16FromUtf8 = GenericParseUtf8<NativeUtf16CString>("Привет 🚀\0ignored"u8);
-        parsed16FromStr.ToString().ShouldBe("Привет 🚀");
-        parsed16FromChars.ToString().ShouldBe("Привет 🚀");
-        parsed16FromUtf8.ToString().ShouldBe("Привет 🚀");
-        GenericTryParseString<NativeUtf16CString>(null, out _).ShouldBeFalse();
+        Assert.Equal("Привет 🚀", parsed16FromStr.ToString());
+        Assert.Equal("Привет 🚀", parsed16FromChars.ToString());
+        Assert.Equal("Привет 🚀", parsed16FromUtf8.ToString());
+        Assert.False(GenericTryParseString<NativeUtf16CString>(null, out _));
 
         using var empty16 = NativeUtf16CString.FromUtf8Span([] );
-        empty16.IsEmpty.ShouldBeTrue();
+        Assert.True(empty16.IsEmpty);
 
         // Utf16ScopedCString.FromUtf8Span:
         // 1) Fast stackalloc path (utf8Bytes.Length < pinnedBuffer.Length)
         Span<char> largeStack = stackalloc char[32];
         using var scopedFast = Utf16ScopedCString.FromUtf8Span("Привет\0tail"u8, largeStack);
-        scopedFast.ToString().ShouldBe("Привет");
-        scopedFast.Length.ShouldBe(6);
+        Assert.Equal("Привет", scopedFast.ToString());
+        Assert.Equal(6, scopedFast.Length);
 
         // 2) Exact-count stackalloc path (12 UTF-8 bytes >= 8 chars buffer, but 6 UTF-16 chars + 1 <= 8!)
         Span<char> tightStack = stackalloc char[8];
         using var scopedTight = Utf16ScopedCString.FromUtf8Span("Привет"u8, tightStack);
-        scopedTight.ToString().ShouldBe("Привет");
+        Assert.Equal("Привет", scopedTight.ToString());
         ReadOnlyUtf16CString tightPtr = scopedTight;
         fixed (char* pTight = tightStack)
         {
-            ((nint)tightPtr.Pointer).ShouldBe((nint)pTight);
+            Assert.Equal((nint)pTight, (nint)tightPtr.Pointer);
         }
 
         // 3) Heap fallback path (buffer too small)
         Span<char> tinyStack = stackalloc char[2];
         using var scopedHeap = Utf16ScopedCString.FromUtf8Span("Привет 🚀"u8, tinyStack);
-        scopedHeap.ToString().ShouldBe("Привет 🚀");
+        Assert.Equal("Привет 🚀", scopedHeap.ToString());
+    }
+
+    [Fact]
+    public static void BrokenSurrogateAndMalformedUtf8_TranscodeWithoutFallbackHeapAllocations()
+    {
+        // Embedded '\0' slicing an emoji surrogate pair (\uD83D\uDE80) leaves an unpaired high surrogate '\uD83D'
+        const string slicedSurrogate = "hello_world_123456789012\uD83D\0\uDE80_tail";
+        const string expectedReplaced = "hello_world_123456789012\uFFFD";
+
+        var utf8Str = Utf8String.FromUtf16Span(slicedSurrogate.AsSpan(0, 25));
+        Assert.True(utf8Str.IsValidUtf8);
+        Assert.Equal(expectedReplaced, utf8Str.ToString());
+
+        using (var native8 = NativeUtf8CString.FromString(slicedSurrogate))
+        {
+            Assert.Equal(expectedReplaced, native8.ToString());
+        }
+
+        byte[] malformedUtf8 = [(byte)'o', (byte)'k', 0xFF, 0xE2, 0x80, (byte)'!'];
+
+        // Warmup JIT (including Tier-0 -> Tier-1 Dynamic PGO promotion) before measuring thread allocations
+        for (var i = 0; i < 64; i++)
+        {
+            _ = RunScopedBrokenTranscode(slicedSurrogate, malformedUtf8);
+            _ = RunNativeBrokenTranscode(slicedSurrogate);
+        }
+
+        var beforeScoped = GC.GetAllocatedBytesForCurrentThread();
+        (int lenStack, int lenHeap, int lenUtf16) lengths = default;
+        for (var i = 0; i < 32; i++)
+            lengths = RunScopedBrokenTranscode(slicedSurrogate, malformedUtf8);
+        var scopedAllocated = GC.GetAllocatedBytesForCurrentThread() - beforeScoped;
+
+        Assert.Equal(27, lengths.lenStack);
+        Assert.Equal(27, lengths.lenHeap);
+        Assert.Equal(5, lengths.lenUtf16);
+        Assert.Equal(0L, scopedAllocated);
+
+        // NativeUtf8CString is a class (~32 B on x64); verify no +112 B EncoderReplacementFallbackBuffer is allocated
+        var beforeNative = GC.GetAllocatedBytesForCurrentThread();
+        var nativeLen = RunNativeBrokenTranscode(slicedSurrogate);
+        var nativeAllocated = GC.GetAllocatedBytesForCurrentThread() - beforeNative;
+
+        Assert.Equal(27, nativeLen);
+        Assert.True(nativeAllocated <= 48L);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (int lenStack, int lenHeap, int lenUtf16) RunScopedBrokenTranscode(string slicedSurrogate, ReadOnlySpan<byte> malformedUtf8)
+    {
+        using var scopedStack = Utf8ScopedCString.FromString(slicedSurrogate, stackalloc byte[16]); // forces AllocateFromUtf16Remainder on broken tail
+        using var scopedHeap = Utf8ScopedCString.FromString(slicedSurrogate); // forces AllocateFromUtf16
+        using var scopedUtf16Heap = Utf16ScopedCString.FromUtf8Span(malformedUtf8); // forces AllocateFromUtf8 on malformed UTF-8
+        return (scopedStack.Length, scopedHeap.Length, scopedUtf16Heap.Length);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunNativeBrokenTranscode(string slicedSurrogate)
+    {
+        using var native = NativeUtf8CString.FromString(slicedSurrogate);
+        return native.Length;
+    }
+
+    [Fact]
+    public static void Utf8LineEnumerator_HandlesShortLinesAndUnicodeLeadsBeforeAndAfterNewLineAcrossVectorWindows()
+    {
+        // Short lines (< 18 B scalar path)
+        var shortLines = new List<string>();
+        foreach (var line in ReadOnlyUtf8StringView.FromUtf8Span("a\nb\r\nc\rd\fe"u8).EnumerateLines())
+            shortLines.Add(line.ToString());
+        Assert.Equal(["a", "b", "c", "d", "e"], shortLines);
+
+        // >= 66 B Vector512 window:
+        // 1) ASCII '\n' BEFORE non-linebreak 0xC2 ('©') and 0xE2 ('”') in the same 64-byte window
+        // 2) Non-linebreak 0xC2 ('©') and 0xE2 ('”') BEFORE ASCII '\n' in the same 64-byte window
+        // 3) True Unicode line breaks U+0085 (C2 85), U+2028 (E2 80 A8), U+2029 (E2 80 A9) before '\n' and straddling byte 63
+        var boundary63Prefix = new string('x', 63);
+        var doc = $"lead\nquote_”_copy_©_padding_0123456789_0123456789_0123456789_0123456789\n" +
+                  $"©_and_”_before_lf_0123456789_0123456789\n" +
+                  $"nel_split\u0085ls_split\u2028ps_split\u2029" +
+                  $"{boundary63Prefix}\u2028tail_end";
+        var utf8Doc = Encoding.UTF8.GetBytes(doc);
+
+        var actual = new List<string>();
+        foreach (var line in ReadOnlyUtf8StringView.FromUtf8Span(utf8Doc).EnumerateLines())
+            actual.Add(line.ToString());
+
+        var expected = new List<string>();
+        foreach (var line in doc.AsSpan().EnumerateLines())
+            expected.Add(line.ToString());
+
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public static void Utf8ComparisonTrimAndUtf16Validation_FastPathsMatchExpectedSemantics()
+    {
+        // Kebab-case / HTTP headers with single '-' separators + Cyrillic OrdinalIgnoreCase
+        var hdrLower = ReadOnlyUtf8StringView.FromUtf8Span("x-amz-server-side-encryption-customer-algorithm"u8);
+        var hdrMixed = ReadOnlyUtf8StringView.FromUtf8Span("X-Amz-Server-Side-Encryption-Customer-Algorithm"u8);
+        var hdrOther = ReadOnlyUtf8StringView.FromUtf8Span("X-Amz-Server-Side-Encryption-Customer-Key"u8);
+
+        Assert.True(hdrLower.Equals(hdrMixed, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(0, hdrLower.CompareTo(hdrMixed, StringComparison.OrdinalIgnoreCase));
+        Assert.True(hdrLower.CompareTo(hdrOther, StringComparison.OrdinalIgnoreCase) < 0);
+
+        var cyrA = ReadOnlyUtf8StringView.FromUtf8Span("x-header-привет"u8);
+        var cyrB = ReadOnlyUtf8StringView.FromUtf8Span("X-HEADER-ПРИВЕТ"u8);
+        Assert.True(cyrA.Equals(cyrB, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(0, cyrA.CompareTo(cyrB, StringComparison.OrdinalIgnoreCase));
+
+        // Single-space and multi-whitespace Trim / TrimStart / TrimEnd + CSV Split with TrimEntries
+        Assert.True(ReadOnlyUtf8StringView.FromUtf8Span(" "u8).Trim().IsEmpty);
+        Assert.True(ReadOnlyUtf8StringView.FromUtf8Span("  "u8).Trim().IsEmpty);
+        Assert.Equal("token", ReadOnlyUtf8StringView.FromUtf8Span(" token "u8).Trim().ToString());
+        Assert.Equal("token", ReadOnlyUtf8StringView.FromUtf8Span(" token"u8).TrimStart().ToString());
+        Assert.Equal("token", ReadOnlyUtf8StringView.FromUtf8Span("token "u8).TrimEnd().ToString());
+        Assert.Equal("token", ReadOnlyUtf8StringView.FromUtf8Span(" \t\u00A0token\u2003 "u8).Trim().ToString());
+
+        var csv = ReadOnlyUtf8StringView.FromUtf8Span("alpha, beta, ,  , gamma , \t delta \n"u8);
+        Span<Range> ranges = stackalloc Range[8];
+        var rangeCount = csv.Split(ranges, (byte)',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var tokens = new List<string>(rangeCount);
+        for (var i = 0; i < rangeCount; i++)
+            tokens.Add(csv[ranges[i]].ToString());
+        Assert.Equal(["alpha", "beta", "gamma", "delta"], tokens);
+
+        // Utf16 IsValidUtf16 with adjacent emoji runs, short BMP gaps, and broken surrogates
+        var validEmojiBurst = new string('a', 40) + "🚀🚀🚀🚀🚀" + "x🚀yz🎯!" + new string('b', 40) + "🎉";
+        Assert.True(ReadOnlyUtf16StringView.FromString(validEmojiBurst).IsValidUtf16);
+        Assert.False(ReadOnlyUtf16StringView.FromUtf16Span((validEmojiBurst + "\uD83D").AsSpan()).IsValidUtf16);
+        Assert.False(ReadOnlyUtf16StringView.FromUtf16Span(("🚀🚀\uDE80abc").AsSpan()).IsValidUtf16);
+        Assert.False(ReadOnlyUtf16StringView.FromUtf16Span(("🚀🚀\uD83Dabc").AsSpan()).IsValidUtf16);
     }
 }

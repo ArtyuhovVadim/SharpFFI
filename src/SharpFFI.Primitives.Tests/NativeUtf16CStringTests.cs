@@ -11,7 +11,7 @@ public unsafe class NativeUtf16CStringTests
         string nullString = null!;
 
         // Act & Assert
-        Should.Throw<ArgumentNullException>(() => NativeUtf16CString.FromString(nullString));
+        Assert.Throws<ArgumentNullException>(() => NativeUtf16CString.FromString(nullString));
     }
 
     [Fact]
@@ -24,13 +24,13 @@ public unsafe class NativeUtf16CStringTests
         // Assert
         foreach (var str in new[] { utf16FromStr, utf16FromUtf16Span })
         {
-            str.Length.ShouldBe(0);
-            str.IsEmpty.ShouldBeTrue();
-            str.ToString().ShouldBeEmpty();
+            Assert.Equal(0, str.Length);
+            Assert.True(str.IsEmpty);
+            Assert.Empty(str.ToString());
 
             ReadOnlyUtf16CString ro = str;
-            ((nint)ro.Pointer).ShouldNotBe(0);
-            ro.Pointer[0].ShouldBe('\0');
+            Assert.NotEqual(0, (nint)ro.Pointer);
+            Assert.Equal('\0', ro.Pointer[0]);
         }
     }
 
@@ -48,12 +48,12 @@ public unsafe class NativeUtf16CStringTests
         // Assert
         foreach (var str in new[] { utf16Str1, utf16Str2 })
         {
-            str.Length.ShouldBe(expectedUtf16Len);
-            str.ToString().ShouldBe(input);
+            Assert.Equal(expectedUtf16Len, str.Length);
+            Assert.Equal(input, str.ToString());
 
             ReadOnlyUtf16CString ro = str;
-            ro.Pointer[str.Length].ShouldBe('\0');
-            new ReadOnlySpan<char>(ro.Pointer, str.Length).SequenceEqual(input.AsSpan()).ShouldBeTrue();
+            Assert.Equal('\0', ro.Pointer[str.Length]);
+            Assert.True(new ReadOnlySpan<char>(ro.Pointer, str.Length).SequenceEqual(input.AsSpan()));
         }
     }
 
@@ -68,11 +68,11 @@ public unsafe class NativeUtf16CStringTests
         using var u16From16 = NativeUtf16CString.FromUtf16Span(input.AsSpan());
 
         // Assert
-        u16FromString.Length.ShouldBe(5);
-        u16FromString.ToString().ShouldBe("Hello");
+        Assert.Equal(5, u16FromString.Length);
+        Assert.Equal("Hello", u16FromString.ToString());
 
-        u16From16.Length.ShouldBe(5);
-        u16From16.ToString().ShouldBe("Hello");
+        Assert.Equal(5, u16From16.Length);
+        Assert.Equal("Hello", u16From16.ToString());
     }
 
     [Fact]
@@ -85,9 +85,9 @@ public unsafe class NativeUtf16CStringTests
         foreach (var input in inputs)
         {
             using var u16 = NativeUtf16CString.FromString(input);
-            u16.Length.ShouldBe(0);
-            u16.IsEmpty.ShouldBeTrue();
-            u16.ToString().ShouldBeEmpty();
+            Assert.Equal(0, u16.Length);
+            Assert.True(u16.IsEmpty);
+            Assert.Empty(u16.ToString());
         }
     }
 
@@ -101,8 +101,8 @@ public unsafe class NativeUtf16CStringTests
         using var u16 = NativeUtf16CString.FromString(input);
 
         // Assert
-        u16.Length.ShouldBe(4);
-        u16.ToString().ShouldBe("Test");
+        Assert.Equal(4, u16.Length);
+        Assert.Equal("Test", u16.ToString());
     }
 
     [Fact]
@@ -115,11 +115,11 @@ public unsafe class NativeUtf16CStringTests
         // Act & Assert
         for (var i = 0; i < u16.Length; i++)
         {
-            u16[i].ShouldBe(text[i]);
+            Assert.Equal(text[i], u16[i]);
         }
 
-        Should.Throw<IndexOutOfRangeException>(() => { var _ = u16[-1]; });
-        Should.Throw<IndexOutOfRangeException>(() => { var _ = u16[u16.Length]; });
+        Assert.Throws<IndexOutOfRangeException>(() => { var _ = u16[-1]; });
+        Assert.Throws<IndexOutOfRangeException>(() => { var _ = u16[u16.Length]; });
     }
 
     [Fact]
@@ -130,8 +130,8 @@ public unsafe class NativeUtf16CStringTests
         using var u16_2 = NativeUtf16CString.FromString("SameContent");
 
         // Act & Assert
-        u16_1.ShouldBe(u16_2);
-        u16_1.GetHashCode().ShouldBe(u16_2.GetHashCode());
+        Assert.Equal(u16_2, u16_1);
+        Assert.Equal(u16_2.GetHashCode(), u16_1.GetHashCode());
     }
 
     [Fact]
@@ -142,9 +142,9 @@ public unsafe class NativeUtf16CStringTests
         NativeUtf16CString? nullRef = null;
 
         // Act & Assert
-        u16.ShouldNotBeNull();
-        nullRef.ShouldBeNull();
-        u16.Equals(null).ShouldBeFalse();
+        Assert.NotNull(u16);
+        Assert.Null(nullRef);
+        Assert.False(u16.Equals(null));
     }
 
     [Fact]
@@ -157,8 +157,8 @@ public unsafe class NativeUtf16CStringTests
         ReadOnlyUtf16CString ro16 = str16;
 
         // Assert
-        ro16.IsNull.ShouldBeTrue();
-        ((nint)ro16.Pointer).ShouldBe(0);
+        Assert.True(ro16.IsNull);
+        Assert.Equal(0, (nint)ro16.Pointer);
     }
 
     [Fact]
@@ -172,14 +172,14 @@ public unsafe class NativeUtf16CStringTests
         u16.Dispose(); // second call should be safe
 
         // Assert
-        u16.Length.ShouldBe(0);
-        u16.IsEmpty.ShouldBeTrue();
-        u16.ToString().ShouldBeEmpty();
+        Assert.Equal(0, u16.Length);
+        Assert.True(u16.IsEmpty);
+        Assert.Empty(u16.ToString());
         ReadOnlyUtf16CString ro16 = u16;
-        ro16.IsNull.ShouldBeTrue();
-        ((nint)ro16.Pointer).ShouldBe(0);
-        u16.AsReadOnlyView().IsEmpty.ShouldBeTrue();
-        Should.Throw<IndexOutOfRangeException>(() => { var _ = u16[0]; });
+        Assert.True(ro16.IsNull);
+        Assert.Equal(0, (nint)ro16.Pointer);
+        Assert.True(u16.AsReadOnlyView().IsEmpty);
+        Assert.Throws<IndexOutOfRangeException>(() => { var _ = u16[0]; });
     }
 
     [Fact]
@@ -193,8 +193,8 @@ public unsafe class NativeUtf16CStringTests
         disposed16.Dispose();
 
         // Assert
-        alive16.ShouldNotBe(disposed16);
-        disposed16.ShouldNotBe(alive16);
+        Assert.NotEqual(disposed16, alive16);
+        Assert.NotEqual(alive16, disposed16);
     }
 
     [Fact]
@@ -210,23 +210,23 @@ public unsafe class NativeUtf16CStringTests
         disposed2.Dispose();
 
         // Act & Assert - ReferenceEquals
-        u16.Equals(u16).ShouldBeTrue();
+        Assert.True(u16.Equals(u16));
 
         // Act & Assert - Null argument
-        u16.Equals((NativeUtf16CString?)null).ShouldBeFalse();
-        u16.Equals((object?)null).ShouldBeFalse();
-        u16.Equals(new object()).ShouldBeFalse();
+        Assert.False(u16.Equals((NativeUtf16CString?)null));
+        Assert.False(u16.Equals((object?)null));
+        Assert.False(u16.Equals(new object()));
 
         // Act & Assert - Object overload
-        u16.Equals((object)u16Same).ShouldBeTrue();
-        u16.Equals((object)u16Diff).ShouldBeFalse();
+        Assert.True(u16.Equals((object)u16Same));
+        Assert.False(u16.Equals((object)u16Diff));
 
         // Act & Assert - Both disposed (both pointers null)
-        disposed1.Equals(disposed2).ShouldBeTrue();
+        Assert.True(disposed1.Equals(disposed2));
 
         // Act & Assert - One disposed, one alive
-        disposed1.Equals(u16).ShouldBeFalse();
-        u16.Equals(disposed1).ShouldBeFalse();
+        Assert.False(disposed1.Equals(u16));
+        Assert.False(u16.Equals(disposed1));
     }
 
     [Fact]
@@ -254,18 +254,18 @@ public unsafe class NativeUtf16CStringTests
         var neqDiffContent = u16_1 != u16_diff;
 
         // Assert
-        eqBothNull.ShouldBeTrue();
-        eqLeftNull.ShouldBeFalse();
-        eqRightNull.ShouldBeFalse();
-        eqSameRef.ShouldBeTrue();
-        eqSameContent.ShouldBeTrue();
-        eqDiffContent.ShouldBeFalse();
+        Assert.True(eqBothNull);
+        Assert.False(eqLeftNull);
+        Assert.False(eqRightNull);
+        Assert.True(eqSameRef);
+        Assert.True(eqSameContent);
+        Assert.False(eqDiffContent);
 
-        neqBothNull.ShouldBeFalse();
-        neqLeftNull.ShouldBeTrue();
-        neqRightNull.ShouldBeTrue();
-        neqSameContent.ShouldBeFalse();
-        neqDiffContent.ShouldBeTrue();
+        Assert.False(neqBothNull);
+        Assert.True(neqLeftNull);
+        Assert.True(neqRightNull);
+        Assert.False(neqSameContent);
+        Assert.True(neqDiffContent);
     }
 
     [Fact]

@@ -71,7 +71,7 @@ public readonly unsafe struct Utf8String :
         if (value.IsEmpty)
             return Empty;
 
-        var byteCount = Encoding.UTF8.GetByteCount(value);
+        var byteCount = Utf8TranscodeHelper.GetUtf8ByteCount(value);
         var bytes = GC.AllocateUninitializedArray<byte>(byteCount + 1);
         if (byteCount == value.Length)
             _ = Ascii.FromUtf16(value, bytes.AsSpan(0, byteCount), out _);

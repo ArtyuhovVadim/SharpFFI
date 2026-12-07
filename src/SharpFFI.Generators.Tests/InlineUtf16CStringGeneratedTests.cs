@@ -38,223 +38,236 @@ public class InlineUtf16CStringGeneratedTests
     [Fact]
     public unsafe void ReadOnlyInlineUtf16CString_SupportsFactoriesSlicesComparisonAndParsing()
     {
-        Win32FaceName.Capacity.ShouldBe(16);
-        Win32FaceName.MaxCharLength.ShouldBe(15);
-        Unsafe.SizeOf<Win32FaceName>().ShouldBe(16 * sizeof(char));
+        Assert.Equal(16, Win32FaceName.Capacity);
+        Assert.Equal(15, Win32FaceName.MaxCharLength);
+        Assert.Equal(16 * sizeof(char), Unsafe.SizeOf<Win32FaceName>());
 
         // No public constructors and no unsafe implicit Span/View operators
-        typeof(Win32FaceName).GetConstructors(BindingFlags.Public | BindingFlags.Instance).ShouldBeEmpty();
-        typeof(Win32FaceName).GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Any(static m => m.Name == "op_Implicit").ShouldBeFalse();
+        Assert.Empty(typeof(Win32FaceName).GetConstructors(BindingFlags.Public | BindingFlags.Instance));
+        Assert.DoesNotContain(
+            typeof(Win32FaceName).GetMethods(BindingFlags.Public | BindingFlags.Static),
+            static m => m.Name == "op_Implicit");
 
-        Win32FaceName.Empty.IsEmpty.ShouldBeTrue();
-        Win32FaceName.Empty.Length.ShouldBe(0);
+        Assert.True(Win32FaceName.Empty.IsEmpty);
+        Assert.Equal(0, Win32FaceName.Empty.Length);
         fixed (char* emptyPtr = Win32FaceName.Empty)
         {
-            ((nint)emptyPtr).ShouldNotBe(0);
-            (*emptyPtr).ShouldBe('\0');
+            Assert.NotEqual(0, (nint)emptyPtr);
+            Assert.Equal('\0', *emptyPtr);
         }
 
         var font = Win32FaceName.FromString("Consolas");
-        font.Length.ShouldBe(8);
-        font.IsEmpty.ShouldBeFalse();
-        font.IsAscii.ShouldBeTrue();
-        font.IsValidUtf16.ShouldBeTrue();
-        font[0].ShouldBe('C');
-        font.ToString().ShouldBe("Consolas");
-        font.ToUtf8String().ToString().ShouldBe("Consolas");
-        font.AsReadOnlySpan().Length.ShouldBe(8);
-        font.AsReadOnlyView().Length.ShouldBe(8);
-        font[3..8].ToString().ShouldBe("solas");
-        font.ToArray().ShouldBe("Consolas".ToCharArray());
+        Assert.Equal(8, font.Length);
+        Assert.False(font.IsEmpty);
+        Assert.True(font.IsAscii);
+        Assert.True(font.IsValidUtf16);
+        Assert.Equal('C', font[0]);
+        Assert.Equal("Consolas", font.ToString());
+        Assert.Equal("Consolas", font.ToUtf8String().ToString());
+        Assert.Equal(8, font.AsReadOnlySpan().Length);
+        Assert.Equal(8, font.AsReadOnlyView().Length);
+        Assert.Equal("solas", font[3..8].ToString());
+        Assert.Equal("Consolas".ToCharArray(), font.ToArray());
 
         fixed (char* ptr = font)
         {
-            ptr[0].ShouldBe('C');
-            ptr[7].ShouldBe('s');
-            ptr[8].ShouldBe('\0');
+            Assert.Equal('C', ptr[0]);
+            Assert.Equal('s', ptr[7]);
+            Assert.Equal('\0', ptr[8]);
         }
 
         // CopyTo / TryCopyTo(Utf16StringView)
         Span<char> viewBuf = stackalloc char[8];
         var dstView = Utf16StringView.FromUtf16Span(viewBuf);
-        font.TryCopyTo(dstView.Slice(0, 3)).ShouldBeFalse();
+        Assert.False(font.TryCopyTo(dstView.Slice(0, 3)));
         font.CopyTo(dstView);
-        dstView.ToString().ShouldBe("Consolas");
+        Assert.Equal("Consolas", dstView.ToString());
 
         // FromUtf8Span & embedded null handling + StringComparison overloads
         var sameFromUtf8 = Win32FaceName.FromUtf8Span("Consolas\0ignored"u8);
-        sameFromUtf8.Length.ShouldBe(8);
-        (font == sameFromUtf8).ShouldBeTrue();
-        font.Equals(sameFromUtf8.AsReadOnlyView()).ShouldBeTrue();
-        font.Equals("CONSOLAS", StringComparison.OrdinalIgnoreCase).ShouldBeTrue();
-        font.CompareTo(sameFromUtf8.AsReadOnlyView()).ShouldBe(0);
-        font.CompareTo("CONSOLAS", StringComparison.OrdinalIgnoreCase).ShouldBe(0);
-        font.GetHashCode().ShouldBe(sameFromUtf8.GetHashCode());
+        Assert.Equal(8, sameFromUtf8.Length);
+        Assert.True(font == sameFromUtf8);
+        Assert.True(font.Equals(sameFromUtf8.AsReadOnlyView()));
+        Assert.True(font.Equals("CONSOLAS", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(0, font.CompareTo(sameFromUtf8.AsReadOnlyView()));
+        Assert.Equal(0, font.CompareTo("CONSOLAS", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(sameFromUtf8.GetHashCode(), font.GetHashCode());
 
         var cyrillic = Win32FaceName.FromString("Привет");
-        cyrillic.Length.ShouldBe(6);
-        cyrillic.IsAscii.ShouldBeFalse();
-        cyrillic.IsValidUtf16.ShouldBeTrue();
+        Assert.Equal(6, cyrillic.Length);
+        Assert.False(cyrillic.IsAscii);
+        Assert.True(cyrillic.IsValidUtf16);
 
         var alpha = Win32FaceName.FromString("Arial");
         var beta = Win32FaceName.FromString("Segoe UI");
-        (alpha < font).ShouldBeTrue();
-        (beta > font).ShouldBeTrue();
+        Assert.True(alpha < font);
+        Assert.True(beta > font);
 
         var sorted = new[] { beta, font, Win32FaceName.Empty, alpha };
         Array.Sort(sorted);
-        sorted.Select(static x => x.ToString()).ShouldBe(["", "Arial", "Consolas", "Segoe UI"]);
+        Assert.Equal(["", "Arial", "Consolas", "Segoe UI"], sorted.Select(static x => x.ToString()));
 
         // Pointer & cross-encoding CString factories
         using var nativeUtf16 = NativeUtf16CString.FromString("Tahoma");
-        Win32FaceName.FromPointer(nativeUtf16.Pointer).ToString().ShouldBe("Tahoma");
-        Win32FaceName.FromPointerLength((nint)nativeUtf16.Pointer, 4).ToString().ShouldBe("Taho");
-        Win32FaceName.FromUtf16CString(nativeUtf16).ToString().ShouldBe("Tahoma");
+        Assert.Equal("Tahoma", Win32FaceName.FromPointer(nativeUtf16.Pointer).ToString());
+        Assert.Equal("Taho", Win32FaceName.FromPointerLength((nint)nativeUtf16.Pointer, 4).ToString());
+        Assert.Equal("Tahoma", Win32FaceName.FromUtf16CString(nativeUtf16).ToString());
 
         using var nativeUtf8 = NativeUtf8CString.FromString("Verdana");
-        Win32FaceName.FromUtf8CString(nativeUtf8).ToString().ShouldBe("Verdana");
+        Assert.Equal("Verdana", Win32FaceName.FromUtf8CString(nativeUtf8).ToString());
 
         // ISpanParsable & IUtf8SpanParsable
-        ParseGeneric<Win32FaceName>("Calibri").ToString().ShouldBe("Calibri");
-        TryParseUtf8Generic<Win32FaceName>("Courier"u8, out var parsedUtf8).ShouldBeTrue();
-        parsedUtf8.ToString().ShouldBe("Courier");
-        TryParseUtf8Generic<TinyUtf16Tag>("TooLongFont"u8, out _).ShouldBeFalse();
+        Assert.Equal("Calibri", ParseGeneric<Win32FaceName>("Calibri").ToString());
+        Assert.True(TryParseUtf8Generic<Win32FaceName>("Courier"u8, out var parsedUtf8));
+        Assert.Equal("Courier", parsedUtf8.ToString());
+        Assert.False(TryParseUtf8Generic<TinyUtf16Tag>("TooLongFont"u8, out _));
 
         // ISpanFormattable (UTF-16) and IUtf8SpanFormattable (UTF-8)
         var nested = NativeUtf16CStringInterop.LogFont.FaceName32.FromString("Cascadia");
         Span<char> charOut = stackalloc char[64];
-        MemoryExtensions.TryWrite(charOut, CultureInfo.InvariantCulture, $"{nested}:{font}", out var charsWritten).ShouldBeTrue();
-        charOut[..charsWritten].ToString().ShouldBe("Cascadia:Consolas");
+        Assert.True(MemoryExtensions.TryWrite(charOut, CultureInfo.InvariantCulture, $"{nested}:{font}", out var charsWritten));
+        Assert.Equal("Cascadia:Consolas", charOut[..charsWritten].ToString());
 
         Span<byte> utf8Out = stackalloc byte[64];
-        Utf8.TryWrite(utf8Out, CultureInfo.InvariantCulture, $"{nested}:{cyrillic}", out var bytesWritten).ShouldBeTrue();
-        Encoding.UTF8.GetString(utf8Out[..bytesWritten]).ShouldBe("Cascadia:Привет");
+        Assert.True(Utf8.TryWrite(utf8Out, CultureInfo.InvariantCulture, $"{nested}:{cyrillic}", out var bytesWritten));
+        Assert.Equal("Cascadia:Привет", Encoding.UTF8.GetString(utf8Out[..bytesWritten]));
     }
 
     [Fact]
     public unsafe void OverflowTryFromAndSurrogateTruncation_BehaveConsistentlyWithPrimitives()
     {
         // TinyUtf16Tag has Capacity = 5 -> MaxCharLength = 4
-        Should.Throw<ArgumentNullException>(() => _ = TinyUtf16Tag.FromString(null!));
-        Should.Throw<ArgumentException>(() => _ = TinyUtf16Tag.FromString("12345")); // 5 chars > MaxCharLength (4)
-        Should.Throw<ArgumentException>(() => _ = TinyUtf16Tag.FromUtf8Span("12345"u8));
+        Assert.Throws<ArgumentNullException>(() => _ = TinyUtf16Tag.FromString(null!));
+        Assert.Throws<ArgumentException>(() => _ = TinyUtf16Tag.FromString("12345")); // 5 chars > MaxCharLength (4)
+        Assert.Throws<ArgumentException>(() => _ = TinyUtf16Tag.FromUtf8Span("12345"u8));
 
-        TinyUtf16Tag.TryFromString(null, out var nullRes).ShouldBeFalse();
-        nullRes.IsEmpty.ShouldBeTrue();
-        TinyUtf16Tag.TryFromUtf8Span("12345"u8, out _).ShouldBeFalse();
-        TinyUtf16Tag.TryFromUtf8Span("1234"u8, out var okUtf8).ShouldBeTrue();
-        okUtf8.ToString().ShouldBe("1234");
+        Assert.False(TinyUtf16Tag.TryFromString(null, out var nullRes));
+        Assert.True(nullRes.IsEmpty);
+        Assert.False(TinyUtf16Tag.TryFromUtf8Span("12345"u8, out _));
+        Assert.True(TinyUtf16Tag.TryFromUtf8Span("1234"u8, out var okUtf8));
+        Assert.Equal("1234", okUtf8.ToString());
 
         // Invalid UTF-8 bytes are replaced with U+FFFD, matching NativeUtf16CString.FromUtf8Span
         var replaced = TinyUtf16Tag.FromUtf8Span([0x41, 0xFF]);
-        replaced.IsValidUtf16.ShouldBeTrue();
-        replaced.ToString().ShouldBe("A\uFFFD");
+        Assert.True(replaced.IsValidUtf16);
+        Assert.Equal("A\uFFFD", replaced.ToString());
 
         // Surrogate-pair truncation: "A" (1 char) + "🚀" (2 chars) + "🎯" (2 chars) = 5 chars into MaxCharLength = 4 -> keeps "A🚀" (3 chars)
         var truncFromString = TinyUtf16Tag.FromStringTruncated("A🚀🎯");
-        truncFromString.Length.ShouldBe(3);
-        truncFromString.IsValidUtf16.ShouldBeTrue();
-        truncFromString.ToString().ShouldBe("A🚀");
+        Assert.Equal(3, truncFromString.Length);
+        Assert.True(truncFromString.IsValidUtf16);
+        Assert.Equal("A🚀", truncFromString.ToString());
 
         var truncFromChars = TinyUtf16Tag.FromUtf16SpanTruncated("A🚀🎯".AsSpan());
-        truncFromChars.Length.ShouldBe(3);
-        truncFromChars.IsValidUtf16.ShouldBeTrue();
-        truncFromChars.ToString().ShouldBe("A🚀");
+        Assert.Equal(3, truncFromChars.Length);
+        Assert.True(truncFromChars.IsValidUtf16);
+        Assert.Equal("A🚀", truncFromChars.ToString());
 
         var truncFromUtf8 = TinyUtf16Tag.FromUtf8SpanTruncated("A🚀🎯"u8);
-        truncFromUtf8.Length.ShouldBe(3);
-        truncFromUtf8.IsValidUtf16.ShouldBeTrue();
-        truncFromUtf8.ToString().ShouldBe("A🚀");
+        Assert.Equal(3, truncFromUtf8.Length);
+        Assert.True(truncFromUtf8.IsValidUtf16);
+        Assert.Equal("A🚀", truncFromUtf8.ToString());
 
         using var nativeLongUtf8 = NativeUtf8CString.FromString("A🚀🎯");
-        TinyUtf16Tag.FromUtf8CStringTruncated(nativeLongUtf8).ToString().ShouldBe("A🚀");
+        Assert.Equal("A🚀", TinyUtf16Tag.FromUtf8CStringTruncated(nativeLongUtf8).ToString());
 
         var runes = new List<Rune>();
         foreach (var r in truncFromUtf8.EnumerateRunes())
             runes.Add(r);
-        runes.Count.ShouldBe(2);
+        Assert.Equal(2, runes.Count);
 
         // Unpaired surrogate passed via raw char span is preserved as raw code units and flagged by IsValidUtf16 = false
         var rawBroken = TinyUtf16Tag.FromUtf16Span(['A', '\uD83D']);
-        rawBroken.Length.ShouldBe(2);
-        rawBroken.IsValidUtf16.ShouldBeFalse();
+        Assert.Equal(2, rawBroken.Length);
+        Assert.False(rawBroken.IsValidUtf16);
     }
 
     [Fact]
     public void MutableInlineUtf16CString_SupportsMutatingIndexerSetTrySetAndInterpolatedTryWrite()
     {
         var label = MutableWideLabel.FromString("FirstLine\r\nSecondLine");
-        label.Length.ShouldBe(21);
+        Assert.Equal(21, label.Length);
 
         // Mutable indexer
         label[0] = 'f';
-        label.ToString().ShouldStartWith("firstLine");
+        Assert.StartsWith("firstLine", label.ToString());
 
         var lineCount = 0;
         foreach (var _ in label.EnumerateLines())
             lineCount++;
-        lineCount.ShouldBe(2);
+        Assert.Equal(2, lineCount);
 
         var charCount = 0;
         foreach (var _ in label.EnumerateChars())
             charCount++;
-        charCount.ShouldBe(21);
+        Assert.Equal(21, charCount);
 
         // In-place edit through Utf16StringView
         Utf16StringView view = label.AsView();
         "Title".AsSpan().CopyTo(view.Span);
-        label.ToString().ShouldStartWith("TitleLine");
+        Assert.StartsWith("TitleLine", label.ToString());
 
         Span<char> copyDst = stackalloc char[32];
-        label.TryCopyTo(copyDst[..4]).ShouldBeFalse();
+        Assert.False(label.TryCopyTo(copyDst[..4]));
         label.CopyTo(copyDst);
-        copyDst[..9].ToString().ShouldBe("TitleLine");
+        Assert.Equal("TitleLine", copyDst[..9].ToString());
 
         // Strong guarantee on Set* / TrySet*
         label.SetString("Header");
-        label.TrySetString(new string('X', 40)).ShouldBeFalse();
-        label.ToString().ShouldBe("Header");
-        Should.Throw<ArgumentException>(() => label.SetUtf16Span(new string('Y', 40)));
-        label.ToString().ShouldBe("Header");
+        Assert.False(label.TrySetString(new string('X', 40)));
+        Assert.Equal("Header", label.ToString());
+        Assert.Throws<ArgumentException>(() => label.SetUtf16Span(new string('Y', 40)));
+        Assert.Equal("Header", label.ToString());
 
         label.SetStringTruncated(new string('W', 40));
-        label.Length.ShouldBe(MutableWideLabel.MaxCharLength);
+        Assert.Equal(MutableWideLabel.MaxCharLength, label.Length);
 
         // Interpolated TryWrite directly into inline UTF-16 buffer
         label.SetString("A");
-        label.TryWrite(CultureInfo.InvariantCulture, $"Slot_{7}_{"Wide"}", out var written).ShouldBeTrue();
-        written.ShouldBe(11);
-        label.Length.ShouldBe(11);
-        label.ToString().ShouldBe("Slot_7_Wide");
+        Assert.True(label.TryWrite(CultureInfo.InvariantCulture, $"Slot_{7}_{"Wide"}", out var written));
+        Assert.Equal(11, written);
+        Assert.Equal(11, label.Length);
+        Assert.Equal("Slot_7_Wide", label.ToString());
 
-        label.TryWrite($"{new string('Z', 50)}", out var failedWritten).ShouldBeFalse();
-        failedWritten.ShouldBe(0);
-        label.IsEmpty.ShouldBeTrue();
+        Assert.False(label.TryWrite($"{new string('Z', 50)}", out var failedWritten));
+        Assert.Equal(0, failedWritten);
+        Assert.True(label.IsEmpty);
 
         // Direct AsUtf16View() on concrete [InlineList<char>(32)] as well as primitive InlineList
         var charList = InlineList<char, InlineBuffer32<char>>.FromSpan("SharpFFI");
-        charList.AsReadOnlyUtf16View().ToString().ShouldBe("SharpFFI");
+        Assert.Equal("SharpFFI", charList.AsReadOnlyUtf16View().ToString());
         charList.AsUtf16View().Span[0] = 's';
-        charList.AsReadOnlyUtf16View().ToString().ShouldBe("sharpFFI");
+        Assert.Equal("sharpFFI", charList.AsReadOnlyUtf16View().ToString());
 
         var genBuilder = InlineBuilder32<char>.FromSpan("WideView");
         genBuilder.AsUtf16View()[0] = 'w';
-        genBuilder.AsReadOnlyUtf16View().ToString().ShouldBe("wideView");
+        Assert.Equal("wideView", genBuilder.AsReadOnlyUtf16View().ToString());
 
         // Mutable equality & hashing ignore stale trailing chars past '\0' and underlying storage is blittable ushort
         var mutA = MutableWideLabel.FromString("LongerInitialWideLabel");
         mutA.SetString("Hero");
         var mutB = MutableWideLabel.FromString("Hero");
-        (mutA == mutB).ShouldBeTrue();
-        mutA.Equals(in mutB).ShouldBeTrue();
-        mutA.GetHashCode().ShouldBe(mutB.GetHashCode());
+        Assert.True(mutA == mutB);
+        Assert.True(mutA.Equals(in mutB));
+        Assert.Equal(mutB.GetHashCode(), mutA.GetHashCode());
         var mutC = MutableWideLabel.FromString("Zero");
-        (mutA < mutC).ShouldBeTrue();
+        Assert.True(mutA < mutC);
 
         var bufferField = typeof(Win32FaceName).GetNestedType("__InlineBuffer", BindingFlags.NonPublic)!
             .GetField("_item0", BindingFlags.Public | BindingFlags.Instance)!;
-        bufferField.FieldType.ShouldBe(typeof(ushort));
+        Assert.Equal(typeof(ushort), bufferField.FieldType);
+
+        // Mutable SetUtf8Span / TrySetUtf8Span across scratch branch (utf8.Length > MaxCharLength) preserves existing content on overflow
+        label.SetString("Preserved");
+        var utf8Fits40Bytes20Chars = Encoding.UTF8.GetBytes(new string('Я', 20)); // 40 B > 31, 20 chars <= 31
+        var utf8Overflows64Bytes32Chars = Encoding.UTF8.GetBytes(new string('Я', 32)); // 64 B <= 93, 32 chars > 31
+        Assert.False(label.TrySetUtf8Span(utf8Overflows64Bytes32Chars));
+        Assert.Equal("Preserved", label.ToString());
+        Assert.Throws<ArgumentException>(() => label.SetUtf8Span(utf8Overflows64Bytes32Chars));
+        Assert.Equal("Preserved", label.ToString());
+
+        Assert.True(label.TrySetUtf8Span(utf8Fits40Bytes20Chars));
+        Assert.Equal(20, label.Length);
     }
 
     private static T ParseGeneric<T>(ReadOnlySpan<char> text) where T : ISpanParsable<T> => T.Parse(text, CultureInfo.InvariantCulture);

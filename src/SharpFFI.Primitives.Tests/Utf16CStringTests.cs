@@ -19,13 +19,13 @@ public unsafe class Utf16CStringTests
         // Act & Assert
         foreach (var cstr in nullUtf16S)
         {
-            cstr.IsNull.ShouldBeTrue();
-            cstr.IsEmpty.ShouldBeTrue();
-            ((nint)cstr.Pointer).ShouldBe(0);
-            cstr.ToString().ShouldBeEmpty();
-            cstr.GetHashCode().ShouldBe(0);
-            cstr.AsReadOnlyView().IsEmpty.ShouldBeTrue();
-            cstr.AsView().IsEmpty.ShouldBeTrue();
+            Assert.True(cstr.IsNull);
+            Assert.True(cstr.IsEmpty);
+            Assert.Equal(0, (nint)cstr.Pointer);
+            Assert.Empty(cstr.ToString());
+            Assert.Equal(0, cstr.GetHashCode());
+            Assert.True(cstr.AsReadOnlyView().IsEmpty);
+            Assert.True(cstr.AsView().IsEmpty);
         }
     }
 
@@ -39,10 +39,10 @@ public unsafe class Utf16CStringTests
         var cstr = Utf16CString.FromPointer(&zero);
 
         // Assert
-        cstr.IsNull.ShouldBeFalse();
-        cstr.IsEmpty.ShouldBeTrue();
-        cstr.AsReadOnlyView().Length.ShouldBe(0);
-        cstr.ToString().ShouldBeEmpty();
+        Assert.False(cstr.IsNull);
+        Assert.True(cstr.IsEmpty);
+        Assert.Equal(0, cstr.AsReadOnlyView().Length);
+        Assert.Empty(cstr.ToString());
     }
 
     [Fact]
@@ -54,8 +54,8 @@ public unsafe class Utf16CStringTests
         var emptyCstr = Utf16CString.FromPointer(&zero);
 
         // Act & Assert
-        nullCstr.ShouldNotBe(emptyCstr);
-        nullCstr.AsReadOnlyView().Equals(emptyCstr.AsReadOnlyView()).ShouldBeTrue();
+        Assert.NotEqual(emptyCstr, nullCstr);
+        Assert.True(nullCstr.AsReadOnlyView().Equals(emptyCstr.AsReadOnlyView()));
     }
 
     [Fact]
@@ -71,10 +71,10 @@ public unsafe class Utf16CStringTests
             var cstrA = Utf16CString.FromPointer(pA);
             var cstrB = Utf16CString.FromPointer(pB);
 
-            cstrA.ShouldBe(cstrB);
-            cstrA.GetHashCode().ShouldBe(cstrB.GetHashCode());
-            cstrA.ToString().ShouldBe("ab");
-            cstrB.ToString().ShouldBe("ab");
+            Assert.Equal(cstrB, cstrA);
+            Assert.Equal(cstrB.GetHashCode(), cstrA.GetHashCode());
+            Assert.Equal("ab", cstrA.ToString());
+            Assert.Equal("ab", cstrB.ToString());
         }
     }
 
@@ -89,15 +89,15 @@ public unsafe class Utf16CStringTests
         {
             var cstr = Utf16CString.FromPointer(p);
             cstr[1] = 'o';
-            cstr.ToString().ShouldBe("tost");
+            Assert.Equal("tost", cstr.ToString());
 
             // Write null terminator at index 2
             cstr[2] = '\0';
-            cstr.AsView().Length.ShouldBe(2);
-            cstr.ToString().ShouldBe("to");
-            buf[0].ShouldBe('t');
-            buf[1].ShouldBe('o');
-            buf[2].ShouldBe('\0');
+            Assert.Equal(2, cstr.AsView().Length);
+            Assert.Equal("to", cstr.ToString());
+            Assert.Equal('t', buf[0]);
+            Assert.Equal('o', buf[1]);
+            Assert.Equal('\0', buf[2]);
         }
     }
 
@@ -112,7 +112,7 @@ public unsafe class Utf16CStringTests
         ReadOnlyUtf16CString ro = mutable;
 
         // Assert
-        ((nint)ro.Pointer).ShouldBe((nint)mutable.Pointer);
+        Assert.Equal((nint)mutable.Pointer, (nint)ro.Pointer);
     }
 
     [Fact]
@@ -132,38 +132,38 @@ public unsafe class Utf16CStringTests
             var cstrNull = Utf16CString.Null;
 
             // Act & Assert - Same pointer
-            cstr1.Equals(cstr1).ShouldBeTrue();
-            (cstr1 == cstr1).ShouldBeTrue();
-            (cstr1 != cstr1).ShouldBeFalse();
+            Assert.True(cstr1.Equals(cstr1));
+            Assert.True(cstr1 == cstr1);
+            Assert.False(cstr1 != cstr1);
 
             // Act & Assert - Both null
-            cstrNull.Equals(cstrNull).ShouldBeTrue();
-            (cstrNull == cstrNull).ShouldBeTrue();
-            (cstrNull != cstrNull).ShouldBeFalse();
+            Assert.True(cstrNull.Equals(cstrNull));
+            Assert.True(cstrNull == cstrNull);
+            Assert.False(cstrNull != cstrNull);
 
             // Act & Assert - One null, one non-null
-            cstrNull.Equals(cstr1).ShouldBeFalse();
-            cstr1.Equals(cstrNull).ShouldBeFalse();
-            (cstrNull == cstr1).ShouldBeFalse();
-            (cstr1 == cstrNull).ShouldBeFalse();
-            (cstrNull != cstr1).ShouldBeTrue();
-            (cstr1 != cstrNull).ShouldBeTrue();
+            Assert.False(cstrNull.Equals(cstr1));
+            Assert.False(cstr1.Equals(cstrNull));
+            Assert.False(cstrNull == cstr1);
+            Assert.False(cstr1 == cstrNull);
+            Assert.True(cstrNull != cstr1);
+            Assert.True(cstr1 != cstrNull);
 
             // Act & Assert - Different pointers same content
-            cstr1.Equals(cstr2).ShouldBeTrue();
-            (cstr1 == cstr2).ShouldBeTrue();
-            (cstr1 != cstr2).ShouldBeFalse();
+            Assert.True(cstr1.Equals(cstr2));
+            Assert.True(cstr1 == cstr2);
+            Assert.False(cstr1 != cstr2);
 
             // Act & Assert - Different content
-            cstr1.Equals(cstrDiff).ShouldBeFalse();
-            (cstr1 == cstrDiff).ShouldBeFalse();
-            (cstr1 != cstrDiff).ShouldBeTrue();
+            Assert.False(cstr1.Equals(cstrDiff));
+            Assert.False(cstr1 == cstrDiff);
+            Assert.True(cstr1 != cstrDiff);
 
             // Act & Assert - Object overload
-            cstr1.Equals((object)cstr2).ShouldBeTrue();
-            cstr1.Equals((object)cstrDiff).ShouldBeFalse();
-            cstr1.Equals((object?)null).ShouldBeFalse();
-            cstr1.Equals(new object()).ShouldBeFalse();
+            Assert.True(cstr1.Equals((object)cstr2));
+            Assert.False(cstr1.Equals((object)cstrDiff));
+            Assert.False(cstr1.Equals((object?)null));
+            Assert.False(cstr1.Equals(new object()));
         }
     }
 
@@ -171,33 +171,33 @@ public unsafe class Utf16CStringTests
     public void StaticMethods_GetLengthAndGetHashCode()
     {
         // Null pointer
-        Utf16StringView.GetLength((char*)null).ShouldBe(0);
-        Utf16StringView.GetLength((nint)0).ShouldBe(0);
-        Utf16StringView.GetHashCode((char*)null).ShouldBe(0);
-        Utf16StringView.GetHashCode((nint)0).ShouldBe(0);
+        Assert.Equal(0, Utf16StringView.GetLength((char*)null));
+        Assert.Equal(0, Utf16StringView.GetLength((nint)0));
+        Assert.Equal(0, Utf16StringView.GetHashCode((char*)null));
+        Assert.Equal(0, Utf16StringView.GetHashCode((nint)0));
 
         // Empty span vs empty null-terminated string
         var zero = '\0';
-        Utf16StringView.GetLength(ReadOnlySpan<char>.Empty).ShouldBe(0);
-        Utf16StringView.GetHashCode(ReadOnlySpan<char>.Empty).ShouldBe(Utf16StringView.GetHashCode(&zero));
+        Assert.Equal(0, Utf16StringView.GetLength(ReadOnlySpan<char>.Empty));
+        Assert.Equal(Utf16StringView.GetHashCode(&zero), Utf16StringView.GetHashCode(ReadOnlySpan<char>.Empty));
 
         // Terminated string
         var chars = "Hello, World!\0Extra".ToCharArray();
         fixed (char* p = chars)
         {
-            Utf16StringView.GetLength(p).ShouldBe(13);
-            Utf16StringView.GetLength((nint)p).ShouldBe(13);
-            Utf16StringView.GetLength(chars.AsSpan()).ShouldBe(13);
+            Assert.Equal(13, Utf16StringView.GetLength(p));
+            Assert.Equal(13, Utf16StringView.GetLength((nint)p));
+            Assert.Equal(13, Utf16StringView.GetLength(chars.AsSpan()));
 
             var expectedHash = Utf16CString.FromPointer(p).GetHashCode();
-            Utf16StringView.GetHashCode(p).ShouldBe(expectedHash);
-            Utf16StringView.GetHashCode((nint)p).ShouldBe(expectedHash);
-            Utf16StringView.GetHashCode(chars.AsSpan(0, 13)).ShouldBe(expectedHash);
+            Assert.Equal(expectedHash, Utf16StringView.GetHashCode(p));
+            Assert.Equal(expectedHash, Utf16StringView.GetHashCode((nint)p));
+            Assert.Equal(expectedHash, Utf16StringView.GetHashCode(chars.AsSpan(0, 13)));
         }
 
         // Unterminated span
         var unterminated = "NoTerminator".ToCharArray();
-        Utf16StringView.GetLength(unterminated.AsSpan()).ShouldBe(unterminated.Length);
+        Assert.Equal(unterminated.Length, Utf16StringView.GetLength(unterminated.AsSpan()));
     }
 
     [Fact]
@@ -220,13 +220,13 @@ public unsafe class Utf16CStringTests
             var sA = Utf16CString.FromPointer(pA);
             var sB = Utf16CString.FromPointer(pB);
 
-            sA.Equals(sB).ShouldBeTrue();
-            sA.CompareTo(sB).ShouldBe(0);
+            Assert.True(sA.Equals(sB));
+            Assert.Equal(0, sA.CompareTo(sB));
 
             pB[length - 1] = '~';
-            sA.Equals(sB).ShouldBeFalse();
-            (sA < sB).ShouldBeTrue();
-            (sB > sA).ShouldBeTrue();
+            Assert.False(sA.Equals(sB));
+            Assert.True(sA < sB);
+            Assert.True(sB > sA);
         }
         finally
         {

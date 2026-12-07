@@ -18,9 +18,9 @@ public class InlineUtf16CStringAnalyzerTests
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
-        diagnostics.ShouldHaveSingleItem().Id.ShouldBe("FFI0006");
+        Assert.Equal("FFI0006", Assert.Single(diagnostics).Id);
 
-        RunGenerators(source, new InlineUtf16CStringGenerator()).GeneratedTrees.ShouldBeEmpty();
+        Assert.Empty(RunGenerators(source, new InlineUtf16CStringGenerator()).GeneratedTrees);
     }
 
     [Fact]
@@ -36,12 +36,12 @@ public class InlineUtf16CStringAnalyzerTests
             """;
 
         var refDiagnostics = await GetAnalyzerDiagnosticsAsync(refSource);
-        var refDiag = refDiagnostics.ShouldHaveSingleItem();
-        refDiag.Id.ShouldBe("FFI0002");
-        refDiag.GetMessage().ShouldContain("ref");
+        var refDiag = Assert.Single(refDiagnostics);
+        Assert.Equal("FFI0002", refDiag.Id);
+        Assert.Contains("ref", refDiag.GetMessage());
 
         var fixedSource = await ApplyCodeFixAsync(refSource, refDiag);
-        fixedSource.ShouldContain("public readonly partial struct RefWideCString;");
+        Assert.Contains("public readonly partial struct RefWideCString;", fixedSource);
 
         const string conflictSource = """
             using SharpFFI.Annotations;
@@ -54,10 +54,10 @@ public class InlineUtf16CStringAnalyzerTests
             """;
 
         var conflictDiags = await GetAnalyzerDiagnosticsAsync(conflictSource);
-        conflictDiags.ShouldHaveSingleItem().Id.ShouldBe("FFI0007");
+        Assert.Equal("FFI0007", Assert.Single(conflictDiags).Id);
 
-        RunGenerators(conflictSource, new InlineUtf8CStringGenerator(), new InlineUtf16CStringGenerator())
-            .GeneratedTrees.ShouldBeEmpty();
+        Assert.Empty(RunGenerators(conflictSource, new InlineUtf8CStringGenerator(), new InlineUtf16CStringGenerator())
+            .GeneratedTrees);
     }
 
     [Fact]

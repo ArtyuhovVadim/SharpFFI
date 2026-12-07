@@ -16,84 +16,84 @@ public static unsafe class InlineListTests
     [Fact]
     public static void BuiltInInlineBuffers_HaveExpectedLengthsAndCapacities()
     {
-        InlineBuffer2<int>.Length.ShouldBe(2);
-        InlineBuffer4<int>.Length.ShouldBe(4);
-        InlineBuffer8<int>.Length.ShouldBe(8);
-        InlineBuffer16<int>.Length.ShouldBe(16);
-        InlineBuffer32<int>.Length.ShouldBe(32);
-        InlineBuffer64<int>.Length.ShouldBe(64);
-        InlineBuffer128<int>.Length.ShouldBe(128);
-        InlineBuffer256<int>.Length.ShouldBe(256);
+        Assert.Equal(2, InlineBuffer2<int>.Length);
+        Assert.Equal(4, InlineBuffer4<int>.Length);
+        Assert.Equal(8, InlineBuffer8<int>.Length);
+        Assert.Equal(16, InlineBuffer16<int>.Length);
+        Assert.Equal(32, InlineBuffer32<int>.Length);
+        Assert.Equal(64, InlineBuffer64<int>.Length);
+        Assert.Equal(128, InlineBuffer128<int>.Length);
+        Assert.Equal(256, InlineBuffer256<int>.Length);
 
-        Unsafe.SizeOf<InlineBuffer16<int>>().ShouldBe(16 * sizeof(int));
+        Assert.Equal(16 * sizeof(int), Unsafe.SizeOf<InlineBuffer16<int>>());
     }
 
     [Fact]
     public static void InlineList_BasicOperations_AndSlicing_Work()
     {
         InlineList<int, InlineBuffer8<int>> empty = default;
-        empty.IsEmpty.ShouldBeTrue();
-        empty.IsFull.ShouldBeFalse();
-        empty.Count.ShouldBe(0);
-        InlineList<int, InlineBuffer8<int>>.Capacity.ShouldBe(8);
-        empty.RemainingCapacity.ShouldBe(8);
-        empty.TryPeek(out _).ShouldBeFalse();
-        empty.TryPeek(0, out _).ShouldBeFalse();
-        Should.Throw<IndexOutOfRangeException>(() => { var l = empty; _ = l.Peek(); });
-        Should.Throw<IndexOutOfRangeException>(() => { var l = empty; _ = l.PeekMut(); });
+        Assert.True(empty.IsEmpty);
+        Assert.False(empty.IsFull);
+        Assert.Equal(0, empty.Count);
+        Assert.Equal(8, InlineList<int, InlineBuffer8<int>>.Capacity);
+        Assert.Equal(8, empty.RemainingCapacity);
+        Assert.False(empty.TryPeek(out _));
+        Assert.False(empty.TryPeek(0, out _));
+        Assert.Throws<IndexOutOfRangeException>(() => { var l = empty; _ = l.Peek(); });
+        Assert.Throws<IndexOutOfRangeException>(() => { var l = empty; _ = l.PeekMut(); });
 
         InlineList<int, InlineBuffer8<int>> list = new([10, 20, 30]);
-        list.Count.ShouldBe(3);
-        list.RemainingCapacity.ShouldBe(5);
-        list[0].ShouldBe(10);
-        list[^1].ShouldBe(30);
-        list.Peek().ShouldBe(30);
-        list.Peek(1).ShouldBe(20);
-        list.Peek(2).ShouldBe(10);
-        list.TryPeek(out var top).ShouldBeTrue();
-        top.ShouldBe(30);
-        list.TryPeek(2, out var bottom).ShouldBeTrue();
-        bottom.ShouldBe(10);
-        list.TryPeek(3, out _).ShouldBeFalse();
-        list.TryPeek(-1, out _).ShouldBeFalse();
-        Should.Throw<IndexOutOfRangeException>(() => { var l = list; _ = l.Peek(3); });
-        Should.Throw<IndexOutOfRangeException>(() => { var l = list; _ = l.Peek(-1); });
+        Assert.Equal(3, list.Count);
+        Assert.Equal(5, list.RemainingCapacity);
+        Assert.Equal(10, list[0]);
+        Assert.Equal(30, list[^1]);
+        Assert.Equal(30, list.Peek());
+        Assert.Equal(20, list.Peek(1));
+        Assert.Equal(10, list.Peek(2));
+        Assert.True(list.TryPeek(out var top));
+        Assert.Equal(30, top);
+        Assert.True(list.TryPeek(2, out var bottom));
+        Assert.Equal(10, bottom);
+        Assert.False(list.TryPeek(3, out _));
+        Assert.False(list.TryPeek(-1, out _));
+        Assert.Throws<IndexOutOfRangeException>(() => { var l = list; _ = l.Peek(3); });
+        Assert.Throws<IndexOutOfRangeException>(() => { var l = list; _ = l.Peek(-1); });
         list.PeekMut(1) = 22;
-        list[1].ShouldBe(22);
+        Assert.Equal(22, list[1]);
         list.PeekMut(1) = 20;
-        list[1..3].ToArray().ShouldBe([20, 30]);
+        Assert.Equal([20, 30], list[1..3].ToArray());
 
         list.GetMutRef(1) = 25;
-        list[1].ShouldBe(25);
+        Assert.Equal(25, list[1]);
 
         list.Append() = 40;
         list.Append(50);
-        list.TryAppend(60).ShouldBeTrue();
-        list.TryAppend([70, 80, 90]).ShouldBeFalse();
-        list.TryAppend([70, 80]).ShouldBeTrue();
-        list.IsFull.ShouldBeTrue();
-        list.RemainingCapacity.ShouldBe(0);
-        list.TryAppend(90).ShouldBeFalse();
-        list.TryAppend(ReadOnlySpan<int>.Empty).ShouldBeTrue();
+        Assert.True(list.TryAppend(60));
+        Assert.False(list.TryAppend([70, 80, 90]));
+        Assert.True(list.TryAppend([70, 80]));
+        Assert.True(list.IsFull);
+        Assert.Equal(0, list.RemainingCapacity);
+        Assert.False(list.TryAppend(90));
+        Assert.True(list.TryAppend(ReadOnlySpan<int>.Empty));
 
-        list.AsReadOnlySpan().ToArray().ShouldBe([10, 25, 30, 40, 50, 60, 70, 80]);
-        list.ToString().ShouldBe("InlineList<Int32>[8/8]");
+        Assert.Equal([10, 25, 30, 40, 50, 60, 70, 80], list.AsReadOnlySpan().ToArray());
+        Assert.Equal("InlineList<Int32>[8/8]", list.ToString());
 
-        list.Pop().ShouldBe(80);
-        list.TryPop(out var popped).ShouldBeTrue();
-        popped.ShouldBe(70);
+        Assert.Equal(80, list.Pop());
+        Assert.True(list.TryPop(out var popped));
+        Assert.Equal(70, popped);
         list.Pop(2);
-        list.AsReadOnlySpan().ToArray().ShouldBe([10, 25, 30, 40]);
+        Assert.Equal([10, 25, 30, 40], list.AsReadOnlySpan().ToArray());
 
         var sum = 0;
         foreach (ref readonly var item in list)
             sum += item;
-        sum.ShouldBe(105);
+        Assert.Equal(105, sum);
 
         Span<int> copyDest = stackalloc int[4];
-        list.TryCopyTo(copyDest[..2]).ShouldBeFalse();
+        Assert.False(list.TryCopyTo(copyDest[..2]));
         list.CopyTo(copyDest);
-        copyDest.ToArray().ShouldBe([10, 25, 30, 40]);
+        Assert.Equal([10, 25, 30, 40], copyDest.ToArray());
     }
 
     [Fact]
@@ -102,29 +102,29 @@ public static unsafe class InlineListTests
         // 1. Single-item self-aliasing Insert (inserting element located after insertion index)
         InlineList<int, InlineBuffer8<int>> list = new([10, 20, 30, 40]);
         list.Insert(1, in list[3]);
-        list.AsReadOnlySpan().ToArray().ShouldBe([10, 40, 20, 30, 40]);
+        Assert.Equal([10, 40, 20, 30, 40], list.AsReadOnlySpan().ToArray());
 
         // 2. Overlapping span Insert: source completely before index (offset + len <= index)
         list = new([1, 2, 3, 4]);
         list.Insert(3, list.Slice(0, 2));
-        list.AsReadOnlySpan().ToArray().ShouldBe([1, 2, 3, 1, 2, 4]);
+        Assert.Equal([1, 2, 3, 1, 2, 4], list.AsReadOnlySpan().ToArray());
 
         // 3. Overlapping span Insert: source completely at/after index (offset >= index)
         list = new([1, 2, 3, 4]);
         list.Insert(1, list.Slice(1, 2));
-        list.AsReadOnlySpan().ToArray().ShouldBe([1, 2, 3, 2, 3, 4]);
+        Assert.Equal([1, 2, 3, 2, 3, 4], list.AsReadOnlySpan().ToArray());
 
         // 4. Overlapping span Insert: source straddles index (offset < index < offset + len)
         list = new([10, 20, 30, 40]);
         list.Insert(2, list.Slice(1, 2));
-        list.AsReadOnlySpan().ToArray().ShouldBe([10, 20, 20, 30, 30, 40]);
+        Assert.Equal([10, 20, 20, 30, 30, 40], list.AsReadOnlySpan().ToArray());
 
         // 5. Tail overlap directly on InlineList (previously bugged: items sits in [Count .. Count + len))
         list = new([10, 20, 30, 40, 99, 88]);
         list.Pop(2); // Count is now 4, [99, 88] remains in unused slots [4..6)
         var fullBufferSpan = MemoryMarshal.CreateReadOnlySpan(in list[0], 6);
         list.Insert(1, fullBufferSpan.Slice(4, 2));
-        list.AsReadOnlySpan().ToArray().ShouldBe([10, 99, 88, 20, 30, 40]);
+        Assert.Equal([10, 99, 88, 20, 30, 40], list.AsReadOnlySpan().ToArray());
 
         // 6. Exhaustive combinatorial verification across all (count, index, rawStart, itemLen)
         // for InlineList<int>, InlineListView<int>, and GC reference types InlineListView<string>
@@ -153,11 +153,11 @@ public static unsafe class InlineListTests
                         var view = InlineListView.Create(raw.AsSpan(2, 8), ref viewCount);
                         view.Insert(index, raw.AsSpan(rawStart, len));
 
-                        viewCount.ShouldBe(count + len);
-                        view.AsReadOnlySpan().ToArray().ShouldBe(expected.ToArray());
+                        Assert.Equal(count + len, viewCount);
+                        Assert.Equal(expected.ToArray(), view.AsReadOnlySpan().ToArray());
                         // Elements outside [2 .. 2 + count + len) must remain untouched
-                        raw[..2].ShouldBe(rawTemplate[..2]);
-                        raw[(2 + count + len)..].ShouldBe(rawTemplate[(2 + count + len)..]);
+                        Assert.Equal(rawTemplate[..2], raw[..2]);
+                        Assert.Equal(rawTemplate[(2 + count + len)..], raw[(2 + count + len)..]);
 
                         // Same check for GC reference type (string)
                         var strRaw = (string[])strTemplate.Clone();
@@ -169,7 +169,7 @@ public static unsafe class InlineListTests
                         expectedStr.InsertRange(index, strTemplate.AsSpan(rawStart, len).ToArray());
 
                         strView.Insert(index, strRaw.AsSpan(rawStart, len));
-                        strView.AsReadOnlySpan().ToArray().ShouldBe(expectedStr.ToArray());
+                        Assert.Equal(expectedStr.ToArray(), strView.AsReadOnlySpan().ToArray());
 
                         // Same check on InlineList<int, InlineBuffer8<int>> when slice lies inside [0..8)
                         if (rawStart >= 2 && rawStart + len <= 10)
@@ -178,7 +178,7 @@ public static unsafe class InlineListTests
                             il.Pop(8 - count);
                             var ilBacking = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref Unsafe.As<InlineList<int, InlineBuffer8<int>>, int>(ref il), 1), 8);
                             il.Insert(index, ilBacking.Slice(rawStart - 2, len));
-                            il.AsReadOnlySpan().ToArray().ShouldBe(expected.ToArray());
+                            Assert.Equal(expected.ToArray(), il.AsReadOnlySpan().ToArray());
                         }
                     }
                 }
@@ -201,31 +201,31 @@ public static unsafe class InlineListTests
         // 1. Over InlineList (erases TBuffer)
         InlineList<int, InlineBuffer8<int>> inlineList = new([1]);
         Populate(inlineList.AsView());
-        inlineList.Count.ShouldBe(4);
-        inlineList.AsReadOnlySpan().ToArray().ShouldBe([400, 100, 150, 300]);
+        Assert.Equal(4, inlineList.Count);
+        Assert.Equal([400, 100, 150, 300], inlineList.AsReadOnlySpan().ToArray());
 
         // 2. Over stackalloc + local count
         var stackCount = 0;
         Span<int> stackBuf = stackalloc int[8];
         var stackView = InlineListView.Create(stackBuf, ref stackCount);
-        stackView.TryPeek(out _).ShouldBeFalse();
+        Assert.False(stackView.TryPeek(out _));
         Populate(stackView);
-        stackView.TryAppend([1, 2, 3, 4, 5, 6]).ShouldBeFalse();
-        stackView.TryAppend([500, 600]).ShouldBeTrue();
-        stackCount.ShouldBe(5);
-        stackView.Peek().ShouldBe(600);
-        stackView.Peek(1).ShouldBe(500);
-        stackView.Peek(4).ShouldBe(400);
-        stackView.TryPeek(out var viewTop).ShouldBeTrue();
-        viewTop.ShouldBe(600);
-        stackView.TryPeek(4, out var viewBottom).ShouldBeTrue();
-        viewBottom.ShouldBe(400);
-        stackView.TryPeek(5, out _).ShouldBeFalse();
-        stackView.TryPeek(-1, out _).ShouldBeFalse();
+        Assert.False(stackView.TryAppend([1, 2, 3, 4, 5, 6]));
+        Assert.True(stackView.TryAppend([500, 600]));
+        Assert.Equal(5, stackCount);
+        Assert.Equal(600, stackView.Peek());
+        Assert.Equal(500, stackView.Peek(1));
+        Assert.Equal(400, stackView.Peek(4));
+        Assert.True(stackView.TryPeek(out var viewTop));
+        Assert.Equal(600, viewTop);
+        Assert.True(stackView.TryPeek(4, out var viewBottom));
+        Assert.Equal(400, viewBottom);
+        Assert.False(stackView.TryPeek(5, out _));
+        Assert.False(stackView.TryPeek(-1, out _));
         stackView.PeekMut(0) = 601;
-        stackView.Peek().ShouldBe(601);
+        Assert.Equal(601, stackView.Peek());
         stackView.PeekMut(0) = 600;
-        stackView.AsReadOnlySpan().ToArray().ShouldBe([400, 150, 300, 500, 600]);
+        Assert.Equal([400, 150, 300, 500, 600], stackView.AsReadOnlySpan().ToArray());
 
         // 3. Over C-style struct with uint32_t count (both safe ref uint and unsafe pointers)
         var batch = new NativeBatch { Count = 2 };
@@ -233,15 +233,15 @@ public static unsafe class InlineListTests
         batch.Items[1] = 8;
 
         var uintView = InlineListView.Create((Span<int>)batch.Items, ref batch.Count);
-        uintView.Count.ShouldBe(2);
+        Assert.Equal(2, uintView.Count);
         uintView.Append(9);
-        batch.Count.ShouldBe(3u);
+        Assert.Equal(3u, batch.Count);
 
         var pBatch = &batch;
         var ptrView = InlineListView.FromPointers(&pBatch->Items[0], 8, &pBatch->Count);
         ptrView.RemoveRange(0, 2);
-        batch.Count.ShouldBe(1u);
-        ptrView[0].ShouldBe(9);
+        Assert.Equal(1u, batch.Count);
+        Assert.Equal(9, ptrView[0]);
     }
 
     [Fact]
@@ -252,11 +252,11 @@ public static unsafe class InlineListTests
 
         ForceGc();
 
-        list.IsEmpty.ShouldBeTrue();
-        wrPop.IsAlive.ShouldBeFalse();
-        wrRemoveAt.IsAlive.ShouldBeFalse();
-        wrRemoveSwap.IsAlive.ShouldBeFalse();
-        wrClear.IsAlive.ShouldBeFalse();
+        Assert.True(list.IsEmpty);
+        Assert.False(wrPop.IsAlive);
+        Assert.False(wrRemoveAt.IsAlive);
+        Assert.False(wrRemoveSwap.IsAlive);
+        Assert.False(wrClear.IsAlive);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         static (WeakReference, WeakReference, WeakReference, WeakReference) PopulateAndRemoveInIsolatedFrame(ref InlineList<object, InlineBuffer8<object>> target)
@@ -291,30 +291,30 @@ public static unsafe class InlineListTests
     public static void DefaultView_Validation_AndBoundsChecks_BehaveSafely()
     {
         InlineListView<int> defaultView = default;
-        defaultView.IsDefault.ShouldBeTrue();
-        defaultView.Capacity.ShouldBe(0);
-        defaultView.ToString().ShouldBe("InlineListView<Int32>[default]");
+        Assert.True(defaultView.IsDefault);
+        Assert.Equal(0, defaultView.Capacity);
+        Assert.Equal("InlineListView<Int32>[default]", defaultView.ToString());
 
         var arr = new int[4];
         var badCount = 5;
-        Should.Throw<ArgumentOutOfRangeException>(() => _ = InlineListView.Create(arr, ref badCount));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _ = InlineListView.Create(arr, ref badCount));
 
         var negCount = -1;
-        Should.Throw<ArgumentOutOfRangeException>(() => _ = InlineListView.Create(arr, ref negCount));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _ = InlineListView.Create(arr, ref negCount));
 
         // External mutation of count beyond capacity must be caught safely without out-of-bounds memory access
         var count = 2;
         arr[0] = 11;
         arr[1] = 22;
         count = 99;
-        Should.Throw<ArgumentOutOfRangeException>(() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
         {
             var v = InlineListView.Create(arr, ref count);
             _ = v[0];
         });
 
         count = 2;
-        Should.Throw<ArgumentOutOfRangeException>(() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
         {
             var v = InlineListView.Create(arr, ref count);
             count = 99;
@@ -322,21 +322,21 @@ public static unsafe class InlineListTests
         });
 
         count = 2;
-        Should.Throw<InvalidOperationException>(() =>
+        Assert.Throws<InvalidOperationException>(() =>
         {
             var v = InlineListView.Create(arr, ref count);
             _ = v.AppendUninitialized(-1);
         });
 
         count = 4;
-        Should.Throw<InvalidOperationException>(() =>
+        Assert.Throws<InvalidOperationException>(() =>
         {
             var v = InlineListView.Create(arr, ref count);
             v.Append(1);
         });
 
         count = 0;
-        Should.Throw<IndexOutOfRangeException>(() =>
+        Assert.Throws<IndexOutOfRangeException>(() =>
         {
             var v = InlineListView.Create(arr, ref count);
             _ = v.Pop();
@@ -350,35 +350,35 @@ public static unsafe class InlineListTests
         fixed (int* pEmpty = empty)
         fixed (int* pEmptyView = empty.AsView())
         {
-            (pEmpty is null).ShouldBeTrue();
-            (pEmptyView is null).ShouldBeTrue();
+            Assert.True(pEmpty is null);
+            Assert.True(pEmptyView is null);
         }
 
         InlineList<int, InlineBuffer8<int>> list = new([42, 84, 126]);
         var listBaseAddr = (nint)(&list);
-        (*(int*)listBaseAddr).ShouldBe(3);
+        Assert.Equal(3, *(int*)listBaseAddr);
 
         var expectedFirstAddr = (nint)Unsafe.AsPointer(ref list.GetMutRef(0));
-        expectedFirstAddr.ShouldBe(listBaseAddr + sizeof(int));
+        Assert.Equal(listBaseAddr + sizeof(int), expectedFirstAddr);
 
         PinReadOnlyRef(in list, expectedFirstAddr);
 
         var view = list.AsView();
         fixed (int* pView = view)
         {
-            ((nint)pView).ShouldBe(expectedFirstAddr);
+            Assert.Equal(expectedFirstAddr, (nint)pView);
             pView[1] = 99;
         }
 
-        list[1].ShouldBe(99);
+        Assert.Equal(99, list[1]);
 
         static void PinReadOnlyRef(in InlineList<int, InlineBuffer8<int>> readOnlyList, nint expectedAddr)
         {
             fixed (int* pList = readOnlyList)
             {
-                ((nint)pList).ShouldBe(expectedAddr);
-                pList[0].ShouldBe(42);
-                pList[2].ShouldBe(126);
+                Assert.Equal(expectedAddr, (nint)pList);
+                Assert.Equal(42, pList[0]);
+                Assert.Equal(126, pList[2]);
             }
         }
     }
@@ -392,35 +392,35 @@ public static unsafe class InlineListTests
             template64[i] = $"item_{i}";
 
         InlineList<string, InlineBuffer8<string>> list8Full = new(template64.AsSpan(0, 8));
-        list8Full.Count.ShouldBe(8);
-        list8Full.IsFull.ShouldBeTrue();
-        list8Full.AsReadOnlySpan().ToArray().ShouldBe(template64[..8]);
+        Assert.Equal(8, list8Full.Count);
+        Assert.True(list8Full.IsFull);
+        Assert.Equal(template64[..8], list8Full.AsReadOnlySpan().ToArray());
 
         InlineList<string, InlineBuffer32<string>> list32Partial = new(template64.AsSpan(0, 16));
-        list32Partial.Count.ShouldBe(16);
-        list32Partial.AsReadOnlySpan().ToArray().ShouldBe(template64[..16]);
+        Assert.Equal(16, list32Partial.Count);
+        Assert.Equal(template64[..16], list32Partial.AsReadOnlySpan().ToArray());
 
         InlineList<string, InlineBuffer32<string>> list32Full = new(template64.AsSpan(0, 32));
-        list32Full.Count.ShouldBe(32);
-        list32Full.IsFull.ShouldBeTrue();
-        list32Full.AsReadOnlySpan().ToArray().ShouldBe(template64[..32]);
+        Assert.Equal(32, list32Full.Count);
+        Assert.True(list32Full.IsFull);
+        Assert.Equal(template64[..32], list32Full.AsReadOnlySpan().ToArray());
 
         InlineList<string, InlineBuffer64<string>> list64Empty = new(default);
-        list64Empty.IsEmpty.ShouldBeTrue();
+        Assert.True(list64Empty.IsEmpty);
 
         InlineList<string, InlineBuffer64<string>> list64Partial = new(template64.AsSpan(0, 20));
-        list64Partial.Count.ShouldBe(20);
-        list64Partial.AsReadOnlySpan().ToArray().ShouldBe(template64[..20]);
+        Assert.Equal(20, list64Partial.Count);
+        Assert.Equal(template64[..20], list64Partial.AsReadOnlySpan().ToArray());
 
         InlineList<string, InlineBuffer64<string>> list64Full = new(template64);
-        list64Full.Count.ShouldBe(64);
-        list64Full.IsFull.ShouldBeTrue();
-        list64Full.AsReadOnlySpan().ToArray().ShouldBe(template64);
+        Assert.Equal(64, list64Full.Count);
+        Assert.True(list64Full.IsFull);
+        Assert.Equal(template64, list64Full.AsReadOnlySpan().ToArray());
 
         var over64 = new string[65];
-        Should.Throw<InvalidOperationException>(() => _ = new InlineList<string, InlineBuffer8<string>>(template64.AsSpan(0, 9)));
-        Should.Throw<InvalidOperationException>(() => _ = new InlineList<string, InlineBuffer32<string>>(template64.AsSpan(0, 33)));
-        Should.Throw<InvalidOperationException>(() => _ = new InlineList<string, InlineBuffer64<string>>(over64));
+        Assert.Throws<InvalidOperationException>(() => _ = new InlineList<string, InlineBuffer8<string>>(template64.AsSpan(0, 9)));
+        Assert.Throws<InvalidOperationException>(() => _ = new InlineList<string, InlineBuffer32<string>>(template64.AsSpan(0, 33)));
+        Assert.Throws<InvalidOperationException>(() => _ = new InlineList<string, InlineBuffer64<string>>(over64));
 
         // 2. Re-initializing existing reference-type lists must clear stale tail references for GC
         InlineList<object, InlineBuffer8<object>> buf8 = default;
@@ -434,13 +434,13 @@ public static unsafe class InlineListTests
         GC.WaitForPendingFinalizers();
         GC.Collect();
 
-        buf8.Count.ShouldBe(2);
-        buf32.Count.ShouldBe(3);
-        buf64.Count.ShouldBe(4);
-        buf64ReusedFull.Count.ShouldBe(64);
+        Assert.Equal(2, buf8.Count);
+        Assert.Equal(3, buf32.Count);
+        Assert.Equal(4, buf64.Count);
+        Assert.Equal(64, buf64ReusedFull.Count);
 
         foreach (var wr in weakRefs)
-            wr.IsAlive.ShouldBeFalse();
+            Assert.False(wr.IsAlive);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         static WeakReference[] PopulateAndReinitializeInIsolatedFrame(

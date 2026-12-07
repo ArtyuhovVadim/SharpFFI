@@ -496,7 +496,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
             public void SetUtf16Span(scoped ReadOnlySpan<char> value) => InlineCStringHelper.WriteUtf16(value, AsBufferSpan());
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public void SetUtf8Span(scoped ReadOnlySpan<byte> utf8Value) => InlineCStringHelper.WriteUtf16FromUtf8(utf8Value, AsBufferSpan());
+            public void SetUtf8Span(scoped ReadOnlySpan<byte> utf8Value) => InlineCStringHelper.OverwriteUtf16FromUtf8(utf8Value, AsBufferSpan());
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public bool TrySetString([NotNullWhen(true)] string? value) => InlineCStringHelper.TryWriteUtf16FromString(value, AsBufferSpan());
@@ -505,7 +505,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
             public bool TrySetUtf16Span(scoped ReadOnlySpan<char> value) => InlineCStringHelper.TryWriteUtf16(value, AsBufferSpan());
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public bool TrySetUtf8Span(scoped ReadOnlySpan<byte> utf8Value) => InlineCStringHelper.TryWriteUtf16FromUtf8(utf8Value, AsBufferSpan());
+            public bool TrySetUtf8Span(scoped ReadOnlySpan<byte> utf8Value) => InlineCStringHelper.TryOverwriteUtf16FromUtf8(utf8Value, AsBufferSpan());
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public void SetStringTruncated(string value) => InlineCStringHelper.WriteUtf16FromStringTruncated(value, AsBufferSpan());

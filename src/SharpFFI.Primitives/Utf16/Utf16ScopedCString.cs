@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using SharpFFI.Primitives.Helpers;
 using SharpFFI.Primitives.Utf8;
 
 #pragma warning disable CS0809
@@ -97,6 +98,12 @@ public unsafe ref struct Utf16ScopedCString :
         if (indexOfNullTerminator >= 0)
             value = value[..indexOfNullTerminator];
 
+        return FromUtf8SpanNoEmbeddedNull(value, pinnedBuffer);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Utf16ScopedCString FromUtf8SpanNoEmbeddedNull(ReadOnlySpan<byte> value, Span<char> pinnedBuffer)
+    {
         if (!pinnedBuffer.IsEmpty && (ulong)value.Length <= MaxUtf8BytesPerUtf16Char * (ulong)(pinnedBuffer.Length - 1))
         {
             var status = System.Text.Unicode.Utf8.ToUtf16(value, pinnedBuffer[..^1], out var bytesRead, out var written, replaceInvalidSequences: true);
@@ -121,7 +128,7 @@ public unsafe ref struct Utf16ScopedCString :
     /// <returns>A new <see cref="Utf16ScopedCString"/>, or <see cref="Null"/> if <paramref name="value"/> is null.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Utf16ScopedCString FromUtf8CString(ReadOnlyUtf8CString value, Span<char> pinnedBuffer = default) =>
-        value.IsNull ? Null : FromUtf8Span(value.AsReadOnlySpan(), pinnedBuffer);
+        value.IsNull ? Null : FromUtf8SpanNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(value.Pointer), pinnedBuffer);
 
     /// <summary>
     /// Decodes a <see cref="Utf8CString"/> into UTF-16, preserving <see cref="Null"/> when <paramref name="value"/> is null.
@@ -131,7 +138,7 @@ public unsafe ref struct Utf16ScopedCString :
     /// <returns>A new <see cref="Utf16ScopedCString"/>, or <see cref="Null"/> if <paramref name="value"/> is null.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Utf16ScopedCString FromUtf8CString(Utf8CString value, Span<char> pinnedBuffer = default) =>
-        value.IsNull ? Null : FromUtf8Span(value.AsReadOnlySpan(), pinnedBuffer);
+        value.IsNull ? Null : FromUtf8SpanNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(value.Pointer), pinnedBuffer);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Utf16ScopedCString AllocateFromUtf16(ReadOnlySpan<char> value)
@@ -146,7 +153,7 @@ public unsafe ref struct Utf16ScopedCString :
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Utf16ScopedCString AllocateFromUtf8(ReadOnlySpan<byte> value)
     {
-        var charCount = value.IsEmpty ? 0 : Encoding.UTF8.GetCharCount(value);
+        var charCount = Utf8TranscodeHelper.GetUtf16CharCount(value);
         var pointer = (char*)NativeMemory.Alloc((nuint)(charCount + 1) * sizeof(char));
         if (charCount > 0)
             _ = System.Text.Unicode.Utf8.ToUtf16(value, new Span<char>(pointer, charCount), out _, out _, replaceInvalidSequences: true);
@@ -160,7 +167,7 @@ public unsafe ref struct Utf16ScopedCString :
     {
         var decodedPrefix = pinnedBuffer[..written];
         var remaining = value[bytesRead..];
-        var tailChars = Encoding.UTF8.GetCharCount(remaining);
+        var tailChars = Utf8TranscodeHelper.GetUtf16CharCount(remaining);
         var totalChars = checked(written + tailChars);
         var pointer = (char*)NativeMemory.Alloc(((nuint)totalChars + 1) * sizeof(char));
 

@@ -125,14 +125,14 @@ internal static class Utf8CaseHelper
 
         try
         {
-            var srcBuf = !stackSrc.IsEmpty ? stackSrc : (rentedSrc = ArrayPool<char>.Shared.Rent(source.Length));
+            var srcBuf = !stackSrc.IsEmpty ? stackSrc : rentedSrc = ArrayPool<char>.Shared.Rent(source.Length);
             _ = System.Text.Unicode.Utf8.ToUtf16(source, srcBuf, out _, out var charCount, replaceInvalidSequences: true);
             ReadOnlySpan<char> srcChars = srcBuf[..charCount];
 
             var maxDstChars = mode is CaseMode.LowerCulture or CaseMode.UpperCulture
                 ? (int)Math.Min((long)charCount * MaxCaseExpansionFactor, destination.Length)
                 : charCount;
-            var dstBuf = !stackDst.IsEmpty ? stackDst : (rentedDst = ArrayPool<char>.Shared.Rent(maxDstChars));
+            var dstBuf = !stackDst.IsEmpty ? stackDst : rentedDst = ArrayPool<char>.Shared.Rent(maxDstChars);
 
             var writtenChars = ChangeCharsCase(srcChars, dstBuf, culture, mode);
             if (writtenChars < 0 && dstBuf.Length < maxDstChars)

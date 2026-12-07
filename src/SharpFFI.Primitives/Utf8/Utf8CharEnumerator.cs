@@ -67,6 +67,12 @@ public ref struct Utf8CharEnumerator(ReadOnlySpan<byte> buffer)
             return true;
         }
 
+        return MoveNextMultiByte();
+    }
+
+    private bool MoveNextMultiByte()
+    {
+        var remaining = _remaining;
         Rune.DecodeFromUtf8(remaining, out var rune, out var bytesConsumed);
         _remaining = remaining[bytesConsumed..];
 

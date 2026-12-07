@@ -20,10 +20,10 @@ public unsafe class Utf16ScopedCStringTests
             var scoped1 = Utf16ScopedCString.FromUtf16Span(input.AsSpan(), buf5);
             ReadOnlyUtf16CString ro1 = scoped1;
 
-            ((nint)ro1.Pointer).ShouldBe((nint)pBuf5);
-            pBuf5[4].ShouldBe('\0');
-            scoped1.Length.ShouldBe(4);
-            scoped1.ToString().ShouldBe("abcd");
+            Assert.Equal((nint)pBuf5, (nint)ro1.Pointer);
+            Assert.Equal('\0', pBuf5[4]);
+            Assert.Equal(4, scoped1.Length);
+            Assert.Equal("abcd", scoped1.ToString());
             scoped1.Dispose();
         }
 
@@ -34,10 +34,10 @@ public unsafe class Utf16ScopedCStringTests
             var scoped2 = Utf16ScopedCString.FromUtf16Span(input.AsSpan(), buf4);
             ReadOnlyUtf16CString ro2 = scoped2;
 
-            ((nint)ro2.Pointer).ShouldNotBe((nint)pBuf4);
-            ((nint)ro2.Pointer).ShouldNotBe(0);
-            scoped2.Length.ShouldBe(4);
-            scoped2.ToString().ShouldBe("abcd");
+            Assert.NotEqual((nint)pBuf4, (nint)ro2.Pointer);
+            Assert.NotEqual(0, (nint)ro2.Pointer);
+            Assert.Equal(4, scoped2.Length);
+            Assert.Equal("abcd", scoped2.ToString());
             scoped2.Dispose();
         }
 
@@ -45,9 +45,9 @@ public unsafe class Utf16ScopedCStringTests
         var scoped3 = Utf16ScopedCString.FromUtf16Span(input.AsSpan(), default);
         ReadOnlyUtf16CString ro3 = scoped3;
 
-        ((nint)ro3.Pointer).ShouldNotBe(0);
-        scoped3.Length.ShouldBe(4);
-        scoped3.ToString().ShouldBe("abcd");
+        Assert.NotEqual(0, (nint)ro3.Pointer);
+        Assert.Equal(4, scoped3.Length);
+        Assert.Equal("abcd", scoped3.ToString());
         scoped3.Dispose();
 
         // Act & Assert 4: Multi-byte UTF-8 whose UTF-8 byte length (8 B) exceeds char buffer length (5 chars), yet decoded UTF-16 (4 chars + '\0') fits on stack!
@@ -55,10 +55,10 @@ public unsafe class Utf16ScopedCStringTests
         fixed (char* pCyr = cyrBuf)
         {
             var scopedCyr = Utf16ScopedCString.FromUtf8Span("Мир!"u8, cyrBuf); // "Мир!" = 7 UTF-8 bytes, 4 UTF-16 chars
-            ((nint)scopedCyr.Pointer).ShouldBe((nint)pCyr);
-            scopedCyr.Length.ShouldBe(4);
-            scopedCyr.ToString().ShouldBe("Мир!");
-            cyrBuf[4].ShouldBe('\0');
+            Assert.Equal((nint)pCyr, (nint)scopedCyr.Pointer);
+            Assert.Equal(4, scopedCyr.Length);
+            Assert.Equal("Мир!", scopedCyr.ToString());
+            Assert.Equal('\0', cyrBuf[4]);
             scopedCyr.Dispose();
         }
     }
@@ -70,13 +70,13 @@ public unsafe class Utf16ScopedCStringTests
         var defaultUtf16 = default(Utf16ScopedCString);
 
         // Assert
-        defaultUtf16.Length.ShouldBe(0);
-        defaultUtf16.IsEmpty.ShouldBeTrue();
-        defaultUtf16.ToString().ShouldBeEmpty();
+        Assert.Equal(0, defaultUtf16.Length);
+        Assert.True(defaultUtf16.IsEmpty);
+        Assert.Empty(defaultUtf16.ToString());
 
         ReadOnlyUtf16CString ro16 = defaultUtf16;
-        ro16.IsNull.ShouldBeTrue();
-        ((nint)ro16.Pointer).ShouldBe(0);
+        Assert.True(ro16.IsNull);
+        Assert.Equal(0, (nint)ro16.Pointer);
 
         defaultUtf16.Dispose();
     }
@@ -91,10 +91,10 @@ public unsafe class Utf16ScopedCStringTests
         scoped16.Dispose();
 
         // Assert
-        scoped16.Length.ShouldBe(0);
-        scoped16.IsEmpty.ShouldBeTrue();
+        Assert.Equal(0, scoped16.Length);
+        Assert.True(scoped16.IsEmpty);
         ReadOnlyUtf16CString ro16 = scoped16;
-        ((nint)ro16.Pointer).ShouldBe(0);
+        Assert.Equal(0, (nint)ro16.Pointer);
 
         scoped16.Dispose(); // second call should not throw or double free
     }
@@ -115,7 +115,7 @@ public unsafe class Utf16ScopedCStringTests
         {
             equalsThrew = true;
         }
-        equalsThrew.ShouldBeTrue();
+        Assert.True(equalsThrew);
 
         var hashThrew = false;
         try
@@ -126,7 +126,7 @@ public unsafe class Utf16ScopedCStringTests
         {
             hashThrew = true;
         }
-        hashThrew.ShouldBeTrue();
+        Assert.True(hashThrew);
 
         scoped16.Dispose();
     }
@@ -142,8 +142,8 @@ public unsafe class Utf16ScopedCStringTests
         var scoped = Utf16ScopedCString.FromUtf16Span(input.AsSpan(), buf);
 
         // Assert
-        scoped.Length.ShouldBe(5);
-        scoped.ToString().ShouldBe("hello");
+        Assert.Equal(5, scoped.Length);
+        Assert.Equal("hello", scoped.ToString());
 
         scoped.Dispose();
     }
@@ -155,9 +155,9 @@ public unsafe class Utf16ScopedCStringTests
         var scoped = Utf16ScopedCString.FromString("abc", stackalloc char[8]);
 
         // Act & Assert
-        scoped[0].ShouldBe('a');
-        scoped[1].ShouldBe('b');
-        scoped[2].ShouldBe('c');
+        Assert.Equal('a', scoped[0]);
+        Assert.Equal('b', scoped[1]);
+        Assert.Equal('c', scoped[2]);
 
         scoped.Dispose();
     }
@@ -179,12 +179,12 @@ public unsafe class Utf16ScopedCStringTests
         var neqOpSame = scoped1 != scoped2;
 
         // Assert
-        eqMethod.ShouldBeTrue();
-        eqDiffMethod.ShouldBeFalse();
-        eqOp.ShouldBeTrue();
-        eqOpDiff.ShouldBeFalse();
-        neqOp.ShouldBeTrue();
-        neqOpSame.ShouldBeFalse();
+        Assert.True(eqMethod);
+        Assert.False(eqDiffMethod);
+        Assert.True(eqOp);
+        Assert.False(eqOpDiff);
+        Assert.True(neqOp);
+        Assert.False(neqOpSame);
 
         scoped1.Dispose();
         scoped2.Dispose();
@@ -200,24 +200,24 @@ public unsafe class Utf16ScopedCStringTests
         fixed (char* pBuf1 = buf1)
         {
             var scopedEmpty = Utf16ScopedCString.FromUtf8Span(ReadOnlySpan<byte>.Empty, buf1);
-            ((nint)scopedEmpty.Pointer).ShouldBe((nint)pBuf1);
-            scopedEmpty.Length.ShouldBe(0);
-            pBuf1[0].ShouldBe('\0');
+            Assert.Equal((nint)pBuf1, (nint)scopedEmpty.Pointer);
+            Assert.Equal(0, scopedEmpty.Length);
+            Assert.Equal('\0', pBuf1[0]);
             scopedEmpty.Dispose();
         }
 
         // 2. Exact 3 * (bufferLength - 1) UTF-8 byte bound: 3 CJK chars = 9 UTF-8 bytes -> 3 UTF-16 chars
         var cjkBytes = "\u4E00\u4E01\u4E02"u8;
-        cjkBytes.Length.ShouldBe(9);
+        Assert.Equal(9, cjkBytes.Length);
 
         Span<char> buf4 = stackalloc char[4];
         fixed (char* pBuf4 = buf4)
         {
             var scopedCjkFit = Utf16ScopedCString.FromUtf8Span(cjkBytes, buf4);
-            ((nint)scopedCjkFit.Pointer).ShouldBe((nint)pBuf4);
-            scopedCjkFit.Length.ShouldBe(3);
-            scopedCjkFit.ToString().ShouldBe("\u4E00\u4E01\u4E02");
-            pBuf4[3].ShouldBe('\0');
+            Assert.Equal((nint)pBuf4, (nint)scopedCjkFit.Pointer);
+            Assert.Equal(3, scopedCjkFit.Length);
+            Assert.Equal("\u4E00\u4E01\u4E02", scopedCjkFit.ToString());
+            Assert.Equal('\0', pBuf4[3]);
             scopedCjkFit.Dispose();
         }
 
@@ -225,9 +225,9 @@ public unsafe class Utf16ScopedCStringTests
         fixed (char* pBuf3 = buf3)
         {
             var scopedCjkHeap = Utf16ScopedCString.FromUtf8Span(cjkBytes, buf3);
-            ((nint)scopedCjkHeap.Pointer).ShouldNotBe((nint)pBuf3);
-            scopedCjkHeap.Length.ShouldBe(3);
-            scopedCjkHeap.ToString().ShouldBe("\u4E00\u4E01\u4E02");
+            Assert.NotEqual((nint)pBuf3, (nint)scopedCjkHeap.Pointer);
+            Assert.Equal(3, scopedCjkHeap.Length);
+            Assert.Equal("\u4E00\u4E01\u4E02", scopedCjkHeap.ToString());
             scopedCjkHeap.Dispose();
         }
 
@@ -237,29 +237,29 @@ public unsafe class Utf16ScopedCStringTests
         fixed (char* pBuf5 = buf5)
         {
             var scopedEmojiFit = Utf16ScopedCString.FromUtf8Span(emojiBytes, buf5);
-            ((nint)scopedEmojiFit.Pointer).ShouldBe((nint)pBuf5);
-            scopedEmojiFit.Length.ShouldBe(4);
-            scopedEmojiFit.ToString().ShouldBe("\U0001F680\U0001F525");
+            Assert.Equal((nint)pBuf5, (nint)scopedEmojiFit.Pointer);
+            Assert.Equal(4, scopedEmojiFit.Length);
+            Assert.Equal("\U0001F680\U0001F525", scopedEmojiFit.ToString());
             scopedEmojiFit.Dispose();
         }
 
         byte[] invalidUtf8 = [0x61, 0xFF, 0xF0, 0x90, 0x80, 0x62];
         var expectedDecoded = Encoding.UTF8.GetString(invalidUtf8);
-        expectedDecoded.Length.ShouldBe(4);
+        Assert.Equal(4, expectedDecoded.Length);
 
         fixed (char* pBuf5 = buf5)
         {
             var scopedInvalidFit = Utf16ScopedCString.FromUtf8Span(invalidUtf8, buf5);
-            ((nint)scopedInvalidFit.Pointer).ShouldBe((nint)pBuf5);
-            scopedInvalidFit.ToString().ShouldBe(expectedDecoded);
+            Assert.Equal((nint)pBuf5, (nint)scopedInvalidFit.Pointer);
+            Assert.Equal(expectedDecoded, scopedInvalidFit.ToString());
             scopedInvalidFit.Dispose();
         }
 
         fixed (char* pBuf4 = buf4)
         {
             var scopedInvalidHeap = Utf16ScopedCString.FromUtf8Span(invalidUtf8, buf4);
-            ((nint)scopedInvalidHeap.Pointer).ShouldNotBe((nint)pBuf4);
-            scopedInvalidHeap.ToString().ShouldBe(expectedDecoded);
+            Assert.NotEqual((nint)pBuf4, (nint)scopedInvalidHeap.Pointer);
+            Assert.Equal(expectedDecoded, scopedInvalidHeap.ToString());
             scopedInvalidHeap.Dispose();
         }
 
@@ -272,8 +272,8 @@ public unsafe class Utf16ScopedCStringTests
         fixed (char* pBuf256 = buf256)
         {
             var scopedTrunc = Utf16ScopedCString.FromUtf8Span(ascii300WithNull, buf256);
-            ((nint)scopedTrunc.Pointer).ShouldNotBe((nint)pBuf256);
-            scopedTrunc.Length.ShouldBe(300);
+            Assert.NotEqual((nint)pBuf256, (nint)scopedTrunc.Pointer);
+            Assert.Equal(300, scopedTrunc.Length);
             scopedTrunc.Dispose();
         }
 
@@ -295,8 +295,8 @@ public unsafe class Utf16ScopedCStringTests
         s1024.Dispose();
         var allocAfter = GC.GetAllocatedBytesForCurrentThread();
 
-        len300.ShouldBe(300);
-        len1024.ShouldBe(1024);
-        (allocAfter - allocBefore).ShouldBe(0);
+        Assert.Equal(300, len300);
+        Assert.Equal(1024, len1024);
+        Assert.Equal(0, allocAfter - allocBefore);
     }
 }

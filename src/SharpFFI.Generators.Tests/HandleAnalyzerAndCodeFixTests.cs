@@ -17,9 +17,8 @@ public class HandleAnalyzerAndCodeFixTests
     [Fact]
     public void HandleCtorKind_MatchesAnnotationsDefaultHandleCtorValues()
     {
-        Enum.GetNames<HandleCtorKind>().ShouldBe(Enum.GetNames<DefaultHandleCtor>());
-        Enum.GetValues<HandleCtorKind>().Select(static x => (int)x)
-            .ShouldBe(Enum.GetValues<DefaultHandleCtor>().Select(static x => (int)x));
+        Assert.Equal(Enum.GetNames<DefaultHandleCtor>(), Enum.GetNames<HandleCtorKind>());
+        Assert.Equal(Enum.GetValues<DefaultHandleCtor>().Select(static x => (int)x), Enum.GetValues<HandleCtorKind>().Select(static x => (int)x));
     }
 
     [Fact]
@@ -35,12 +34,12 @@ public class HandleAnalyzerAndCodeFixTests
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
-        var diag = diagnostics.ShouldHaveSingleItem();
-        diag.Id.ShouldBe("FFI0003");
-        diag.GetMessage().ShouldContain("readonly");
+        var diag = Assert.Single(diagnostics);
+        Assert.Equal("FFI0003", diag.Id);
+        Assert.Contains("readonly", diag.GetMessage());
 
         var fixedSource = await ApplyCodeFixAsync(source, diag);
-        fixedSource.ShouldContain("public readonly partial struct MissingReadOnlyHandle;");
+        Assert.Contains("public readonly partial struct MissingReadOnlyHandle;", fixedSource);
     }
 
     [Fact]
@@ -56,11 +55,11 @@ public class HandleAnalyzerAndCodeFixTests
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
-        var diag = diagnostics.ShouldHaveSingleItem();
-        diag.Id.ShouldBe("FFI0003");
+        var diag = Assert.Single(diagnostics);
+        Assert.Equal("FFI0003", diag.Id);
 
         var fixedSource = await ApplyCodeFixAsync(source, diag);
-        fixedSource.ShouldContain("public readonly ref partial struct RefMissingReadOnly;");
+        Assert.Contains("public readonly ref partial struct RefMissingReadOnly;", fixedSource);
     }
 
     [Fact]
@@ -79,11 +78,11 @@ public class HandleAnalyzerAndCodeFixTests
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
-        var diag = diagnostics.ShouldHaveSingleItem();
-        diag.Id.ShouldBe("FFI0004");
+        var diag = Assert.Single(diagnostics);
+        Assert.Equal("FFI0004", diag.Id);
 
         var fixedSource = await ApplyCodeFixAsync(source, diag);
-        fixedSource.ShouldContain("internal static partial class NativeLib");
+        Assert.Contains("internal static partial class NativeLib", fixedSource);
     }
 
     [Fact]
@@ -100,9 +99,9 @@ public class HandleAnalyzerAndCodeFixTests
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
-        diagnostics.ShouldHaveSingleItem().Id.ShouldBe("FFI0005");
+        Assert.Equal("FFI0005", Assert.Single(diagnostics).Id);
 
-        RunGenerators(source, new HandleGenerator()).GeneratedTrees.ShouldBeEmpty();
+        Assert.Empty(RunGenerators(source, new HandleGenerator()).GeneratedTrees);
     }
 
     [Fact]
@@ -127,8 +126,8 @@ public class HandleAnalyzerAndCodeFixTests
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
-        diagnostics.Length.ShouldBe(4);
-        diagnostics.ShouldAllBe(static d => d.Id == "FFI0001");
+        Assert.Equal(4, diagnostics.Length);
+        Assert.All(diagnostics, static d => Assert.Equal("FFI0001", d.Id));
     }
 
     [Fact]
@@ -145,12 +144,12 @@ public class HandleAnalyzerAndCodeFixTests
             """;
 
         var conflictDiagnostics = await GetAnalyzerDiagnosticsAsync(conflictSource);
-        conflictDiagnostics.ShouldHaveSingleItem().Id.ShouldBe("FFI0007");
+        Assert.Equal("FFI0007", Assert.Single(conflictDiagnostics).Id);
 
         var conflictCompilation = CreateCompilation(conflictSource);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new HandleGenerator());
         driver.RunGeneratorsAndUpdateCompilation(conflictCompilation, out _, out var genDiagnostics, TestContext.Current.CancellationToken);
-        genDiagnostics.ShouldBeEmpty();
+        Assert.Empty(genDiagnostics);
 
         const string recordSource = """
             using SharpFFI.Annotations;
@@ -161,9 +160,9 @@ public class HandleAnalyzerAndCodeFixTests
             public readonly partial record struct BadRecordHandle;
             """;
 
-        var recordDiag = (await GetAnalyzerDiagnosticsAsync(recordSource)).ShouldHaveSingleItem();
-        recordDiag.Id.ShouldBe("FFI0002");
-        recordDiag.GetMessage().ShouldContain("record");
+        var recordDiag = Assert.Single(await GetAnalyzerDiagnosticsAsync(recordSource));
+        Assert.Equal("FFI0002", recordDiag.Id);
+        Assert.Contains("record", recordDiag.GetMessage());
 
         var tree1 = CSharpSyntaxTree.ParseText("""
             namespace TestNs;
@@ -189,7 +188,7 @@ public class HandleAnalyzerAndCodeFixTests
         var multiFileAnalyzerDiags = await multiFileComp
             .WithAnalyzers([new CTypeAttributeAnalyzer()])
             .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
-        multiFileAnalyzerDiags.ShouldBeEmpty();
+        Assert.Empty(multiFileAnalyzerDiags);
 
         const string invalidCtorSource = """
             using SharpFFI.Annotations;
@@ -201,10 +200,9 @@ public class HandleAnalyzerAndCodeFixTests
         var invalidCtorComp = CreateCompilation(invalidCtorSource);
         driver = CSharpGeneratorDriver.Create(new HandleGenerator());
         driver.RunGeneratorsAndUpdateCompilation(invalidCtorComp, out var updatedInvalidCtorComp, out var ctorGenDiags, TestContext.Current.CancellationToken);
-        ctorGenDiags.ShouldBeEmpty();
-        updatedInvalidCtorComp.GetDiagnostics(TestContext.Current.CancellationToken)
-            .Where(static d => d.Severity == DiagnosticSeverity.Error)
-            .ShouldBeEmpty();
+        Assert.Empty(ctorGenDiags);
+        Assert.Empty(updatedInvalidCtorComp.GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(static d => d.Severity == DiagnosticSeverity.Error));
 
         const string missingBothSource = """
             using SharpFFI.Annotations;
@@ -214,7 +212,7 @@ public class HandleAnalyzerAndCodeFixTests
             """;
 
         var missingBothDiags = await GetAnalyzerDiagnosticsAsync(missingBothSource);
-        missingBothDiags.Length.ShouldBe(2);
+        Assert.Equal(2, missingBothDiags.Length);
 
         using var workspace = new AdhocWorkspace();
         var project = workspace.AddProject(ProjectInfo.Create(
@@ -228,7 +226,7 @@ public class HandleAnalyzerAndCodeFixTests
         var actions = new List<CodeAction>();
         var fixProvider = new TypeModifierCodeFixProvider();
         await fixProvider.RegisterCodeFixesAsync(new CodeFixContext(doc, missingBothDiags[0].Location.SourceSpan, missingBothDiags, (a, _) => actions.Add(a), TestContext.Current.CancellationToken));
-        actions.Count.ShouldBe(2);
+        Assert.Equal(2, actions.Count);
     }
 
     [Fact]
@@ -283,13 +281,13 @@ public class HandleAnalyzerAndCodeFixTests
             public readonly partial struct GlTexture;
             """;
 
-        var generated = RunGenerators(source, new HandleGenerator())
-            .GeneratedTrees.ShouldHaveSingleItem()
+        var generated = Assert.Single(RunGenerators(source, new HandleGenerator())
+            .GeneratedTrees)
             .GetText(TestContext.Current.CancellationToken)
             .ToString()
             .Replace("\r\n", "\n");
 
-        generated.ShouldContain("""
+        Assert.Contains("""
             namespace TestNs;
 
             [DebuggerDisplay("{ToString(),raw}")]
@@ -318,6 +316,6 @@ public class HandleAnalyzerAndCodeFixTests
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public bool Equals(GlTexture other) => Handle == other.Handle;
-            """.Replace("\r\n", "\n"));
+            """.Replace("\r\n", "\n"), generated);
     }
 }

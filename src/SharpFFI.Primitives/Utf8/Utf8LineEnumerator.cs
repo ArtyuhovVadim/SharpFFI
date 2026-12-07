@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using SharpFFI.Primitives.Helpers;
 
 namespace SharpFFI.Primitives.Utf8;
@@ -52,7 +53,8 @@ public ref struct Utf8LineEnumerator
             return false;
 
         var remaining = _remaining;
-        if (Utf8LineHelper.TryFindNextLineBreak(remaining, out var idx, out var stride))
+        var idx = Utf8LineHelper.FindNextLineBreak(ref MemoryMarshal.GetReference(remaining), remaining.Length, out var stride);
+        if (idx >= 0)
         {
             _current = ReadOnlyUtf8StringView.FromUtf8Span(remaining[..idx]);
             _remaining = remaining[(idx + stride)..];

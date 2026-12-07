@@ -19,12 +19,12 @@ public unsafe class ReadOnlyUtf16CStringTests
         // Act & Assert
         foreach (var cstr in nullRoUtf16s)
         {
-            cstr.IsNull.ShouldBeTrue();
-            cstr.IsEmpty.ShouldBeTrue();
-            ((nint)cstr.Pointer).ShouldBe(0);
-            cstr.ToString().ShouldBeEmpty();
-            cstr.GetHashCode().ShouldBe(0);
-            cstr.AsReadOnlyView().IsEmpty.ShouldBeTrue();
+            Assert.True(cstr.IsNull);
+            Assert.True(cstr.IsEmpty);
+            Assert.Equal(0, (nint)cstr.Pointer);
+            Assert.Empty(cstr.ToString());
+            Assert.Equal(0, cstr.GetHashCode());
+            Assert.True(cstr.AsReadOnlyView().IsEmpty);
         }
     }
 
@@ -38,10 +38,10 @@ public unsafe class ReadOnlyUtf16CStringTests
         var roCstr = ReadOnlyUtf16CString.FromPointer(&zero);
 
         // Assert
-        roCstr.IsNull.ShouldBeFalse();
-        roCstr.IsEmpty.ShouldBeTrue();
-        roCstr.AsReadOnlyView().Length.ShouldBe(0);
-        roCstr.ToString().ShouldBeEmpty();
+        Assert.False(roCstr.IsNull);
+        Assert.True(roCstr.IsEmpty);
+        Assert.Equal(0, roCstr.AsReadOnlyView().Length);
+        Assert.Empty(roCstr.ToString());
     }
 
     [Fact]
@@ -53,8 +53,8 @@ public unsafe class ReadOnlyUtf16CStringTests
         var emptyRo = ReadOnlyUtf16CString.FromPointer(&zero);
 
         // Act & Assert
-        nullRo.ShouldNotBe(emptyRo);
-        nullRo.AsReadOnlyView().Equals(emptyRo.AsReadOnlyView()).ShouldBeTrue();
+        Assert.NotEqual(emptyRo, nullRo);
+        Assert.True(nullRo.AsReadOnlyView().Equals(emptyRo.AsReadOnlyView()));
     }
 
     [Fact]
@@ -70,10 +70,10 @@ public unsafe class ReadOnlyUtf16CStringTests
             var roA = ReadOnlyUtf16CString.FromPointer(pA);
             var roB = ReadOnlyUtf16CString.FromPointer(pB);
 
-            roA.ShouldBe(roB);
-            roA.GetHashCode().ShouldBe(roB.GetHashCode());
-            roA.ToString().ShouldBe("ab");
-            roB.ToString().ShouldBe("ab");
+            Assert.Equal(roB, roA);
+            Assert.Equal(roB.GetHashCode(), roA.GetHashCode());
+            Assert.Equal("ab", roA.ToString());
+            Assert.Equal("ab", roB.ToString());
         }
     }
 
@@ -87,10 +87,10 @@ public unsafe class ReadOnlyUtf16CStringTests
         fixed (char* p = buf)
         {
             var ro = ReadOnlyUtf16CString.FromPointer(p);
-            ro[0].ShouldBe('a');
-            ro[1].ShouldBe('b');
-            ro[2].ShouldBe('c');
-            ro[3].ShouldBe('\0');
+            Assert.Equal('a', ro[0]);
+            Assert.Equal('b', ro[1]);
+            Assert.Equal('c', ro[2]);
+            Assert.Equal('\0', ro[3]);
         }
     }
 
@@ -111,38 +111,38 @@ public unsafe class ReadOnlyUtf16CStringTests
             var roNull = ReadOnlyUtf16CString.Null;
 
             // Act & Assert - Same pointer
-            ro1.Equals(ro1).ShouldBeTrue();
-            (ro1 == ro1).ShouldBeTrue();
-            (ro1 != ro1).ShouldBeFalse();
+            Assert.True(ro1.Equals(ro1));
+            Assert.True(ro1 == ro1);
+            Assert.False(ro1 != ro1);
 
             // Act & Assert - Both null
-            roNull.Equals(roNull).ShouldBeTrue();
-            (roNull == roNull).ShouldBeTrue();
-            (roNull != roNull).ShouldBeFalse();
+            Assert.True(roNull.Equals(roNull));
+            Assert.True(roNull == roNull);
+            Assert.False(roNull != roNull);
 
             // Act & Assert - One null, one non-null
-            roNull.Equals(ro1).ShouldBeFalse();
-            ro1.Equals(roNull).ShouldBeFalse();
-            (roNull == ro1).ShouldBeFalse();
-            (ro1 == roNull).ShouldBeFalse();
-            (roNull != ro1).ShouldBeTrue();
-            (ro1 != roNull).ShouldBeTrue();
+            Assert.False(roNull.Equals(ro1));
+            Assert.False(ro1.Equals(roNull));
+            Assert.False(roNull == ro1);
+            Assert.False(ro1 == roNull);
+            Assert.True(roNull != ro1);
+            Assert.True(ro1 != roNull);
 
             // Act & Assert - Different pointers same content
-            ro1.Equals(ro2).ShouldBeTrue();
-            (ro1 == ro2).ShouldBeTrue();
-            (ro1 != ro2).ShouldBeFalse();
+            Assert.True(ro1.Equals(ro2));
+            Assert.True(ro1 == ro2);
+            Assert.False(ro1 != ro2);
 
             // Act & Assert - Different content
-            ro1.Equals(roDiff).ShouldBeFalse();
-            (ro1 == roDiff).ShouldBeFalse();
-            (ro1 != roDiff).ShouldBeTrue();
+            Assert.False(ro1.Equals(roDiff));
+            Assert.False(ro1 == roDiff);
+            Assert.True(ro1 != roDiff);
 
             // Act & Assert - Object overload
-            ro1.Equals((object)ro2).ShouldBeTrue();
-            ro1.Equals((object)roDiff).ShouldBeFalse();
-            ro1.Equals((object?)null).ShouldBeFalse();
-            ro1.Equals(new object()).ShouldBeFalse();
+            Assert.True(ro1.Equals((object)ro2));
+            Assert.False(ro1.Equals((object)roDiff));
+            Assert.False(ro1.Equals((object?)null));
+            Assert.False(ro1.Equals(new object()));
         }
     }
 
@@ -167,22 +167,22 @@ public unsafe class ReadOnlyUtf16CStringTests
             var ac = ReadOnlyUtf16CString.FromPointer(pAc);
             var hi = ReadOnlyUtf16CString.FromPointer(pHigh);
 
-            e1.Equals(e2).ShouldBeTrue();
-            e1.CompareTo(e2).ShouldBe(0);
+            Assert.True(e1.Equals(e2));
+            Assert.Equal(0, e1.CompareTo(e2));
 
-            e1.Equals(a1).ShouldBeFalse();
-            e1.CompareTo(a1).ShouldBeLessThan(0);
-            a1.CompareTo(e1).ShouldBeGreaterThan(0);
+            Assert.False(e1.Equals(a1));
+            Assert.True(e1.CompareTo(a1) < 0);
+            Assert.True(a1.CompareTo(e1) > 0);
 
-            a1.Equals(a2).ShouldBeTrue();
-            a1.CompareTo(a2).ShouldBe(0);
+            Assert.True(a1.Equals(a2));
+            Assert.Equal(0, a1.CompareTo(a2));
 
-            a1.Equals(ab).ShouldBeFalse();
-            a1.CompareTo(ab).ShouldBeLessThan(0);
-            ab.CompareTo(ac).ShouldBeLessThan(0);
+            Assert.False(a1.Equals(ab));
+            Assert.True(a1.CompareTo(ab) < 0);
+            Assert.True(ab.CompareTo(ac) < 0);
 
-            hi.Equals(a1).ShouldBeFalse();
-            hi.CompareTo(a1).ShouldBeGreaterThan(0);
+            Assert.False(hi.Equals(a1));
+            Assert.True(hi.CompareTo(a1) > 0);
         }
     }
 
@@ -213,29 +213,29 @@ public unsafe class ReadOnlyUtf16CStringTests
             var sB = ReadOnlyUtf16CString.FromPointer(pB);
 
             // 1. Equal long buffers at distinct pointers
-            sA.Equals(sB).ShouldBeTrue();
-            sA.CompareTo(sB).ShouldBe(0);
+            Assert.True(sA.Equals(sB));
+            Assert.Equal(0, sA.CompareTo(sB));
 
             // 2. Last-char mismatch
             var savedLast = pB[length - 1];
             pB[length - 1] = '~';
-            sA.Equals(sB).ShouldBeFalse();
-            sA.CompareTo(sB).ShouldBeLessThan(0);
-            sB.CompareTo(sA).ShouldBeGreaterThan(0);
+            Assert.False(sA.Equals(sB));
+            Assert.True(sA.CompareTo(sB) < 0);
+            Assert.True(sB.CompareTo(sA) > 0);
             pB[length - 1] = savedLast;
 
             // 3. Prefix length mismatch
             pA[length - 1] = '\0';
-            sA.Equals(sB).ShouldBeFalse();
-            sA.CompareTo(sB).ShouldBeLessThan(0);
-            sB.CompareTo(sA).ShouldBeGreaterThan(0);
+            Assert.False(sA.Equals(sB));
+            Assert.True(sA.CompareTo(sB) < 0);
+            Assert.True(sB.CompareTo(sA) > 0);
             pA[length - 1] = savedLast;
 
             // 4. First-char mismatch
             pB[0] = '~';
-            sA.Equals(sB).ShouldBeFalse();
-            sA.CompareTo(sB).ShouldBeLessThan(0);
-            sB.CompareTo(sA).ShouldBeGreaterThan(0);
+            Assert.False(sA.Equals(sB));
+            Assert.True(sA.CompareTo(sB) < 0);
+            Assert.True(sB.CompareTo(sA) > 0);
         }
         finally
         {

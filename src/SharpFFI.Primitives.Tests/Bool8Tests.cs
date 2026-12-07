@@ -16,8 +16,8 @@ public class Bool8Tests
         var b8True = new Bool8(trueInput);
 
         // Assert
-        b8False.Value.ShouldBe((byte)0);
-        b8True.Value.ShouldBe((byte)1);
+        Assert.Equal((byte)0, b8False.Value);
+        Assert.Equal((byte)1, b8True.Value);
     }
 
     [Fact]
@@ -31,7 +31,7 @@ public class Bool8Tests
         {
             var bool8 = new Bool8(b);
             var expected = b == 0 ? (byte)0 : (byte)1;
-            bool8.Value.ShouldBe(expected);
+            Assert.Equal(expected, bool8.Value);
         }
     }
 
@@ -47,8 +47,8 @@ public class Bool8Tests
         var b8True = new Bool8(b32True);
 
         // Assert
-        b8False.Value.ShouldBe((byte)0);
-        b8True.Value.ShouldBe((byte)1);
+        Assert.Equal((byte)0, b8False.Value);
+        Assert.Equal((byte)1, b8True.Value);
     }
 
     [Fact]
@@ -63,13 +63,13 @@ public class Bool8Tests
         ref var b8Unnormalized2 = ref Unsafe.As<byte, Bool8>(ref raw8_2);
 
         // Act & Assert
-        b8Unnormalized.RawValue.ShouldBe((byte)100);
-        b8Unnormalized.Value.ShouldBe((byte)1);
-        b8Unnormalized.ShouldBe(b8Canonical);
-        b8Unnormalized2.ShouldBe(b8Canonical);
-        b8Unnormalized.GetHashCode().ShouldBe(1);
-        b8Unnormalized.CompareTo(b8Canonical).ShouldBe(0);
-        b8Unnormalized.ToString().ShouldBe("True");
+        Assert.Equal((byte)100, b8Unnormalized.RawValue);
+        Assert.Equal((byte)1, b8Unnormalized.Value);
+        Assert.Equal(b8Canonical, b8Unnormalized);
+        Assert.Equal(b8Canonical, b8Unnormalized2);
+        Assert.Equal(1, b8Unnormalized.GetHashCode());
+        Assert.Equal(0, b8Unnormalized.CompareTo(b8Canonical));
+        Assert.Equal("True", b8Unnormalized.ToString());
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public class Bool8Tests
         var size = sizeof(Bool8);
 
         // Assert
-        size.ShouldBe(1);
+        Assert.Equal(1, size);
     }
 
     [Fact]
@@ -92,20 +92,20 @@ public class Bool8Tests
         var b8T2 = new Bool8(true);
 
         // Act & Assert
-        b8F1.ShouldBe(b8F2);
-        b8F1.Equals((object)b8F2).ShouldBeTrue();
+        Assert.Equal(b8F2, b8F1);
+        Assert.True(b8F1.Equals((object)b8F2));
 
-        b8F1.ShouldNotBe(b8T1);
-        b8F1.Equals((object)b8T1).ShouldBeFalse();
+        Assert.NotEqual(b8T1, b8F1);
+        Assert.False(b8F1.Equals((object)b8T1));
 
-        b8T1.ShouldNotBe(b8F1);
-        b8T1.Equals((object)b8F1).ShouldBeFalse();
+        Assert.NotEqual(b8F1, b8T1);
+        Assert.False(b8T1.Equals((object)b8F1));
 
-        b8T1.ShouldBe(b8T2);
-        b8T1.Equals((object)b8T2).ShouldBeTrue();
+        Assert.Equal(b8T2, b8T1);
+        Assert.True(b8T1.Equals((object)b8T2));
 
-        b8T1.Equals(null).ShouldBeFalse();
-        b8T1.Equals("wrong_type").ShouldBeFalse();
+        Assert.False(b8T1.Equals(null));
+        Assert.False(b8T1.Equals("wrong_type"));
     }
 
     [Fact]
@@ -120,8 +120,8 @@ public class Bool8Tests
         var hashTrue = b8True.GetHashCode();
 
         // Assert
-        hashFalse.ShouldBe(0);
-        hashTrue.ShouldBe(1);
+        Assert.Equal(0, hashFalse);
+        Assert.Equal(1, hashTrue);
     }
 
     [Fact]
@@ -134,21 +134,21 @@ public class Bool8Tests
         var b8T2 = new Bool8(true);
 
         // Act & Assert
-        b8F1.ShouldBeLessThan(b8T1);
-        b8F1.ShouldBeLessThanOrEqualTo(b8T1);
-        b8T1.ShouldBeGreaterThan(b8F1);
-        b8T1.ShouldBeGreaterThanOrEqualTo(b8F1);
+        Assert.True(b8F1 < b8T1);
+        Assert.True(b8F1 <= b8T1);
+        Assert.True(b8T1 > b8F1);
+        Assert.True(b8T1 >= b8F1);
 
-        b8F1.ShouldBeLessThanOrEqualTo(b8F2);
-        b8F1.ShouldBeGreaterThanOrEqualTo(b8F2);
-        b8F1.CompareTo(b8F2).ShouldBe(0);
+        Assert.True(b8F1 <= b8F2);
+        Assert.True(b8F1 >= b8F2);
+        Assert.Equal(0, b8F1.CompareTo(b8F2));
 
-        b8T1.ShouldBeLessThanOrEqualTo(b8T2);
-        b8T1.ShouldBeGreaterThanOrEqualTo(b8T2);
-        b8T1.CompareTo(b8T2).ShouldBe(0);
+        Assert.True(b8T1 <= b8T2);
+        Assert.True(b8T1 >= b8T2);
+        Assert.Equal(0, b8T1.CompareTo(b8T2));
 
-        b8F1.CompareTo(b8T1).ShouldBeNegative();
-        b8T1.CompareTo(b8F1).ShouldBePositive();
+        Assert.True(b8F1.CompareTo(b8T1) < 0);
+        Assert.True(b8T1.CompareTo(b8F1) > 0);
     }
 
     [Fact]
@@ -161,8 +161,8 @@ public class Bool8Tests
         var nullCompare = b8.CompareTo((object?)null);
 
         // Assert
-        nullCompare.ShouldBe(1);
-        Should.Throw<ArgumentException>(() => b8.CompareTo("wrong_type"));
+        Assert.Equal(1, nullCompare);
+        Assert.Throws<ArgumentException>(() => b8.CompareTo("wrong_type"));
     }
 
     [Fact]
@@ -183,14 +183,14 @@ public class Bool8Tests
         Bool8 b8FromB32 = b32FromB8;
 
         // Assert
-        b8FromTrue.Value.ShouldBe((byte)1);
-        boolFromB8True.ShouldBeTrue();
+        Assert.Equal((byte)1, b8FromTrue.Value);
+        Assert.True(boolFromB8True);
 
-        b8FromFalse.Value.ShouldBe((byte)0);
-        boolFromB8False.ShouldBeFalse();
+        Assert.Equal((byte)0, b8FromFalse.Value);
+        Assert.False(boolFromB8False);
 
-        b32FromB8.Value.ShouldBe(1u);
-        b8FromB32.Value.ShouldBe((byte)1);
+        Assert.Equal(1u, b32FromB8.Value);
+        Assert.Equal((byte)1, b8FromB32.Value);
     }
 
     [Fact]
@@ -201,19 +201,19 @@ public class Bool8Tests
         var b8False = new Bool8(false);
 
         // Act & Assert - Unary !
-        (!b8True).ShouldBeFalse();
-        (!b8False).ShouldBeTrue();
+        Assert.False(!b8True);
+        Assert.True(!b8False);
 
         // Act & Assert - If branches
         var ifTrueExecuted = false;
         if (b8True)
             ifTrueExecuted = true;
-        ifTrueExecuted.ShouldBeTrue();
+        Assert.True(ifTrueExecuted);
 
         var ifFalseExecuted = false;
         if (b8False)
             ifFalseExecuted = true;
-        ifFalseExecuted.ShouldBeFalse();
+        Assert.False(ifFalseExecuted);
 
         // Act & Assert - Short-circuiting
         var sideEffectCalled = false;
@@ -226,12 +226,12 @@ public class Bool8Tests
         if (b8False && SideEffect())
         {
         }
-        sideEffectCalled.ShouldBeFalse();
+        Assert.False(sideEffectCalled);
 
         if (b8True || SideEffect())
         {
         }
-        sideEffectCalled.ShouldBeFalse();
+        Assert.False(sideEffectCalled);
     }
 
     [Fact]
@@ -251,11 +251,11 @@ public class Bool8Tests
         var neqSame = b8False1 != b8False2;
 
         // Assert
-        eqSameFalse.ShouldBeTrue();
-        eqSameTrue.ShouldBeTrue();
-        eqDiff.ShouldBeFalse();
-        neqDiff.ShouldBeTrue();
-        neqSame.ShouldBeFalse();
+        Assert.True(eqSameFalse);
+        Assert.True(eqSameTrue);
+        Assert.False(eqDiff);
+        Assert.True(neqDiff);
+        Assert.False(neqSame);
     }
 
     [Fact]
@@ -277,14 +277,14 @@ public class Bool8Tests
         var notGt = b8False > b8True;
 
         // Assert
-        lt.ShouldBeTrue();
-        lteSame.ShouldBeTrue();
-        lteDiff.ShouldBeTrue();
-        gt.ShouldBeTrue();
-        gteSame.ShouldBeTrue();
-        gteDiff.ShouldBeTrue();
-        notLt.ShouldBeFalse();
-        notGt.ShouldBeFalse();
+        Assert.True(lt);
+        Assert.True(lteSame);
+        Assert.True(lteDiff);
+        Assert.True(gt);
+        Assert.True(gteSame);
+        Assert.True(gteDiff);
+        Assert.False(notLt);
+        Assert.False(notGt);
     }
 
     [Fact]
@@ -303,46 +303,46 @@ public class Bool8Tests
         var falseOnTrue = (bool)opFalse.Invoke(null, [b8True])!;
 
         // Assert
-        trueOnTrue.ShouldBeTrue();
-        trueOnFalse.ShouldBeFalse();
-        falseOnFalse.ShouldBeTrue();
-        falseOnTrue.ShouldBeFalse();
+        Assert.True(trueOnTrue);
+        Assert.False(trueOnFalse);
+        Assert.True(falseOnFalse);
+        Assert.False(falseOnTrue);
     }
 
     [Fact]
     public void Utf8Parse_And_TryParse_HandleFastAndSlowPaths_AndResetOutOnFailure()
     {
         // Fast-path exact 4-byte True and 5-byte False (mixed casing)
-        Bool8.TryParse("True"u8, out var r).ShouldBeTrue();
-        r.Value.ShouldBe((byte)1);
-        Bool8.TryParse("true"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe((byte)1);
-        Bool8.TryParse("tRuE"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe((byte)1);
+        Assert.True(Bool8.TryParse("True"u8, out var r));
+        Assert.Equal((byte)1, r.Value);
+        Assert.True(Bool8.TryParse("true"u8, out r));
+        Assert.Equal((byte)1, r.Value);
+        Assert.True(Bool8.TryParse("tRuE"u8, out r));
+        Assert.Equal((byte)1, r.Value);
 
         r = Bool8.True;
-        Bool8.TryParse("False"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe((byte)0);
-        Bool8.TryParse("FALSE"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe((byte)0);
-        Bool8.TryParse("fAlSe"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe((byte)0);
+        Assert.True(Bool8.TryParse("False"u8, out r));
+        Assert.Equal((byte)0, r.Value);
+        Assert.True(Bool8.TryParse("FALSE"u8, out r));
+        Assert.Equal((byte)0, r.Value);
+        Assert.True(Bool8.TryParse("fAlSe"u8, out r));
+        Assert.Equal((byte)0, r.Value);
 
         // 5-byte padded "True" (length == 5 && !IsFalseExact -> falls through to TryParseUtf8Slow)
-        Bool8.TryParse(" True"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe((byte)1);
-        Bool8.TryParse("True\0"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe((byte)1);
-        Bool8.TryParse("\tTrue"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe((byte)1);
+        Assert.True(Bool8.TryParse(" True"u8, out r));
+        Assert.Equal((byte)1, r.Value);
+        Assert.True(Bool8.TryParse("True\0"u8, out r));
+        Assert.Equal((byte)1, r.Value);
+        Assert.True(Bool8.TryParse("\tTrue"u8, out r));
+        Assert.Equal((byte)1, r.Value);
 
         // Slow-path ASCII + Unicode whitespace + NUL trimming
-        Bool8.TryParse(" \t\r\n\0 tRuE \0\r\n "u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe((byte)1);
-        Bool8.TryParse("\u00A0\u2003fAlSe\u3000\0"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe((byte)0);
-        ParseViaGeneric<Bool8>("  True\0"u8, out r).ShouldBeTrue();
-        r.Value.ShouldBe((byte)1);
+        Assert.True(Bool8.TryParse(" \t\r\n\0 tRuE \0\r\n "u8, out r));
+        Assert.Equal((byte)1, r.Value);
+        Assert.True(Bool8.TryParse("\u00A0\u2003fAlSe\u3000\0"u8, out r));
+        Assert.Equal((byte)0, r.Value);
+        Assert.True(ParseViaGeneric<Bool8>("  True\0"u8, out r));
+        Assert.Equal((byte)1, r.Value);
 
         // Invalid inputs must return false AND reset `out result` to default (0)
         AssertInvalid(default);
@@ -357,15 +357,15 @@ public class Bool8Tests
         AssertInvalid("\u200BTrue"u8);
         AssertInvalid([0xFF, (byte)'T', (byte)'r', (byte)'u', (byte)'e']);
 
-        Bool8.Parse("  false\0"u8).Value.ShouldBe((byte)0);
-        Should.Throw<FormatException>(() => _ = Bool8.Parse("Trux"u8));
-        Should.Throw<FormatException>(() => _ = Bool8.Parse([0xFF, (byte)'T', (byte)'r', (byte)'u', (byte)'e']));
+        Assert.Equal((byte)0, Bool8.Parse("  false\0"u8).Value);
+        Assert.Throws<FormatException>(() => _ = Bool8.Parse("Trux"u8));
+        Assert.Throws<FormatException>(() => _ = Bool8.Parse([0xFF, (byte)'T', (byte)'r', (byte)'u', (byte)'e']));
 
         static void AssertInvalid(ReadOnlySpan<byte> utf8)
         {
             var result = Bool8.True;
-            Bool8.TryParse(utf8, out result).ShouldBeFalse();
-            result.Value.ShouldBe((byte)0);
+            Assert.False(Bool8.TryParse(utf8, out result));
+            Assert.Equal((byte)0, result.Value);
         }
 
         static bool ParseViaGeneric<T>(ReadOnlySpan<byte> utf8, out T value) where T : struct, IUtf8SpanParsable<T>

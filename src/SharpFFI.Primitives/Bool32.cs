@@ -92,7 +92,7 @@ public readonly struct Bool32 :
     /// <param name="other">A <see cref="Bool32"/> to compare with this instance.</param>
     /// <returns><see langword="true"/> if both instances represent the same truth value; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(Bool32 other) => (_value != 0) == (other._value != 0);
+    public bool Equals(Bool32 other) => _value != 0 == (other._value != 0);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

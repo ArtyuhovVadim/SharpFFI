@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Text;
+using SharpFFI.Primitives.Helpers;
 using SharpFFI.Primitives.Utf16;
 
 namespace SharpFFI.Primitives.Utf8;
@@ -55,21 +56,22 @@ public sealed unsafe class NativeUtf8CString :
     public static NativeUtf8CString FromUtf16Span(ReadOnlySpan<char> value)
     {
         var indexOfNullTerminator = value.IndexOf('\0');
-
         if (indexOfNullTerminator >= 0)
             value = value[..indexOfNullTerminator];
 
-        var exactBytesCount = (value.IsEmpty ? 0 : Encoding.UTF8.GetByteCount(value)) + 1;
-        var pointer = (byte*)NativeMemory.Alloc((nuint)exactBytesCount);
-        var length = exactBytesCount - 1;
+        return FromUtf16SpanNoEmbeddedNull(value);
+    }
 
+    private static NativeUtf8CString FromUtf16SpanNoEmbeddedNull(ReadOnlySpan<char> value)
+    {
+        var length = Utf8TranscodeHelper.GetUtf8ByteCount(value);
+        var pointer = (byte*)NativeMemory.Alloc((nuint)(length + 1));
         var result = new NativeUtf8CString(pointer, length);
 
         if (length > 0)
             _ = System.Text.Unicode.Utf8.FromUtf16(value, result.Span, out _, out _, replaceInvalidSequences: true);
 
         pointer[length] = 0;
-
         return result;
     }
 
@@ -82,19 +84,20 @@ public sealed unsafe class NativeUtf8CString :
     public static NativeUtf8CString FromUtf8Span(ReadOnlySpan<byte> value)
     {
         var indexOfNullTerminator = value.IndexOf((byte)0);
-
         if (indexOfNullTerminator >= 0)
             value = value[..indexOfNullTerminator];
 
-        var exactBytesCount = value.Length + 1;
-        var pointer = (byte*)NativeMemory.Alloc((nuint)exactBytesCount);
-        var length = value.Length;
+        return FromUtf8SpanNoEmbeddedNull(value);
+    }
 
+    private static NativeUtf8CString FromUtf8SpanNoEmbeddedNull(ReadOnlySpan<byte> value)
+    {
+        var length = value.Length;
+        var pointer = (byte*)NativeMemory.Alloc((nuint)(length + 1));
         var result = new NativeUtf8CString(pointer, length);
 
         value.CopyTo(result.Span);
         pointer[length] = 0;
-
         return result;
     }
 
@@ -133,7 +136,8 @@ public sealed unsafe class NativeUtf8CString :
     /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
     /// <returns>A new <see cref="NativeUtf8CString"/> containing the null-terminated UTF-8 bytes.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static NativeUtf8CString FromPointer(byte* pointer) => pointer is null ? FromUtf8Span(default) : FromUtf8Span(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer));
+    public static NativeUtf8CString FromPointer(byte* pointer) =>
+        pointer is null ? FromUtf8SpanNoEmbeddedNull(default) : FromUtf8SpanNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer));
 
     /// <summary>
     /// Creates a new <see cref="NativeUtf8CString"/> by copying a null-terminated UTF-8 unmanaged integer pointer (treats <c>0</c> as empty).
@@ -194,7 +198,8 @@ public sealed unsafe class NativeUtf8CString :
     /// <param name="pointer">The pointer to the null-terminated UTF-16 string.</param>
     /// <returns>A new <see cref="NativeUtf8CString"/> containing the null-terminated UTF-8 bytes.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static NativeUtf8CString FromUtf16Pointer(char* pointer) => pointer is null ? FromUtf16Span(default) : FromUtf16Span(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer));
+    public static NativeUtf8CString FromUtf16Pointer(char* pointer) =>
+        pointer is null ? FromUtf16SpanNoEmbeddedNull(default) : FromUtf16SpanNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer));
 
     /// <summary>
     /// Creates a new <see cref="NativeUtf8CString"/> by encoding a null-terminated UTF-16 unmanaged integer pointer (treats <c>0</c> as empty).

@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace SharpFFI.Primitives.Helpers;
@@ -117,39 +118,51 @@ internal static class Utf8ComparisonHelper
             return true;
 
         var minLength = Math.Min(span.Length, other.Length);
+        ref var r1 = ref MemoryMarshal.GetReference(span);
+        ref var r2 = ref MemoryMarshal.GetReference(other);
         var diff = 0;
 
         while (diff < minLength)
         {
-            diff += span[diff..].CommonPrefixLength(other[diff..]);
+            diff += MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref r1, (nuint)diff), span.Length - diff)
+                .CommonPrefixLength(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref r2, (nuint)diff), other.Length - diff));
 
             while (diff < minLength)
             {
-                uint c1 = span[diff];
-                uint c2 = other[diff];
+                uint c1 = Unsafe.Add(ref r1, (nuint)diff);
+                uint c2 = Unsafe.Add(ref r2, (nuint)diff);
                 if (c1 == c2)
-                    break;
+                {
+                    diff++;
+                    if (diff < minLength && Unsafe.Add(ref r1, (nuint)diff) == Unsafe.Add(ref r2, (nuint)diff))
+                        break;
+
+                    continue;
+                }
+
+                if ((c1 ^ c2) == AsciiCaseBit && (c1 | AsciiCaseBit) - LowerALetter <= AlphabetLastIndex)
+                {
+                    diff++;
+                    continue;
+                }
 
                 if ((c1 | c2) >= AsciiUpperBound)
                 {
-                    if ((diff == 0 || span[diff - 1] < AsciiUpperBound) && (c1 < AsciiUpperBound) != (c2 < AsciiUpperBound))
+                    if ((diff == 0 || Unsafe.Add(ref r1, (nuint)(diff - 1)) < AsciiUpperBound) && c1 < AsciiUpperBound != c2 < AsciiUpperBound)
                         return false;
 
                     diff = BackUpToUtf8RuneStart(span, diff);
                     return ExecuteUnicodeCheck(span[diff..], other[diff..], StringComparison.OrdinalIgnoreCase, UnicodeCheckKind.Equals) != 0;
                 }
 
-                if ((c1 ^ c2) != AsciiCaseBit || (c1 | AsciiCaseBit) - LowerALetter > AlphabetLastIndex)
-                    return false;
-
-                diff++;
+                return false;
             }
         }
 
         if (span.Length == other.Length)
             return true;
 
-        if (diff == 0 || span[diff - 1] < AsciiUpperBound)
+        if (diff == 0 || Unsafe.Add(ref r1, (nuint)(diff - 1)) < AsciiUpperBound)
             return false;
 
         diff = BackUpToUtf8RuneStart(span, diff);
@@ -159,29 +172,38 @@ internal static class Utf8ComparisonHelper
     private static int CompareOrdinalIgnoreCase(ReadOnlySpan<byte> span, ReadOnlySpan<byte> other)
     {
         var minLength = Math.Min(span.Length, other.Length);
+        ref var r1 = ref MemoryMarshal.GetReference(span);
+        ref var r2 = ref MemoryMarshal.GetReference(other);
         var diff = 0;
 
         while (diff < minLength)
         {
-            diff += span[diff..].CommonPrefixLength(other[diff..]);
+            diff += MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref r1, (nuint)diff), span.Length - diff)
+                .CommonPrefixLength(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref r2, (nuint)diff), other.Length - diff));
 
             while (diff < minLength)
             {
-                uint c1 = span[diff];
-                uint c2 = other[diff];
+                uint c1 = Unsafe.Add(ref r1, (nuint)diff);
+                uint c2 = Unsafe.Add(ref r2, (nuint)diff);
                 if (c1 == c2)
-                    break;
-
-                if ((c1 | c2) >= AsciiUpperBound)
                 {
-                    diff = BackUpToUtf8RuneStart(span, diff);
-                    return ExecuteUnicodeCheck(span[diff..], other[diff..], StringComparison.OrdinalIgnoreCase, UnicodeCheckKind.CompareTo);
+                    diff++;
+                    if (diff < minLength && Unsafe.Add(ref r1, (nuint)diff) == Unsafe.Add(ref r2, (nuint)diff))
+                        break;
+
+                    continue;
                 }
 
                 if ((c1 ^ c2) == AsciiCaseBit && (c1 | AsciiCaseBit) - LowerALetter <= AlphabetLastIndex)
                 {
                     diff++;
                     continue;
+                }
+
+                if ((c1 | c2) >= AsciiUpperBound)
+                {
+                    diff = BackUpToUtf8RuneStart(span, diff);
+                    return ExecuteUnicodeCheck(span[diff..], other[diff..], StringComparison.OrdinalIgnoreCase, UnicodeCheckKind.CompareTo);
                 }
 
                 if (c1 - LowerALetter <= AlphabetLastIndex)
@@ -196,7 +218,7 @@ internal static class Utf8ComparisonHelper
         if (span.Length == other.Length)
             return 0;
 
-        if (diff == 0 || span[diff - 1] < AsciiUpperBound)
+        if (diff == 0 || Unsafe.Add(ref r1, (nuint)(diff - 1)) < AsciiUpperBound)
             return span.Length - other.Length;
 
         diff = BackUpToUtf8RuneStart(span, diff);
@@ -329,7 +351,7 @@ internal static class Utf8ComparisonHelper
         {
             var bufB = !stackB.IsEmpty
                 ? stackB
-                : (rentedB = ArrayPool<char>.Shared.Rent(value.Length));
+                : rentedB = ArrayPool<char>.Shared.Rent(value.Length);
             _ = System.Text.Unicode.Utf8.ToUtf16(value, bufB, out _, out var charsBLen, replaceInvalidSequences: true);
             ReadOnlySpan<char> charsB = bufB[..charsBLen];
 
@@ -359,7 +381,7 @@ internal static class Utf8ComparisonHelper
 
             var suffixBufA = span.Length <= stackA.Length
                 ? stackA
-                : (rentedA = ArrayPool<char>.Shared.Rent(span.Length));
+                : rentedA = ArrayPool<char>.Shared.Rent(span.Length);
 
             _ = System.Text.Unicode.Utf8.ToUtf16(span, suffixBufA, out _, out var suffixCharsALen, replaceInvalidSequences: true);
             return suffixBufA[..suffixCharsALen].EndsWith(charsB, StringComparison.OrdinalIgnoreCase);
@@ -387,8 +409,8 @@ internal static class Utf8ComparisonHelper
 
         try
         {
-            var bufA = span.Length <= StackCharBufferLength ? stackA : (rentedA = ArrayPool<char>.Shared.Rent(span.Length));
-            var bufB = other.Length <= StackCharBufferLength ? stackB : (rentedB = ArrayPool<char>.Shared.Rent(other.Length));
+            var bufA = span.Length <= StackCharBufferLength ? stackA : rentedA = ArrayPool<char>.Shared.Rent(span.Length);
+            var bufB = other.Length <= StackCharBufferLength ? stackB : rentedB = ArrayPool<char>.Shared.Rent(other.Length);
             _ = System.Text.Unicode.Utf8.ToUtf16(span, bufA, out _, out var lenA, replaceInvalidSequences: true);
             _ = System.Text.Unicode.Utf8.ToUtf16(other, bufB, out _, out var lenB, replaceInvalidSequences: true);
             ReadOnlySpan<char> charsA = bufA[..lenA];
@@ -426,8 +448,8 @@ internal static class Utf8ComparisonHelper
 
         try
         {
-            var bufA = span.Length <= StackCharBufferLength ? stackA : (rentedA = ArrayPool<char>.Shared.Rent(span.Length));
-            var bufB = value.Length <= StackCharBufferLength ? stackB : (rentedB = ArrayPool<char>.Shared.Rent(value.Length));
+            var bufA = span.Length <= StackCharBufferLength ? stackA : rentedA = ArrayPool<char>.Shared.Rent(span.Length);
+            var bufB = value.Length <= StackCharBufferLength ? stackB : rentedB = ArrayPool<char>.Shared.Rent(value.Length);
             _ = System.Text.Unicode.Utf8.ToUtf16(span, bufA, out _, out var lenA, replaceInvalidSequences: true);
             _ = System.Text.Unicode.Utf8.ToUtf16(value, bufB, out _, out var lenB, replaceInvalidSequences: true);
             ReadOnlySpan<char> charsA = bufA[..lenA];

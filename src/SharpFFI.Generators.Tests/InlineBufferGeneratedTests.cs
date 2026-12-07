@@ -36,118 +36,118 @@ public class InlineBufferGeneratedTests
     [Fact]
     public void GenericAndBuiltInInlineBuffers_SupportSpanMethodsEqualityAndInlineList()
     {
-        CustomBuffer12<int>.Length.ShouldBe(12);
-        Unsafe.SizeOf<CustomBuffer12<int>>().ShouldBe(12 * sizeof(int));
+        Assert.Equal(12, CustomBuffer12<int>.Length);
+        Assert.Equal(12 * sizeof(int), Unsafe.SizeOf<CustomBuffer12<int>>());
 
         // FromSpan copies prefix and zeroes remaining tail
         var buf = CustomBuffer12<int>.FromSpan([10, 20, 30]);
-        buf[0].ShouldBe(10);
-        buf[1].ShouldBe(20);
-        buf[2].ShouldBe(30);
-        buf.AsReadOnlySpan(3).ToArray().ShouldAllBe(static x => x == 0);
+        Assert.Equal(10, buf[0]);
+        Assert.Equal(20, buf[1]);
+        Assert.Equal(30, buf[2]);
+        Assert.All(buf.AsReadOnlySpan(3).ToArray(), static x => Assert.Equal(0, x));
 
         // AsSpan / AsReadOnlySpan slices, Fill, Clear, CopyTo, TryCopyTo, ToArray
         buf.AsSpan(4, 3).Fill(7);
-        buf.AsReadOnlySpan(4, 3).ToArray().ShouldBe([7, 7, 7]);
+        Assert.Equal([7, 7, 7], buf.AsReadOnlySpan(4, 3).ToArray());
 
         Span<int> copyDst = stackalloc int[12];
         buf.CopyTo(copyDst);
-        copyDst[4].ShouldBe(7);
+        Assert.Equal(7, copyDst[4]);
 
-        buf.TryCopyTo(copyDst[..5]).ShouldBeFalse();
-        buf.ToArray().Length.ShouldBe(12);
+        Assert.False(buf.TryCopyTo(copyDst[..5]));
+        Assert.Equal(12, buf.ToArray().Length);
 
         // SequenceEqual via AsReadOnlySpan, then Clear
         var same = CustomBuffer12<int>.FromSpan(copyDst);
-        buf.AsReadOnlySpan().SequenceEqual(same.AsReadOnlySpan()).ShouldBeTrue();
+        Assert.True(buf.AsReadOnlySpan().SequenceEqual(same.AsReadOnlySpan()));
 
         buf.Clear();
-        buf.AsReadOnlySpan().ToArray().ShouldAllBe(static x => x == 0);
+        Assert.All(buf.AsReadOnlySpan().ToArray(), static x => Assert.Equal(0, x));
 
-        buf.ToString().ShouldBe("CustomBuffer12<Int32>[12]");
+        Assert.Equal("CustomBuffer12<Int32>[12]", buf.ToString());
 
         // Built-in InlineBuffer4<T> in SharpFFI.Primitives shares the exact same generated surface
         InlineBuffer4<int> builtIn = new([1, 2, 3, 4]);
         foreach (ref var item in builtIn)
             item *= 10;
-        builtIn.AsReadOnlySpan().ToArray().ShouldBe([10, 20, 30, 40]);
-        builtIn.ToString().ShouldBe("InlineBuffer4<Int32>[4]");
+        Assert.Equal([10, 20, 30, 40], builtIn.AsReadOnlySpan().ToArray());
+        Assert.Equal("InlineBuffer4<Int32>[4]", builtIn.ToString());
 
         // UTF-8 & UTF-16 view extensions on both mutable and ref readonly generic and built-in InlineBuffers
         var byteBuf = CustomBuffer12<byte>.FromSpan("Hello"u8);
         byteBuf.AsUtf8View()[0] = (byte)'h';
         ref readonly var roCustomByteBuf = ref byteBuf;
-        roCustomByteBuf.AsReadOnlyUtf8View().Slice(0, 5).ToString().ShouldBe("hello");
+        Assert.Equal("hello", roCustomByteBuf.AsReadOnlyUtf8View().Slice(0, 5).ToString());
 
         var tmpByteBuf = InlineBuffer8<byte>.FromSpan("Vulkan"u8);
         ref readonly var roByteBuf = ref tmpByteBuf;
-        roByteBuf.AsReadOnlyUtf8View().Slice(0, 6).ToString().ShouldBe("Vulkan");
+        Assert.Equal("Vulkan", roByteBuf.AsReadOnlyUtf8View().Slice(0, 6).ToString());
 
         var charBuf = CustomBuffer12<char>.FromSpan("World");
         charBuf.AsUtf16View()[0] = 'w';
         ref readonly var roCustomCharBuf = ref charBuf;
-        roCustomCharBuf.AsReadOnlyUtf16View().Slice(0, 5).ToString().ShouldBe("world");
+        Assert.Equal("world", roCustomCharBuf.AsReadOnlyUtf16View().Slice(0, 5).ToString());
 
         var tmpCharBuf = InlineBuffer8<char>.FromSpan("Direct");
         ref readonly var roCharBuf = ref tmpCharBuf;
-        roCharBuf.AsReadOnlyUtf16View().Slice(0, 6).ToString().ShouldBe("Direct");
+        Assert.Equal("Direct", roCharBuf.AsReadOnlyUtf16View().Slice(0, 6).ToString());
 
         // Works directly as TBuffer in InlineList<TItem, TBuffer>
         var list = new InlineList<int, CustomBuffer12<int>>([1, 2, 3, 4]);
-        InlineList<int, CustomBuffer12<int>>.Capacity.ShouldBe(12);
-        list.Count.ShouldBe(4);
+        Assert.Equal(12, InlineList<int, CustomBuffer12<int>>.Capacity);
+        Assert.Equal(4, list.Count);
         list.Append(5);
-        list.AsReadOnlySpan().ToArray().ShouldBe([1, 2, 3, 4, 5]);
+        Assert.Equal([1, 2, 3, 4, 5], list.AsReadOnlySpan().ToArray());
     }
 
     [Fact]
     public unsafe void ClosedGenericInlineBuffer_SupportsCollectionLiteralsPinningAndHandles()
     {
         var pad = CustomBuffer12<byte>.FromSpan([1, 2, 3, 4]);
-        pad[0].ShouldBe((byte)1);
-        pad[3].ShouldBe((byte)4);
-        pad[4].ShouldBe((byte)0);
+        Assert.Equal((byte)1, pad[0]);
+        Assert.Equal((byte)4, pad[3]);
+        Assert.Equal((byte)0, pad[4]);
 
         fixed (byte* ptr = pad)
         {
-            ptr[0].ShouldBe((byte)1);
-            ptr[3].ShouldBe((byte)4);
+            Assert.Equal((byte)1, ptr[0]);
+            Assert.Equal((byte)4, ptr[3]);
         }
 
         // Span constructor and FromSpan on CustomBuffer4<GlTexture>
         CustomBuffer4<GlTexture> slots = new([new GlTexture(1), new GlTexture(2), new GlTexture(3), new GlTexture(4)]);
-        Unsafe.SizeOf<CustomBuffer4<GlTexture>>().ShouldBe(4 * sizeof(uint));
-        slots[2].ShouldBe(new GlTexture(3));
-        slots.ToString().ShouldBe("CustomBuffer4<GlTexture>[4]");
+        Assert.Equal(4 * sizeof(uint), Unsafe.SizeOf<CustomBuffer4<GlTexture>>());
+        Assert.Equal(new GlTexture(3), slots[2]);
+        Assert.Equal("CustomBuffer4<GlTexture>[4]", slots.ToString());
 
         var slotsCopy = CustomBuffer4<GlTexture>.FromSpan([new GlTexture(1), new GlTexture(2), new GlTexture(3), new GlTexture(4)]);
-        slots.AsReadOnlySpan().SequenceEqual(slotsCopy.AsReadOnlySpan()).ShouldBeTrue();
+        Assert.True(slots.AsReadOnlySpan().SequenceEqual(slotsCopy.AsReadOnlySpan()));
 
         // Works with InlineList<GlTexture, CustomBuffer4<GlTexture>>
         var texList = new InlineList<GlTexture, CustomBuffer4<GlTexture>>();
         texList.Append(new GlTexture(42));
-        texList[0].ShouldBe(new GlTexture(42));
+        Assert.Equal(new GlTexture(42), texList[0]);
 
         // Nested generic buffer
         NativeBufferInterop.VertexPacket.Position3<float> pos = new([1.5f, 2.5f, -3.0f]);
-        pos[1].ShouldBe(2.5f);
-        pos.ToString().ShouldBe("Position3<Single>[3]");
+        Assert.Equal(2.5f, pos[1]);
+        Assert.Equal("Position3<Single>[3]", pos.ToString());
 
         // Reference-type buffers clear unused slots cleanly
         var strSlots = CustomBuffer3<string>.FromSpan(["hello"]);
-        strSlots[0].ShouldBe("hello");
-        strSlots[1].ShouldBeNull();
+        Assert.Equal("hello", strSlots[0]);
+        Assert.Null(strSlots[1]);
 
         var nullableSlots = CustomBuffer12<string?>.FromSpan(["a", null]);
-        nullableSlots[0].ShouldBe("a");
-        nullableSlots[1].ShouldBeNull();
-        nullableSlots[2].ShouldBeNull();
+        Assert.Equal("a", nullableSlots[0]);
+        Assert.Null(nullableSlots[1]);
+        Assert.Null(nullableSlots[2]);
     }
 
     [Fact]
     public void FromSpan_WhenSourceSpanExceedsLength_ThrowsArgumentException()
     {
-        Should.Throw<ArgumentException>(() =>
+        Assert.Throws<ArgumentException>(() =>
         {
             ReadOnlySpan<byte> tooLong = stackalloc byte[13];
             _ = CustomBuffer12<byte>.FromSpan(tooLong);

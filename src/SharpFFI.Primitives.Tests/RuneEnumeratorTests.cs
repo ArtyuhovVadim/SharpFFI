@@ -22,9 +22,9 @@ public class RuneEnumeratorTests
         }
 
         // Assert
-        hasNext.ShouldBeFalse();
-        enumerator.Current.ShouldBe(default);
-        loopCount.ShouldBe(0);
+        Assert.False(hasNext);
+        Assert.Equal(default, enumerator.Current);
+        Assert.Equal(0, loopCount);
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public class RuneEnumeratorTests
                 runes.Add(r);
             }
 
-            runes.ShouldBe(text.EnumerateRunes().ToArray());
+            Assert.Equal(text.EnumerateRunes().ToArray(), runes);
         }
     }
 
@@ -60,28 +60,28 @@ public class RuneEnumeratorTests
     {
         // 1. Standalone continuation byte [0x80]
         var enumerator1 = ReadOnlyUtf8StringView.FromUtf8Span([0x80]).GetEnumerator();
-        enumerator1.MoveNext().ShouldBeTrue();
-        enumerator1.Current.ShouldBe(Rune.ReplacementChar);
-        enumerator1.MoveNext().ShouldBeFalse();
-        enumerator1.Current.ShouldBe(default);
+        Assert.True(enumerator1.MoveNext());
+        Assert.Equal(Rune.ReplacementChar, enumerator1.Current);
+        Assert.False(enumerator1.MoveNext());
+        Assert.Equal(default, enumerator1.Current);
 
         // 2. Forbidden byte [0xFF]
         var enumerator2 = ReadOnlyUtf8StringView.FromUtf8Span([0xFF]).GetEnumerator();
-        enumerator2.MoveNext().ShouldBeTrue();
-        enumerator2.Current.ShouldBe(Rune.ReplacementChar);
-        enumerator2.MoveNext().ShouldBeFalse();
+        Assert.True(enumerator2.MoveNext());
+        Assert.Equal(Rune.ReplacementChar, enumerator2.Current);
+        Assert.False(enumerator2.MoveNext());
 
         // 3. Truncated 3-byte sequence [0xE2, 0x82]
         var enumerator3 = ReadOnlyUtf8StringView.FromUtf8Span([0xE2, 0x82]).GetEnumerator();
-        enumerator3.MoveNext().ShouldBeTrue();
-        enumerator3.Current.ShouldBe(Rune.ReplacementChar);
-        enumerator3.MoveNext().ShouldBeFalse();
+        Assert.True(enumerator3.MoveNext());
+        Assert.Equal(Rune.ReplacementChar, enumerator3.Current);
+        Assert.False(enumerator3.MoveNext());
 
         // 4. Truncated 4-byte sequence [0xF0, 0x9F, 0x94]
         var enumerator4 = ReadOnlyUtf8StringView.FromUtf8Span([0xF0, 0x9F, 0x94]).GetEnumerator();
-        enumerator4.MoveNext().ShouldBeTrue();
-        enumerator4.Current.ShouldBe(Rune.ReplacementChar);
-        enumerator4.MoveNext().ShouldBeFalse();
+        Assert.True(enumerator4.MoveNext());
+        Assert.Equal(Rune.ReplacementChar, enumerator4.Current);
+        Assert.False(enumerator4.MoveNext());
 
         // 5. Invalid bytes mixed with valid ASCII: [0xFF, 'A', 0x80, 'B']
         var view5 = ReadOnlyUtf8StringView.FromUtf8Span([0xFF, (byte)'A', 0x80, (byte)'B']);
@@ -91,7 +91,7 @@ public class RuneEnumeratorTests
             runes.Add(r);
         }
 
-        runes.ShouldBe([Rune.ReplacementChar, new Rune('A'), Rune.ReplacementChar, new Rune('B')]);
+        Assert.Equal([Rune.ReplacementChar, new Rune('A'), Rune.ReplacementChar, new Rune('B')], runes);
     }
 
     [Fact]
@@ -110,8 +110,8 @@ public class RuneEnumeratorTests
         foreach (var invalidSeq in edgeCases)
         {
             var enumerator = ReadOnlyUtf8StringView.FromUtf8Span(invalidSeq).GetEnumerator();
-            enumerator.MoveNext().ShouldBeTrue();
-            enumerator.Current.ShouldBe(Rune.ReplacementChar);
+            Assert.True(enumerator.MoveNext());
+            Assert.Equal(Rune.ReplacementChar, enumerator.Current);
         }
     }
 
@@ -120,8 +120,8 @@ public class RuneEnumeratorTests
     {
         // Empty
         var emptyEnum = ReadOnlyUtf16StringView.Empty.GetEnumerator();
-        emptyEnum.MoveNext().ShouldBeFalse();
-        emptyEnum.Current.ShouldBe(default);
+        Assert.False(emptyEnum.MoveNext());
+        Assert.Equal(default, emptyEnum.Current);
 
         // BMP + surrogate pairs
         var text = "AЯ🔥𝄞🚀Z";
@@ -131,7 +131,7 @@ public class RuneEnumeratorTests
         {
             runes.Add(r);
         }
-        runes.ShouldBe(text.EnumerateRunes().ToArray());
+        Assert.Equal(text.EnumerateRunes().ToArray(), runes);
 
         // Unpaired high and low surrogates mixed with valid chars
         char[] malformed = ['\uD83D', 'A', '\uDE80', 'B'];
@@ -141,6 +141,6 @@ public class RuneEnumeratorTests
         {
             malformedRunes.Add(r);
         }
-        malformedRunes.ShouldBe([Rune.ReplacementChar, new Rune('A'), Rune.ReplacementChar, new Rune('B')]);
+        Assert.Equal([Rune.ReplacementChar, new Rune('A'), Rune.ReplacementChar, new Rune('B')], malformedRunes);
     }
 }

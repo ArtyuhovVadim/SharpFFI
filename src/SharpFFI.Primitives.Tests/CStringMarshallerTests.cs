@@ -66,94 +66,94 @@ public static unsafe partial class CStringMarshallerTests
         using var haystack8 = NativeUtf8CString.FromString("SharpFFI native interop");
         using var needle8 = NativeUtf8CString.FromString("native");
         var found8 = UcrtStrStr(haystack8, needle8);
-        found8.IsNull.ShouldBeFalse();
-        found8.ToString().ShouldBe("native interop");
+        Assert.False(found8.IsNull);
+        Assert.Equal("native interop", found8.ToString());
 
         // UTF-16 end-to-end via ucrtbase!wcsstr
         using var haystack16 = NativeUtf16CString.FromString("SharpFFI wide interop");
         using var needle16 = NativeUtf16CString.FromString("wide");
         var found16 = UcrtWcsStr(haystack16, needle16);
-        found16.IsNull.ShouldBeFalse();
-        found16.ToString().ShouldBe("wide interop");
+        Assert.False(found16.IsNull);
+        Assert.Equal("wide interop", found16.ToString());
 
         // Zero-copy in-place Span<Utf8CString> / Span<Utf16CString> write without [Out] attribute
         using var numWithTail8 = NativeUtf8CString.FromString("12345_utf8_tail");
         Span<Utf8CString> endSpan8 = stackalloc Utf8CString[1];
-        UcrtStrTol(numWithTail8, endSpan8, 10).ShouldBe(12345);
-        endSpan8[0].IsNull.ShouldBeFalse();
-        endSpan8[0].ToString().ShouldBe("_utf8_tail");
+        Assert.Equal(12345, UcrtStrTol(numWithTail8, endSpan8, 10));
+        Assert.False(endSpan8[0].IsNull);
+        Assert.Equal("_utf8_tail", endSpan8[0].ToString());
 
         using var numWithTail16 = NativeUtf16CString.FromString("67890_utf16_tail");
         Span<Utf16CString> endSpan16 = stackalloc Utf16CString[1];
-        UcrtWcsTol(numWithTail16, endSpan16, 10).ShouldBe(67890);
-        endSpan16[0].IsNull.ShouldBeFalse();
-        endSpan16[0].ToString().ShouldBe("_utf16_tail");
+        Assert.Equal(67890, UcrtWcsTol(numWithTail16, endSpan16, 10));
+        Assert.False(endSpan16[0].IsNull);
+        Assert.Equal("_utf16_tail", endSpan16[0].ToString());
 
         // Direct Native*CString input marshalling with GC.KeepAlive protection (including null instances)
         var foundNative8 = UcrtStrStrNative(haystack8, needle8);
-        ((nint)foundNative8.Pointer).ShouldBe((nint)(haystack8.Pointer + 9));
+        Assert.Equal((nint)(haystack8.Pointer + 9), (nint)foundNative8.Pointer);
 
         var foundNative16 = UcrtWcsStrNative(haystack16, needle16);
-        ((nint)foundNative16.Pointer).ShouldBe((nint)(haystack16.Pointer + 9));
+        Assert.Equal((nint)(haystack16.Pointer + 9), (nint)foundNative16.Pointer);
 
         var marshaller8 = new NativeUtf8CStringMarshaller.ManagedToUnmanagedIn();
         marshaller8.FromManaged(null);
-        ((nint)marshaller8.ToUnmanaged()).ShouldBe(0);
+        Assert.Equal(0, (nint)marshaller8.ToUnmanaged());
         marshaller8.Free();
 
         var marshaller16 = new NativeUtf16CStringMarshaller.ManagedToUnmanagedIn();
         marshaller16.FromManaged(null);
-        ((nint)marshaller16.ToUnmanaged()).ShouldBe(0);
+        Assert.Equal(0, (nint)marshaller16.ToUnmanaged());
         marshaller16.Free();
     }
 
     [Fact]
     public static void NativeCStringMarshaller_ElementIn_RoundtripsAndPreservesOwnership()
     {
-        ((nint)NativeUtf8CStringMarshaller.ElementIn.ConvertToUnmanaged(null)).ShouldBe(0);
-        NativeUtf8CStringMarshaller.ElementIn.ConvertToManaged(null).ShouldBeNull();
+        Assert.Equal(0, (nint)NativeUtf8CStringMarshaller.ElementIn.ConvertToUnmanaged(null));
+        Assert.Null(NativeUtf8CStringMarshaller.ElementIn.ConvertToManaged(null));
 
         using (var active8 = NativeUtf8CString.FromString("alphaПривет"))
         {
             var ptr8 = NativeUtf8CStringMarshaller.ElementIn.ConvertToUnmanaged(active8);
-            ((nint)ptr8).ShouldBe((nint)active8.Pointer);
-            active8.ToString().ShouldBe("alphaПривет");
+            Assert.Equal((nint)active8.Pointer, (nint)ptr8);
+            Assert.Equal("alphaПривет", active8.ToString());
         }
 
         var disposed8 = NativeUtf8CString.FromString("disposed");
         disposed8.Dispose();
-        ((nint)NativeUtf8CStringMarshaller.ElementIn.ConvertToUnmanaged(disposed8)).ShouldBe(0);
+        Assert.Equal(0, (nint)NativeUtf8CStringMarshaller.ElementIn.ConvertToUnmanaged(disposed8));
 
         var rawUtf8 = "betaПривет\0"u8.ToArray();
         fixed (byte* rawPtr8 = rawUtf8)
         {
             using var copied8 = NativeUtf8CStringMarshaller.ElementIn.ConvertToManaged(rawPtr8);
-            copied8.ShouldNotBeNull();
-            ((nint)copied8.Pointer).ShouldNotBe((nint)rawPtr8);
-            copied8.ToString().ShouldBe("betaПривет");
+            Assert.NotNull(copied8);
+            Assert.NotEqual((nint)rawPtr8, (nint)copied8.Pointer);
+            Assert.Equal("betaПривет", copied8.ToString());
         }
 
-        ((nint)NativeUtf16CStringMarshaller.ElementIn.ConvertToUnmanaged(null)).ShouldBe(0);
-        NativeUtf16CStringMarshaller.ElementIn.ConvertToManaged(null).ShouldBeNull();
+        Assert.Equal(0, (nint)NativeUtf16CStringMarshaller.ElementIn.ConvertToUnmanaged(null));
+        Assert.Null(NativeUtf16CStringMarshaller.ElementIn.ConvertToManaged(null));
 
         using (var active16 = NativeUtf16CString.FromString("alphaПривет"))
         {
             var ptr16 = NativeUtf16CStringMarshaller.ElementIn.ConvertToUnmanaged(active16);
-            ((nint)ptr16).ShouldBe((nint)active16.Pointer);
-            active16.ToString().ShouldBe("alphaПривет");
+            Assert.Equal((nint)active16.Pointer, (nint)ptr16);
+            Assert.Equal("alphaПривет", active16.ToString());
         }
 
         var disposed16 = NativeUtf16CString.FromString("disposed");
         disposed16.Dispose();
-        ((nint)NativeUtf16CStringMarshaller.ElementIn.ConvertToUnmanaged(disposed16)).ShouldBe(0);
+        Assert.Equal(0, (nint)NativeUtf16CStringMarshaller.ElementIn.ConvertToUnmanaged(disposed16));
 
         char[] rawUtf16 = ['b', 'e', 't', 'a', 'П', 'р', 'и', '\0'];
         fixed (char* rawPtr16 = rawUtf16)
         {
             using var copied16 = NativeUtf16CStringMarshaller.ElementIn.ConvertToManaged(rawPtr16);
-            copied16.ShouldNotBeNull();
-            ((nint)copied16.Pointer).ShouldNotBe((nint)rawPtr16);
-            copied16.ToString().ShouldBe("betaПри");
+            Assert.NotNull(copied16);
+            Assert.NotEqual((nint)rawPtr16, (nint)copied16.Pointer);
+            Assert.Equal("betaПри", copied16.ToString());
         }
     }
 }

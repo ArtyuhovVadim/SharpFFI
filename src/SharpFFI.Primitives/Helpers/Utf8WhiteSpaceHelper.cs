@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace SharpFFI.Primitives.Helpers;
@@ -96,7 +97,7 @@ internal static class Utf8WhiteSpaceHelper
             var b = span[idx];
             if (b < AsciiUpperBound)
             {
-                if (b != SpaceByte && (uint)(b - HorizontalTabByte) > (CarriageReturnByte - HorizontalTabByte))
+                if (b != SpaceByte && (uint)(b - HorizontalTabByte) > CarriageReturnByte - HorizontalTabByte)
                     return idx;
 
                 idx++;
@@ -116,18 +117,47 @@ internal static class Utf8WhiteSpaceHelper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlySpan<byte> TrimStart(ReadOnlySpan<byte> span)
     {
-        if (span.IsEmpty || IsPrintableAsciiNonWhiteSpace(span[0]))
+        var len = span.Length;
+        if (len == 0)
             return span;
 
-        var start = IndexOfAnyExceptWhiteSpace(span);
-        return start < 0 ? default : span[start..];
+        ref var baseRef = ref MemoryMarshal.GetReference(span);
+        var first = baseRef;
+        if (IsPrintableAsciiNonWhiteSpace(first))
+            return span;
+
+        if (first == SpaceByte)
+        {
+            if (len == 1)
+                return default;
+
+            if (IsPrintableAsciiNonWhiteSpace(Unsafe.Add(ref baseRef, 1)))
+                return MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref baseRef, 1), len - 1);
+        }
+
+        return TrimStartSlow(span);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Span<byte> TrimStart(Span<byte> span)
     {
-        if (span.IsEmpty || IsPrintableAsciiNonWhiteSpace(span[0]))
+        var len = span.Length;
+        if (len == 0)
             return span;
+
+        ref var baseRef = ref MemoryMarshal.GetReference(span);
+        var first = baseRef;
+        if (IsPrintableAsciiNonWhiteSpace(first))
+            return span;
+
+        if (first == SpaceByte)
+        {
+            if (len == 1)
+                return default;
+
+            if (IsPrintableAsciiNonWhiteSpace(Unsafe.Add(ref baseRef, 1)))
+                return MemoryMarshal.CreateSpan(ref Unsafe.Add(ref baseRef, 1), len - 1);
+        }
 
         var start = IndexOfAnyExceptWhiteSpace(span);
         return start < 0 ? default : span[start..];
@@ -136,62 +166,129 @@ internal static class Utf8WhiteSpaceHelper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlySpan<byte> TrimEnd(ReadOnlySpan<byte> span)
     {
-        if (span.IsEmpty || IsPrintableAsciiNonWhiteSpace(span[^1]))
+        var len = span.Length;
+        if (len == 0)
             return span;
 
-        _ = FindLastNonWhiteSpace(span, out var len);
-        return span[..len];
+        ref var baseRef = ref MemoryMarshal.GetReference(span);
+        var last = Unsafe.Add(ref baseRef, (nuint)(len - 1));
+        if (IsPrintableAsciiNonWhiteSpace(last))
+            return span;
+
+        if (last == SpaceByte)
+        {
+            if (len == 1)
+                return default;
+
+            if (IsPrintableAsciiNonWhiteSpace(Unsafe.Add(ref baseRef, (nuint)(len - 2))))
+                return MemoryMarshal.CreateReadOnlySpan(ref baseRef, len - 1);
+        }
+
+        return TrimEndSlow(span);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Span<byte> TrimEnd(Span<byte> span)
     {
-        if (span.IsEmpty || IsPrintableAsciiNonWhiteSpace(span[^1]))
+        var len = span.Length;
+        if (len == 0)
             return span;
 
-        _ = FindLastNonWhiteSpace(span, out var len);
-        return span[..len];
+        ref var baseRef = ref MemoryMarshal.GetReference(span);
+        var last = Unsafe.Add(ref baseRef, (nuint)(len - 1));
+        if (IsPrintableAsciiNonWhiteSpace(last))
+            return span;
+
+        if (last == SpaceByte)
+        {
+            if (len == 1)
+                return default;
+
+            if (IsPrintableAsciiNonWhiteSpace(Unsafe.Add(ref baseRef, (nuint)(len - 2))))
+                return MemoryMarshal.CreateSpan(ref baseRef, len - 1);
+        }
+
+        _ = FindLastNonWhiteSpace(span, out var trimmedLen);
+        return span[..trimmedLen];
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlySpan<byte> Trim(ReadOnlySpan<byte> span)
     {
-        if (span.IsEmpty)
+        var end = span.Length;
+        if (end == 0)
             return span;
 
-        var startClean = IsPrintableAsciiNonWhiteSpace(span[0]);
-        var endClean = IsPrintableAsciiNonWhiteSpace(span[^1]);
+        ref var baseRef = ref MemoryMarshal.GetReference(span);
+        var start = 0;
+        var first = baseRef;
+        if (first == SpaceByte)
+        {
+            if (end == 1)
+                return default;
+
+            start = 1;
+            first = Unsafe.Add(ref baseRef, 1);
+        }
+
+        var last = Unsafe.Add(ref baseRef, (nuint)(end - 1));
+        if (last == SpaceByte)
+        {
+            end--;
+            if (start >= end)
+                return default;
+
+            last = Unsafe.Add(ref baseRef, (nuint)(end - 1));
+        }
+
+        var startClean = IsPrintableAsciiNonWhiteSpace(first);
+        var endClean = IsPrintableAsciiNonWhiteSpace(last);
         if (startClean && endClean)
-            return span;
+            return MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref baseRef, (nuint)start), end - start);
 
-        var start = startClean ? 0 : IndexOfAnyExceptWhiteSpace(span);
-        if (start < 0)
-            return default;
-
-        var sliced = span[start..];
-        if (endClean)
-            return sliced;
-
-        _ = FindLastNonWhiteSpace(sliced, out var len);
-        return sliced[..len];
+        return TrimSlow(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref baseRef, (nuint)start), end - start), startClean, endClean);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Span<byte> Trim(Span<byte> span)
     {
-        if (span.IsEmpty)
+        var end = span.Length;
+        if (end == 0)
             return span;
 
-        var startClean = IsPrintableAsciiNonWhiteSpace(span[0]);
-        var endClean = IsPrintableAsciiNonWhiteSpace(span[^1]);
+        ref var baseRef = ref MemoryMarshal.GetReference(span);
+        var start = 0;
+        var first = baseRef;
+        if (first == SpaceByte)
+        {
+            if (end == 1)
+                return default;
+
+            start = 1;
+            first = Unsafe.Add(ref baseRef, 1);
+        }
+
+        var last = Unsafe.Add(ref baseRef, (nuint)(end - 1));
+        if (last == SpaceByte)
+        {
+            end--;
+            if (start >= end)
+                return default;
+
+            last = Unsafe.Add(ref baseRef, (nuint)(end - 1));
+        }
+
+        var startClean = IsPrintableAsciiNonWhiteSpace(first);
+        var endClean = IsPrintableAsciiNonWhiteSpace(last);
+        var subSpan = MemoryMarshal.CreateSpan(ref Unsafe.Add(ref baseRef, (nuint)start), end - start);
         if (startClean && endClean)
-            return span;
+            return subSpan;
 
-        var start = startClean ? 0 : IndexOfAnyExceptWhiteSpace(span);
-        if (start < 0)
+        var relStart = startClean ? 0 : IndexOfAnyExceptWhiteSpace(subSpan);
+        if (relStart < 0)
             return default;
 
-        var sliced = span[start..];
+        var sliced = subSpan[relStart..];
         if (endClean)
             return sliced;
 
@@ -202,16 +299,72 @@ internal static class Utf8WhiteSpaceHelper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Range TrimRange(ReadOnlySpan<byte> source, int start, int end)
     {
-        var slice = source[start..end];
-        if (slice.IsEmpty || (IsPrintableAsciiNonWhiteSpace(slice[0]) && IsPrintableAsciiNonWhiteSpace(slice[^1])))
+        if ((uint)end > (uint)source.Length || (uint)start > (uint)end)
+            ThrowArgumentOutOfRange();
+
+        if (start == end)
             return start..end;
 
-        return TrimRangeSlow(slice, start, end);
+        ref var baseRef = ref MemoryMarshal.GetReference(source);
+        var first = Unsafe.Add(ref baseRef, (nuint)start);
+        if (first == SpaceByte)
+        {
+            start++;
+            if (start == end)
+                return end..end;
+
+            first = Unsafe.Add(ref baseRef, (nuint)start);
+        }
+
+        var last = Unsafe.Add(ref baseRef, (nuint)(end - 1));
+        if (last == SpaceByte)
+        {
+            end--;
+            if (start == end)
+                return end..end;
+
+            last = Unsafe.Add(ref baseRef, (nuint)(end - 1));
+        }
+
+        if (IsPrintableAsciiNonWhiteSpace(first) && IsPrintableAsciiNonWhiteSpace(last))
+            return start..end;
+
+        return TrimRangeSlow(ref baseRef, start, end);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Range TrimRangeSlow(ReadOnlySpan<byte> slice, int start, int end)
+    private static ReadOnlySpan<byte> TrimStartSlow(ReadOnlySpan<byte> span)
     {
+        var start = IndexOfAnyExceptWhiteSpace(span);
+        return start < 0 ? default : span[start..];
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ReadOnlySpan<byte> TrimEndSlow(ReadOnlySpan<byte> span)
+    {
+        _ = FindLastNonWhiteSpace(span, out var len);
+        return span[..len];
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ReadOnlySpan<byte> TrimSlow(ReadOnlySpan<byte> span, bool startClean, bool endClean)
+    {
+        var start = startClean ? 0 : IndexOfAnyExceptWhiteSpace(span);
+        if (start < 0)
+            return default;
+
+        var sliced = span[start..];
+        if (endClean)
+            return sliced;
+
+        _ = FindLastNonWhiteSpace(sliced, out var len);
+        return sliced[..len];
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Range TrimRangeSlow(ref byte baseRef, int start, int end)
+    {
+        var slice = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref baseRef, (nuint)start), end - start);
         var startClean = IsPrintableAsciiNonWhiteSpace(slice[0]);
         var endClean = IsPrintableAsciiNonWhiteSpace(slice[^1]);
 
@@ -226,6 +379,9 @@ internal static class Utf8WhiteSpaceHelper
         _ = FindLastNonWhiteSpace(slice[relStart..], out var trimmedLen);
         return finalStart..(finalStart + trimmedLen);
     }
+
+    [System.Diagnostics.CodeAnalysis.DoesNotReturn]
+    private static void ThrowArgumentOutOfRange() => throw new ArgumentOutOfRangeException();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsPrintableAsciiNonWhiteSpace(byte value)
@@ -252,7 +408,7 @@ internal static class Utf8WhiteSpaceHelper
             var b = span[end - 1];
             if (b < AsciiUpperBound)
             {
-                if (b != SpaceByte && (uint)(b - HorizontalTabByte) > (CarriageReturnByte - HorizontalTabByte))
+                if (b != SpaceByte && (uint)(b - HorizontalTabByte) > CarriageReturnByte - HorizontalTabByte)
                 {
                     trimEndLength = end;
                     return end - 1;

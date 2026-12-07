@@ -60,9 +60,9 @@ internal static class GeneratorTestHelper
             cancellationToken);
 
         await provider.RegisterCodeFixesAsync(context);
-        var action = actions.ShouldHaveSingleItem();
+        var action = Assert.Single(actions);
         var operations = await action.GetOperationsAsync(cancellationToken);
-        var applyChanges = operations.OfType<ApplyChangesOperation>().ShouldHaveSingleItem();
+        var applyChanges = Assert.Single(operations.OfType<ApplyChangesOperation>());
         var updatedDoc = applyChanges.ChangedSolution.GetDocument(document.Id)!;
         var updatedText = await updatedDoc.GetTextAsync(cancellationToken);
         return updatedText.ToString();
@@ -78,19 +78,19 @@ internal static class GeneratorTestHelper
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
 
         driver = driver.RunGenerators(compilation1, ct);
-        driver.GetRunResult().Results.ShouldHaveSingleItem().GeneratedSources.Length.ShouldBe(1);
+        Assert.Single(Assert.Single(driver.GetRunResult().Results).GeneratedSources);
 
         var syntaxTree2 = CSharpSyntaxTree.ParseText(updatedSource, cancellationToken: ct);
         var compilation2 = compilation1.ReplaceSyntaxTree(compilation1.SyntaxTrees.Single(), syntaxTree2);
         driver = driver.RunGenerators(compilation2, ct);
 
-        var secondResult = driver.GetRunResult().Results.ShouldHaveSingleItem();
+        var secondResult = Assert.Single(driver.GetRunResult().Results);
         foreach (var (_, steps) in secondResult.TrackedOutputSteps)
         {
             foreach (var step in steps)
             {
                 foreach (var (_, reason) in step.Outputs)
-                    reason.ShouldBe(IncrementalStepRunReason.Cached);
+                    Assert.Equal(IncrementalStepRunReason.Cached, reason);
             }
         }
     }

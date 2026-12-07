@@ -12,7 +12,7 @@ public unsafe class NativeUtf8CStringTests
         string nullString = null!;
 
         // Act & Assert
-        Should.Throw<ArgumentNullException>(() => NativeUtf8CString.FromString(nullString));
+        Assert.Throws<ArgumentNullException>(() => NativeUtf8CString.FromString(nullString));
     }
 
     [Fact]
@@ -26,13 +26,13 @@ public unsafe class NativeUtf8CStringTests
         // Assert
         foreach (var str in new[] { utf8FromStr, utf8FromUtf16Span, utf8FromUtf8Span })
         {
-            str.Length.ShouldBe(0);
-            str.IsEmpty.ShouldBeTrue();
-            str.ToString().ShouldBeEmpty();
+            Assert.Equal(0, str.Length);
+            Assert.True(str.IsEmpty);
+            Assert.Empty(str.ToString());
 
             ReadOnlyUtf8CString ro = str;
-            ((nint)ro.Pointer).ShouldNotBe(0);
-            ro.Pointer[0].ShouldBe((byte)0);
+            Assert.NotEqual(0, (nint)ro.Pointer);
+            Assert.Equal((byte)0, ro.Pointer[0]);
         }
     }
 
@@ -54,12 +54,12 @@ public unsafe class NativeUtf8CStringTests
         // Assert
         foreach (var str in new[] { utf8Str1, utf8Str2, utf8Str3 })
         {
-            str.Length.ShouldBe(expectedUtf8Len);
-            str.ToString().ShouldBe(input);
+            Assert.Equal(expectedUtf8Len, str.Length);
+            Assert.Equal(input, str.ToString());
 
             ReadOnlyUtf8CString ro = str;
-            ro.Pointer[str.Length].ShouldBe((byte)0);
-            new ReadOnlySpan<byte>(ro.Pointer, str.Length).SequenceEqual(expectedUtf8Bytes).ShouldBeTrue();
+            Assert.Equal((byte)0, ro.Pointer[str.Length]);
+            Assert.True(new ReadOnlySpan<byte>(ro.Pointer, str.Length).SequenceEqual(expectedUtf8Bytes));
         }
     }
 
@@ -76,14 +76,14 @@ public unsafe class NativeUtf8CStringTests
         using var u8From8 = NativeUtf8CString.FromUtf8Span(inputUtf8);
 
         // Assert
-        u8FromString.Length.ShouldBe(5);
-        u8FromString.ToString().ShouldBe("Hello");
+        Assert.Equal(5, u8FromString.Length);
+        Assert.Equal("Hello", u8FromString.ToString());
 
-        u8From16.Length.ShouldBe(5);
-        u8From16.ToString().ShouldBe("Hello");
+        Assert.Equal(5, u8From16.Length);
+        Assert.Equal("Hello", u8From16.ToString());
 
-        u8From8.Length.ShouldBe(5);
-        u8From8.ToString().ShouldBe("Hello");
+        Assert.Equal(5, u8From8.Length);
+        Assert.Equal("Hello", u8From8.ToString());
     }
 
     [Fact]
@@ -96,9 +96,9 @@ public unsafe class NativeUtf8CStringTests
         foreach (var input in inputs)
         {
             using var u8 = NativeUtf8CString.FromString(input);
-            u8.Length.ShouldBe(0);
-            u8.IsEmpty.ShouldBeTrue();
-            u8.ToString().ShouldBeEmpty();
+            Assert.Equal(0, u8.Length);
+            Assert.True(u8.IsEmpty);
+            Assert.Empty(u8.ToString());
         }
     }
 
@@ -112,8 +112,8 @@ public unsafe class NativeUtf8CStringTests
         using var u8 = NativeUtf8CString.FromString(input);
 
         // Assert
-        u8.Length.ShouldBe(4);
-        u8.ToString().ShouldBe("Test");
+        Assert.Equal(4, u8.Length);
+        Assert.Equal("Test", u8.ToString());
     }
 
     [Fact]
@@ -126,11 +126,11 @@ public unsafe class NativeUtf8CStringTests
         // Act & Assert
         for (var i = 0; i < u8.Length; i++)
         {
-            u8[i].ShouldBe((byte)text[i]);
+            Assert.Equal((byte)text[i], u8[i]);
         }
 
-        Should.Throw<IndexOutOfRangeException>(() => { var _ = u8[-1]; });
-        Should.Throw<IndexOutOfRangeException>(() => { var _ = u8[u8.Length]; });
+        Assert.Throws<IndexOutOfRangeException>(() => { var _ = u8[-1]; });
+        Assert.Throws<IndexOutOfRangeException>(() => { var _ = u8[u8.Length]; });
     }
 
     [Fact]
@@ -141,8 +141,8 @@ public unsafe class NativeUtf8CStringTests
         using var u8_2 = NativeUtf8CString.FromString("SameContent");
 
         // Act & Assert
-        u8_1.ShouldBe(u8_2);
-        u8_1.GetHashCode().ShouldBe(u8_2.GetHashCode());
+        Assert.Equal(u8_2, u8_1);
+        Assert.Equal(u8_2.GetHashCode(), u8_1.GetHashCode());
     }
 
     [Fact]
@@ -153,9 +153,9 @@ public unsafe class NativeUtf8CStringTests
         NativeUtf8CString? nullRef = null;
 
         // Act & Assert
-        u8.ShouldNotBeNull();
-        nullRef.ShouldBeNull();
-        u8.Equals(null).ShouldBeFalse();
+        Assert.NotNull(u8);
+        Assert.Null(nullRef);
+        Assert.False(u8.Equals(null));
     }
 
     [Fact]
@@ -168,8 +168,8 @@ public unsafe class NativeUtf8CStringTests
         ReadOnlyUtf8CString ro8 = str8;
 
         // Assert
-        ro8.IsNull.ShouldBeTrue();
-        ((nint)ro8.Pointer).ShouldBe(0);
+        Assert.True(ro8.IsNull);
+        Assert.Equal(0, (nint)ro8.Pointer);
     }
 
     [Fact]
@@ -183,14 +183,14 @@ public unsafe class NativeUtf8CStringTests
         u8.Dispose(); // second call should be safe
 
         // Assert
-        u8.Length.ShouldBe(0);
-        u8.IsEmpty.ShouldBeTrue();
-        u8.ToString().ShouldBeEmpty();
+        Assert.Equal(0, u8.Length);
+        Assert.True(u8.IsEmpty);
+        Assert.Empty(u8.ToString());
         ReadOnlyUtf8CString ro8 = u8;
-        ro8.IsNull.ShouldBeTrue();
-        ((nint)ro8.Pointer).ShouldBe(0);
-        u8.AsReadOnlyView().IsEmpty.ShouldBeTrue();
-        Should.Throw<IndexOutOfRangeException>(() => { var _ = u8[0]; });
+        Assert.True(ro8.IsNull);
+        Assert.Equal(0, (nint)ro8.Pointer);
+        Assert.True(u8.AsReadOnlyView().IsEmpty);
+        Assert.Throws<IndexOutOfRangeException>(() => { var _ = u8[0]; });
     }
 
     [Fact]
@@ -204,8 +204,8 @@ public unsafe class NativeUtf8CStringTests
         disposed8.Dispose();
 
         // Assert
-        alive8.ShouldNotBe(disposed8);
-        disposed8.ShouldNotBe(alive8);
+        Assert.NotEqual(disposed8, alive8);
+        Assert.NotEqual(alive8, disposed8);
     }
 
     [Fact]
@@ -221,23 +221,23 @@ public unsafe class NativeUtf8CStringTests
         disposed2.Dispose();
 
         // Act & Assert - ReferenceEquals
-        u8.Equals(u8).ShouldBeTrue();
+        Assert.True(u8.Equals(u8));
 
         // Act & Assert - Null argument
-        u8.Equals((NativeUtf8CString?)null).ShouldBeFalse();
-        u8.Equals((object?)null).ShouldBeFalse();
-        u8.Equals(new object()).ShouldBeFalse();
+        Assert.False(u8.Equals((NativeUtf8CString?)null));
+        Assert.False(u8.Equals((object?)null));
+        Assert.False(u8.Equals(new object()));
 
         // Act & Assert - Object overload
-        u8.Equals((object)u8Same).ShouldBeTrue();
-        u8.Equals((object)u8Diff).ShouldBeFalse();
+        Assert.True(u8.Equals((object)u8Same));
+        Assert.False(u8.Equals((object)u8Diff));
 
         // Act & Assert - Both disposed (both pointers null)
-        disposed1.Equals(disposed2).ShouldBeTrue();
+        Assert.True(disposed1.Equals(disposed2));
 
         // Act & Assert - One disposed, one alive
-        disposed1.Equals(u8).ShouldBeFalse();
-        u8.Equals(disposed1).ShouldBeFalse();
+        Assert.False(disposed1.Equals(u8));
+        Assert.False(u8.Equals(disposed1));
     }
 
     [Fact]
@@ -265,18 +265,18 @@ public unsafe class NativeUtf8CStringTests
         var neqDiffContent = u8_1 != u8_diff;
 
         // Assert
-        eqBothNull.ShouldBeTrue();
-        eqLeftNull.ShouldBeFalse();
-        eqRightNull.ShouldBeFalse();
-        eqSameRef.ShouldBeTrue();
-        eqSameContent.ShouldBeTrue();
-        eqDiffContent.ShouldBeFalse();
+        Assert.True(eqBothNull);
+        Assert.False(eqLeftNull);
+        Assert.False(eqRightNull);
+        Assert.True(eqSameRef);
+        Assert.True(eqSameContent);
+        Assert.False(eqDiffContent);
 
-        neqBothNull.ShouldBeFalse();
-        neqLeftNull.ShouldBeTrue();
-        neqRightNull.ShouldBeTrue();
-        neqSameContent.ShouldBeFalse();
-        neqDiffContent.ShouldBeTrue();
+        Assert.False(neqBothNull);
+        Assert.True(neqLeftNull);
+        Assert.True(neqRightNull);
+        Assert.False(neqSameContent);
+        Assert.True(neqDiffContent);
     }
 
     [Fact]

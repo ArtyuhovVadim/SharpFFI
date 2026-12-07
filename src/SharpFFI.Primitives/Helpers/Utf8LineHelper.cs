@@ -27,10 +27,24 @@ internal static class Utf8LineHelper
     private const int SecondLookaheadOffset = 2;
     private const int MaxLookaheadBytes = SecondLookaheadOffset;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryFindNextLineBreak(ReadOnlySpan<byte> span, out int index, out int stride)
     {
-        ref var start = ref MemoryMarshal.GetReference(span);
-        var length = span.Length;
+        index = FindNextLineBreak(ref MemoryMarshal.GetReference(span), span.Length, out stride);
+        return index >= 0;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int FindNextLineBreak(ref byte start, int length, out int stride)
+    {
+        if (Vector128.IsHardwareAccelerated && length >= Vector128<byte>.Count + MaxLookaheadBytes)
+            return FindNextLineBreakVectorized(ref start, length, out stride);
+
+        return FindNextLineBreakScalar(ref start, 0, length, out stride);
+    }
+
+    private static int FindNextLineBreakVectorized(ref byte start, int length, out int stride)
+    {
         var pos = 0;
 
         if (Vector512.IsHardwareAccelerated && length >= Vector512<byte>.Count + MaxLookaheadBytes)
@@ -40,44 +54,53 @@ internal static class Utf8LineHelper
             var ffVec = Vector512.Create(FormFeedByte);
             var c2Vec = Vector512.Create(NelLeadByte);
             var e2Vec = Vector512.Create(LineSepLeadByte);
+            var nelTrailVec = Vector512.Create(NelTrailByte);
+            var lsMidVec = Vector512.Create(LineSepMidByte);
+            var lsTrailVec = Vector512.Create(LineSepTrailByte);
+            var psTrailVec = Vector512.Create(ParaSepTrailByte);
 
             var maxVecPos = length - (Vector512<byte>.Count + MaxLookaheadBytes);
             while (pos <= maxVecPos)
             {
                 var v0 = Vector512.LoadUnsafe(ref start, (nuint)pos);
-                var asciiMatch = Vector512.Equals(v0, lfVec) | Vector512.Equals(v0, crVec) | Vector512.Equals(v0, ffVec);
-                var unicodeLead = Vector512.Equals(v0, c2Vec) | Vector512.Equals(v0, e2Vec);
+                var asciiMask = Vector512.Equals(v0, lfVec).ExtractMostSignificantBits()
+                    | Vector512.Equals(v0, crVec).ExtractMostSignificantBits()
+                    | Vector512.Equals(v0, ffVec).ExtractMostSignificantBits();
+                var c2Mask = Vector512.Equals(v0, c2Vec).ExtractMostSignificantBits();
+                var e2Mask = Vector512.Equals(v0, e2Vec).ExtractMostSignificantBits();
+                var uniLeadMask = c2Mask | e2Mask;
 
-                if ((asciiMatch | unicodeLead) == Vector512<byte>.Zero)
+                if ((asciiMask | uniLeadMask) == 0)
                 {
                     pos += Vector512<byte>.Count;
                     continue;
                 }
 
-                var finalMatch = asciiMatch;
-                if (unicodeLead != Vector512<byte>.Zero)
+                var finalMask = asciiMask;
+                if (uniLeadMask != 0 && (asciiMask == 0 || BitOperations.TrailingZeroCount(uniLeadMask) < BitOperations.TrailingZeroCount(asciiMask)))
                 {
                     var v1 = Vector512.LoadUnsafe(ref start, (nuint)(pos + FirstLookaheadOffset));
-                    var v2 = Vector512.LoadUnsafe(ref start, (nuint)(pos + SecondLookaheadOffset));
+                    var uniMask = c2Mask & Vector512.Equals(v1, nelTrailVec).ExtractMostSignificantBits();
+                    if (e2Mask != 0)
+                    {
+                        var v2 = Vector512.LoadUnsafe(ref start, (nuint)(pos + SecondLookaheadOffset));
+                        var trailMask = Vector512.Equals(v2, lsTrailVec).ExtractMostSignificantBits()
+                            | Vector512.Equals(v2, psTrailVec).ExtractMostSignificantBits();
+                        uniMask |= e2Mask & Vector512.Equals(v1, lsMidVec).ExtractMostSignificantBits() & trailMask;
+                    }
 
-                    var nelMatch = Vector512.Equals(v0, c2Vec) & Vector512.Equals(v1, Vector512.Create(NelTrailByte));
-                    var lsPsMatch = Vector512.Equals(v0, e2Vec)
-                        & Vector512.Equals(v1, Vector512.Create(LineSepMidByte))
-                        & (Vector512.Equals(v2, Vector512.Create(LineSepTrailByte)) | Vector512.Equals(v2, Vector512.Create(ParaSepTrailByte)));
-
-                    finalMatch |= nelMatch | lsPsMatch;
+                    finalMask |= uniMask;
                 }
 
-                var mask = finalMatch.ExtractMostSignificantBits();
-                if (mask == 0)
+                if (finalMask == 0)
                 {
                     pos += Vector512<byte>.Count;
                     continue;
                 }
 
-                index = pos + BitOperations.TrailingZeroCount(mask);
+                var index = pos + BitOperations.TrailingZeroCount(finalMask);
                 stride = ResolveMatchedStride(ref start, index);
-                return true;
+                return index;
             }
         }
 
@@ -88,95 +111,115 @@ internal static class Utf8LineHelper
             var ffVec = Vector256.Create(FormFeedByte);
             var c2Vec = Vector256.Create(NelLeadByte);
             var e2Vec = Vector256.Create(LineSepLeadByte);
+            var nelTrailVec = Vector256.Create(NelTrailByte);
+            var lsMidVec = Vector256.Create(LineSepMidByte);
+            var lsTrailVec = Vector256.Create(LineSepTrailByte);
+            var psTrailVec = Vector256.Create(ParaSepTrailByte);
 
             var maxVecPos = length - (Vector256<byte>.Count + MaxLookaheadBytes);
             while (pos <= maxVecPos)
             {
                 var v0 = Vector256.LoadUnsafe(ref start, (nuint)pos);
-                var asciiMatch = Vector256.Equals(v0, lfVec) | Vector256.Equals(v0, crVec) | Vector256.Equals(v0, ffVec);
-                var unicodeLead = Vector256.Equals(v0, c2Vec) | Vector256.Equals(v0, e2Vec);
+                var asciiMask = Vector256.Equals(v0, lfVec).ExtractMostSignificantBits()
+                    | Vector256.Equals(v0, crVec).ExtractMostSignificantBits()
+                    | Vector256.Equals(v0, ffVec).ExtractMostSignificantBits();
+                var c2Mask = Vector256.Equals(v0, c2Vec).ExtractMostSignificantBits();
+                var e2Mask = Vector256.Equals(v0, e2Vec).ExtractMostSignificantBits();
+                var uniLeadMask = c2Mask | e2Mask;
 
-                if ((asciiMatch | unicodeLead) == Vector256<byte>.Zero)
+                if ((asciiMask | uniLeadMask) == 0)
                 {
                     pos += Vector256<byte>.Count;
                     continue;
                 }
 
-                var finalMatch = asciiMatch;
-                if (unicodeLead != Vector256<byte>.Zero)
+                var finalMask = asciiMask;
+                if (uniLeadMask != 0 && (asciiMask == 0 || BitOperations.TrailingZeroCount(uniLeadMask) < BitOperations.TrailingZeroCount(asciiMask)))
                 {
                     var v1 = Vector256.LoadUnsafe(ref start, (nuint)(pos + FirstLookaheadOffset));
-                    var v2 = Vector256.LoadUnsafe(ref start, (nuint)(pos + SecondLookaheadOffset));
+                    var uniMask = c2Mask & Vector256.Equals(v1, nelTrailVec).ExtractMostSignificantBits();
+                    if (e2Mask != 0)
+                    {
+                        var v2 = Vector256.LoadUnsafe(ref start, (nuint)(pos + SecondLookaheadOffset));
+                        var trailMask = Vector256.Equals(v2, lsTrailVec).ExtractMostSignificantBits()
+                            | Vector256.Equals(v2, psTrailVec).ExtractMostSignificantBits();
+                        uniMask |= e2Mask & Vector256.Equals(v1, lsMidVec).ExtractMostSignificantBits() & trailMask;
+                    }
 
-                    var nelMatch = Vector256.Equals(v0, c2Vec) & Vector256.Equals(v1, Vector256.Create(NelTrailByte));
-                    var lsPsMatch = Vector256.Equals(v0, e2Vec)
-                        & Vector256.Equals(v1, Vector256.Create(LineSepMidByte))
-                        & (Vector256.Equals(v2, Vector256.Create(LineSepTrailByte)) | Vector256.Equals(v2, Vector256.Create(ParaSepTrailByte)));
-
-                    finalMatch |= nelMatch | lsPsMatch;
+                    finalMask |= uniMask;
                 }
 
-                var mask = finalMatch.ExtractMostSignificantBits();
-                if (mask == 0)
+                if (finalMask == 0)
                 {
                     pos += Vector256<byte>.Count;
                     continue;
                 }
 
-                index = pos + BitOperations.TrailingZeroCount(mask);
+                var index = pos + BitOperations.TrailingZeroCount(finalMask);
                 stride = ResolveMatchedStride(ref start, index);
-                return true;
+                return index;
             }
         }
 
-        if (Vector128.IsHardwareAccelerated && pos <= length - (Vector128<byte>.Count + MaxLookaheadBytes))
+        if (pos <= length - (Vector128<byte>.Count + MaxLookaheadBytes))
         {
             var lfVec = Vector128.Create(LineFeedByte);
             var crVec = Vector128.Create(CarriageReturnByte);
             var ffVec = Vector128.Create(FormFeedByte);
             var c2Vec = Vector128.Create(NelLeadByte);
             var e2Vec = Vector128.Create(LineSepLeadByte);
+            var nelTrailVec = Vector128.Create(NelTrailByte);
+            var lsMidVec = Vector128.Create(LineSepMidByte);
+            var lsTrailVec = Vector128.Create(LineSepTrailByte);
+            var psTrailVec = Vector128.Create(ParaSepTrailByte);
 
             var maxVecPos = length - (Vector128<byte>.Count + MaxLookaheadBytes);
             while (pos <= maxVecPos)
             {
                 var v0 = Vector128.LoadUnsafe(ref start, (nuint)pos);
-                var asciiMatch = Vector128.Equals(v0, lfVec) | Vector128.Equals(v0, crVec) | Vector128.Equals(v0, ffVec);
-                var unicodeLead = Vector128.Equals(v0, c2Vec) | Vector128.Equals(v0, e2Vec);
+                var asciiMask = (Vector128.Equals(v0, lfVec) | Vector128.Equals(v0, crVec) | Vector128.Equals(v0, ffVec)).ExtractMostSignificantBits();
+                var eqC2 = Vector128.Equals(v0, c2Vec);
+                var eqE2 = Vector128.Equals(v0, e2Vec);
+                var uniLeadMask = (eqC2 | eqE2).ExtractMostSignificantBits();
 
-                if ((asciiMatch | unicodeLead) == Vector128<byte>.Zero)
+                if ((asciiMask | uniLeadMask) == 0)
                 {
                     pos += Vector128<byte>.Count;
                     continue;
                 }
 
-                var finalMatch = asciiMatch;
-                if (unicodeLead != Vector128<byte>.Zero)
+                var finalMask = asciiMask;
+                if (uniLeadMask != 0 && (asciiMask == 0 || BitOperations.TrailingZeroCount(uniLeadMask) < BitOperations.TrailingZeroCount(asciiMask)))
                 {
                     var v1 = Vector128.LoadUnsafe(ref start, (nuint)(pos + FirstLookaheadOffset));
-                    var v2 = Vector128.LoadUnsafe(ref start, (nuint)(pos + SecondLookaheadOffset));
+                    var uniMatch = eqC2 & Vector128.Equals(v1, nelTrailVec);
+                    if (eqE2 != Vector128<byte>.Zero)
+                    {
+                        var v2 = Vector128.LoadUnsafe(ref start, (nuint)(pos + SecondLookaheadOffset));
+                        uniMatch |= eqE2 & Vector128.Equals(v1, lsMidVec) & (Vector128.Equals(v2, lsTrailVec) | Vector128.Equals(v2, psTrailVec));
+                    }
 
-                    var nelMatch = Vector128.Equals(v0, c2Vec) & Vector128.Equals(v1, Vector128.Create(NelTrailByte));
-                    var lsPsMatch = Vector128.Equals(v0, e2Vec)
-                        & Vector128.Equals(v1, Vector128.Create(LineSepMidByte))
-                        & (Vector128.Equals(v2, Vector128.Create(LineSepTrailByte)) | Vector128.Equals(v2, Vector128.Create(ParaSepTrailByte)));
-
-                    finalMatch |= nelMatch | lsPsMatch;
+                    finalMask |= uniMatch.ExtractMostSignificantBits();
                 }
 
-                var mask = finalMatch.ExtractMostSignificantBits();
-                if (mask == 0)
+                if (finalMask == 0)
                 {
                     pos += Vector128<byte>.Count;
                     continue;
                 }
 
-                index = pos + BitOperations.TrailingZeroCount(mask);
+                var index = pos + BitOperations.TrailingZeroCount(finalMask);
                 stride = ResolveMatchedStride(ref start, index);
-                return true;
+                return index;
             }
         }
 
+        return FindNextLineBreakScalar(ref start, pos, length, out stride);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int FindNextLineBreakScalar(ref byte start, int pos, int length, out int stride)
+    {
         for (; pos < length; pos++)
         {
             var b = Unsafe.Add(ref start, (nuint)pos);
@@ -184,27 +227,24 @@ internal static class Utf8LineHelper
             {
                 if (b is LineFeedByte or FormFeedByte)
                 {
-                    index = pos;
                     stride = AsciiNewLineStride;
-                    return true;
+                    return pos;
                 }
 
                 if (b == CarriageReturnByte)
                 {
-                    index = pos;
                     stride = pos + FirstLookaheadOffset < length && Unsafe.Add(ref start, (nuint)(pos + FirstLookaheadOffset)) == LineFeedByte
                         ? CrLfStride
                         : AsciiNewLineStride;
-                    return true;
+                    return pos;
                 }
             }
             else if (b == NelLeadByte)
             {
                 if (pos + FirstLookaheadOffset < length && Unsafe.Add(ref start, (nuint)(pos + FirstLookaheadOffset)) == NelTrailByte)
                 {
-                    index = pos;
                     stride = NelStride;
-                    return true;
+                    return pos;
                 }
             }
             else if (b == LineSepLeadByte)
@@ -213,16 +253,14 @@ internal static class Utf8LineHelper
                     Unsafe.Add(ref start, (nuint)(pos + FirstLookaheadOffset)) == LineSepMidByte &&
                     Unsafe.Add(ref start, (nuint)(pos + SecondLookaheadOffset)) is LineSepTrailByte or ParaSepTrailByte)
                 {
-                    index = pos;
                     stride = LineSepStride;
-                    return true;
+                    return pos;
                 }
             }
         }
 
-        index = -1;
         stride = 0;
-        return false;
+        return -1;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

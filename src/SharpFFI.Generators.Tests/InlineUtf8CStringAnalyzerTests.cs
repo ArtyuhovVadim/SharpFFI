@@ -18,9 +18,9 @@ public class InlineUtf8CStringAnalyzerTests
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
-        diagnostics.ShouldHaveSingleItem().Id.ShouldBe("FFI0006");
+        Assert.Equal("FFI0006", Assert.Single(diagnostics).Id);
 
-        RunGenerators(source, new InlineUtf8CStringGenerator()).GeneratedTrees.ShouldBeEmpty();
+        Assert.Empty(RunGenerators(source, new InlineUtf8CStringGenerator()).GeneratedTrees);
     }
 
     [Fact]
@@ -36,12 +36,12 @@ public class InlineUtf8CStringAnalyzerTests
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
-        var diag = diagnostics.ShouldHaveSingleItem();
-        diag.Id.ShouldBe("FFI0002");
-        diag.GetMessage().ShouldContain("ref");
+        var diag = Assert.Single(diagnostics);
+        Assert.Equal("FFI0002", diag.Id);
+        Assert.Contains("ref", diag.GetMessage());
 
         var fixedSource = await ApplyCodeFixAsync(source, diag);
-        fixedSource.ShouldContain("public readonly partial struct RefCString;");
+        Assert.Contains("public readonly partial struct RefCString;", fixedSource);
     }
 
     [Fact]

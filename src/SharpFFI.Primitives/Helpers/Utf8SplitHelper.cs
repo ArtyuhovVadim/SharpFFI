@@ -72,7 +72,7 @@ internal static class Utf8SplitHelper
                 }
 
                 var lead = slice[sepIndex];
-                sepLength = lead < AsciiUpperBound ? AsciiUtf8Length : (lead == Latin1LeadByte ? TwoByteUtf8Length : ThreeByteUtf8Length);
+                sepLength = lead < AsciiUpperBound ? AsciiUtf8Length : lead == Latin1LeadByte ? TwoByteUtf8Length : ThreeByteUtf8Length;
                 return true;
 
             default:

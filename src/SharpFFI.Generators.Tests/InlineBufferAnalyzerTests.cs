@@ -21,10 +21,10 @@ public class InlineBufferAnalyzerTests
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
-        diagnostics.Length.ShouldBe(2);
-        diagnostics.ShouldAllBe(static d => d.Id == "FFI0006");
+        Assert.Equal(2, diagnostics.Length);
+        Assert.All(diagnostics, static d => Assert.Equal("FFI0006", d.Id));
 
-        RunGenerators(source, new InlineBufferGenerator()).GeneratedTrees.ShouldBeEmpty();
+        Assert.Empty(RunGenerators(source, new InlineBufferGenerator()).GeneratedTrees);
     }
 
     [Fact]
@@ -40,12 +40,12 @@ public class InlineBufferAnalyzerTests
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
-        var diag = diagnostics.ShouldHaveSingleItem();
-        diag.Id.ShouldBe("FFI0002");
-        diag.GetMessage().ShouldContain("readonly");
+        var diag = Assert.Single(diagnostics);
+        Assert.Equal("FFI0002", diag.Id);
+        Assert.Contains("readonly", diag.GetMessage());
 
         var fixedSource = await ApplyCodeFixAsync(source, diag);
-        fixedSource.ShouldContain("public partial struct ReadOnlyBuffer<T>;");
+        Assert.Contains("public partial struct ReadOnlyBuffer<T>;", fixedSource);
 
         const string refSource = """
             using SharpFFI.Annotations;
@@ -57,12 +57,12 @@ public class InlineBufferAnalyzerTests
             """;
 
         var refDiagnostics = await GetAnalyzerDiagnosticsAsync(refSource);
-        var refDiag = refDiagnostics.ShouldHaveSingleItem();
-        refDiag.Id.ShouldBe("FFI0002");
-        refDiag.GetMessage().ShouldContain("ref");
+        var refDiag = Assert.Single(refDiagnostics);
+        Assert.Equal("FFI0002", refDiag.Id);
+        Assert.Contains("ref", refDiag.GetMessage());
 
         var fixedRefSource = await ApplyCodeFixAsync(refSource, refDiag);
-        fixedRefSource.ShouldContain("public partial struct RefBuffer<T>;");
+        Assert.Contains("public partial struct RefBuffer<T>;", fixedRefSource);
     }
 
     [Fact]
@@ -81,8 +81,8 @@ public class InlineBufferAnalyzerTests
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
-        diagnostics.Length.ShouldBe(2);
-        diagnostics.ShouldAllBe(static d => d.Id == "FFI0001");
+        Assert.Equal(2, diagnostics.Length);
+        Assert.All(diagnostics, static d => Assert.Equal("FFI0001", d.Id));
     }
 
     [Fact]
