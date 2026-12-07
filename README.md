@@ -138,7 +138,8 @@ if (tex)
 * **`Utf8CString` / `ReadOnlyUtf8CString` и `Utf16CString` / `ReadOnlyUtf16CString`**: blittable невладеющие обёртки над `char*` / `wchar_t*` для прямой передачи, возврата и in-place пиннинга `Span<T>` в `[LibraryImport]`.
 * **`NativeUtf8CString` / `NativeUtf16CString`**: строки со стабильным адресом в `NativeMemory` (`IDisposable`) для долгоживущих структур и асинхронного FFI, умеющие создаваться из спанов, указателей и C-строк обеих кодировок.
 * **`Utf8ScopedCString` / `Utf16ScopedCString`**: одноразовый маршалинг (включая перекрёстное транскодирование `char*` ↔ `wchar_t*`) в буфер `stackalloc` с автоматическим fallback в `NativeMemory` при переполнении.
-* **`InlineList<T, TBuffer>` и `InlineListView<T>`**: безаллокационный список с раскладкой `{ int _count; TBuffer _buffer; }` и универсальная `ref struct` вьюшка поверх `InlineList`, `stackalloc`, массивов и C/C++ структур (`Span<T>` + `ref int` / `ref uint`):
+* **`ScopedBuffer<T>` и `NativeBuffer<T>` (`where T : unmanaged`)**: динамические буферы со стабильным `Ptr<T>` — короткоживущий `ref struct` (`stackalloc` + fallback в `NativeMemory` с `0 B` GC для двухшаговых C API) и долгоживущий владелец `NativeMemory` с SIMD-выравниванием `AlignedAlloc` (`16 / 32 / 64 B`) и `Resize`.
+* **`InlineList<T, TBuffer>` и `InlineListView<T>`**: безаллокационный список с раскладкой `{ int _count; TBuffer _buffer; }` и универсальная `ref struct` вьюшка поверх `InlineList`, `NativeBuffer`, `stackalloc`, массивов и C/C++ структур (`Span<T>` + `ref int` / `ref uint`):
 
 ```csharp
 using System.Runtime.InteropServices;

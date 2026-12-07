@@ -22,7 +22,7 @@
      - `Utf8CString` / `ReadOnlyUtf8CString`, `Utf16CString` / `ReadOnlyUtf16CString`: blittable невладеющие указатели на нуль-терминированные строки (прямой `extern` и zero-copy `fixed` на `Span<T>` в `[LibraryImport]`).
      - `Utf8StringView` / `ReadOnlyUtf8StringView`, `Utf16StringView` / `ReadOnlyUtf16StringView`: `ref struct` представления с методами `GetLength`, `GetHashCode`, `ISpanFormattable` / `IUtf8SpanFormattable` и полным набором расширений `MemoryExtensions` (`Utf8StringViewExtensions`, `Utf16StringViewExtensions`).
      - `NativeUtf8CString` / `NativeUtf16CString`: строки в `NativeMemory` (`IDisposable`, `ISpanParsable<T>`, `IUtf8SpanParsable<T>`) с фабриками из спанов, указателей и C-строк обеих кодировок и входными маршаллерами `Native*CStringMarshaller`.
-     - `Utf8ScopedCString` / `Utf16ScopedCString`: стековый маршалинг (включая перекрёстное транскодирование `FromUtf16CString` / `FromUtf8CString`) через `stackalloc` с fallback на `NativeMemory`.
+     - `Utf8ScopedCString` / `Utf16ScopedCString`: стековый маршалинг на базе `ScopedBuffer<T>` (включая перекрёстное транскодирование `FromUtf16CString` / `FromUtf8CString`) через `stackalloc` с fallback на `NativeMemory`.
      - `Utf8RuneEnumerator` / `Utf16RuneEnumerator`, `Utf8CharEnumerator` / `Utf16CharEnumerator`, `Utf8LineEnumerator`: безаллокационные перечислители для `foreach`.
    * **Указатели**: blittable-указатели `Ptr<T>` (`T*`) и `ReadOnlyPtr<T>` (`const T*`) с работой в generic-контейнерах и safe-коде, адресной арифметикой и проекциями `PtrExtensions`.
    * **Булевы типы**: blittable-структуры `Bool8` (`1 B`) и `Bool32` (`4 B`) с нормализованным свойством `Value` (`0`/`1`), диагностическим `RawValue`, форматированием и парсингом.
@@ -30,6 +30,7 @@
      - `IInlineBuffer<TSelf, TItem>` и `IInlineList<TSelf, TItem>` (`static abstract` контракты с передачей `in` / `ref` без копирования инлайн-буферов по значению) и буферы `InlineBuffer2<T>`–`InlineBuffer256<T>` с расширениями `AsUtf8View` / `AsUtf16View` для `byte` и `char`.
      - `InlineList<TItem, TBuffer>`: список фиксированной ёмкости с раскладкой `{ int _count; TBuffer _buffer; }`, безопасной очисткой GC-ссылок и in-place вставкой перекрывающихся срезов.
      - `InlineListView<TItem>`: универсальная `ref struct` проекция поверх `Span<TItem>` и внешнего счётчика (`ref int` / `ref uint` / указатели), неявно приводимая к `Span<TItem>` и `ReadOnlySpan<TItem>`.
+     - `ScopedBuffer<T>` и `NativeBuffer<T>` (+ статические фабрики `ScopedBuffer` / `NativeBuffer`): короткоживущий `ref struct` буфер (`stackalloc` + fallback в `NativeMemory`, `0 B` GC) и долгоживущий RAII-владелец неуправляемой памяти с поддержкой `AlignedAlloc` / `AlignedRealloc` / `AlignedFree` и `Resize`.
    * **Хелперы (`SharpFFI.Primitives.Helpers`)**: алгоритмическое ядро примитивов и публичные `[EditorBrowsable(Never)]` хелперы для сгенерированного кода (`SpanBufferHelper`, `InlineInsertHelper`, `InlineCStringHelper`, `Utf8TranscodeHelper`, `InlineUtf8InterpolatedStringHandler`, `InlineUtf16InterpolatedStringHandler`).
 
 3. **`SharpFFI.Generators.Core`**
