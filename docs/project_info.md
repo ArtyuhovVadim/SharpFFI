@@ -19,35 +19,35 @@
    * Примитивы, инлайн-коллекции и кастомные маршаллеры (`[module: SkipLocalsInit]`):
    * **Строки (`Utf8` и `Utf16`)**:
      - `Utf8String`: неизменяемая управляемая нуль-терминированная UTF-8 строка размером в одну ссылку (`byte[Length + 1]`) с `Create`, конкатенацией `+`, zero-copy входным пиннингом (`Utf8StringMarshaller`) и конвертацией `.ToUtf8String()` со всех UTF-8 и UTF-16 типов.
-     - `Utf8CString` / `ReadOnlyUtf8CString`, `Utf16CString` / `ReadOnlyUtf16CString`: невладеющие указатели на нуль-терминированные строки с `[NativeMarshalling]`.
+     - `Utf8CString` / `ReadOnlyUtf8CString`, `Utf16CString` / `ReadOnlyUtf16CString`: blittable невладеющие указатели на нуль-терминированные строки (прямой `extern` и zero-copy `fixed` на `Span<T>` в `[LibraryImport]`).
      - `Utf8StringView` / `ReadOnlyUtf8StringView`, `Utf16StringView` / `ReadOnlyUtf16StringView`: `ref struct` представления с методами `GetLength`, `GetHashCode`, `ISpanFormattable` / `IUtf8SpanFormattable` и полным набором расширений `MemoryExtensions` (`Utf8StringViewExtensions`, `Utf16StringViewExtensions`).
      - `NativeUtf8CString` / `NativeUtf16CString`: строки в `NativeMemory` (`IDisposable`, `ISpanParsable<T>`, `IUtf8SpanParsable<T>`) с фабриками из спанов, указателей и C-строк обеих кодировок и входными маршаллерами `Native*CStringMarshaller`.
      - `Utf8ScopedCString` / `Utf16ScopedCString`: стековый маршалинг (включая перекрёстное транскодирование `FromUtf16CString` / `FromUtf8CString`) через `stackalloc` с fallback на `NativeMemory`.
      - `Utf8RuneEnumerator` / `Utf16RuneEnumerator`, `Utf8CharEnumerator` / `Utf16CharEnumerator`, `Utf8LineEnumerator`: безаллокационные перечислители для `foreach`.
-   * **Булевы типы**: `Bool8` и `Bool32` с двунаправленными маршаллерами (`Bool8Marshaller`, `Bool32Marshaller`), форматированием и парсингом.
+   * **Булевы типы**: blittable-структуры `Bool8` (`1 B`) и `Bool32` (`4 B`) с нормализованным свойством `Value` (`0`/`1`), диагностическим `RawValue`, форматированием и парсингом.
    * **Инлайн-коллекции (`SharpFFI.Primitives.Collections`)**:
      - `IInlineBuffer<TSelf, TItem>`, `IInlineList<TSelf, TItem>` и буферы `InlineBuffer2<T>`–`InlineBuffer256<T>` с расширениями `AsUtf8View` / `AsUtf16View` для `byte` и `char`.
      - `InlineList<TItem, TBuffer>`: список фиксированной ёмкости с раскладкой `{ int _count; TBuffer _buffer; }`, безопасной очисткой GC-ссылок и in-place вставкой перекрывающихся срезов.
      - `InlineListView<TItem>`: универсальная `ref struct` проекция поверх `Span<TItem>` и внешнего счётчика (`ref int` / `ref uint` / указатели), неявно приводимая к `Span<TItem>` и `ReadOnlySpan<TItem>`.
-   * **Хелперы (`SharpFFI.Primitives.Helpers`)**: алгоритмическое ядро примитивов и публичные `[EditorBrowsable(Never)]` хелперы для сгенерированного кода (`SpanBufferHelper`, `InlineInsertHelper`, `InlineCStringHelper`, `InlineUtf8InterpolatedStringHandler`, `InlineUtf16InterpolatedStringHandler`).
+   * **Хелперы (`SharpFFI.Primitives.Helpers`)**: алгоритмическое ядро примитивов и публичные `[EditorBrowsable(Never)]` хелперы для сгенерированного кода (`SpanBufferHelper`, `InlineInsertHelper`, `InlineCStringHelper`, `Utf8TranscodeHelper`, `InlineUtf8InterpolatedStringHandler`, `InlineUtf16InterpolatedStringHandler`).
 
 3. **`SharpFFI.Generators.Core`**
-   * Базовая инфраструктура генераторов и анализаторов: `DiagnosticDescriptors` (`FFI0001`–`FFI0007`), правила `AttributeRule`, спецификации `TypeGenerationSpec` / `TypeGenerationSpec<TContext>`, базовый генератор `TypeGenerator<TContext>`, анализатор `TypeAttributeAnalyzerBase`, структурно-сравнимая модель `TargetStructInfo` и `SymbolExtensions`.
+   * Базовая инфраструктура генераторов и анализаторов: `DiagnosticDescriptors` (`FFI0001`–`FFI0007`), правила `AttributeRule`, спецификации `TypeGenerationSpec` / `TypeGenerationSpec<TContext>`, базовый генератор `TypeGenerator<TContext>`, анализатор `TypeAttributeAnalyzerBase`, структурно-сравнимая модель `TargetStructInfo` (включая условную эмиссию `[SkipLocalsInit]` и XML `<remarks>` с бинарным лейаутом) и `SymbolExtensions`.
 
 4. **`SharpFFI.Generators.CodeFixes`**
    * `TypeModifierCodeFixProvider` для автоматического добавления обязательных (`partial`, `readonly`) и удаления запрещённых модификаторов.
 
 5. **`SharpFFI.Generators.C`**
-   * Инкрементальные генераторы C-типов и анализатор `CTypeAttributeAnalyzer` с 1-в-1 соответствием API и форматирования `SharpFFI.Primitives`:
-     - `InlineUtf8CStringGenerator` и `InlineUtf16CStringGenerator`: инлайн C-строки на базе `[InlineArray]` с фабриками `From*` / `TryFrom*` / `From*Truncated`, `ISpanParsable` / `IUtf8SpanParsable`, `Slice`, перезаписью `Set*` / `TrySet*` и интерполяцией `TryWrite` на мутабельных вариантах.
-     - `InlineBufferGenerator`: фиксированные буферы `IInlineBuffer<TSelf, T>` с `GetEnumerator()` и прямыми `AsUtf8View` / `AsUtf16View` для `byte`/`char`.
-     - `InlineListGenerator`: инлайн-списки `IInlineList<TSelf, T>` с полным паритетом с `InlineList<T, TBuffer>` и прямыми `AsUtf8View` / `AsUtf16View` для `byte`/`char`.
-     - `HandleGenerator`: дескрипторы `[Handle]` / `[Handle<T>]` (включая `ref struct`), поддерживающие `<`, `>`, `<=`, `>=`, `!`, `operator true` / `false` и безаллокационное форматирование.
+   * Инкрементальные генераторы C-типов и анализатор `CTypeAttributeAnalyzer` с 1-в-1 соответствием API и форматирования `SharpFFI.Primitives` (эмитируют `[SkipLocalsInit]` при `AllowUnsafe` и автоматическую XML-спецификацию бинарного лейаута памяти `<remarks>`):
+     - `InlineUtf8CStringGenerator` и `InlineUtf16CStringGenerator`: инлайн C-строки на базе `[InlineArray]` (`byte` для UTF-8 и blittable `ushort` для UTF-16) с однопроходными фабриками `From*` / `TryFrom*` / `From*Truncated`, `ISpanParsable` / `IUtf8SpanParsable`, `Slice`, равенством/сравнением на обоих вариантах мутабельности, перезаписью `Set*` / `TrySet*` и безаллокационной интерполяцией `TryWrite`.
+     - `InlineBufferGenerator`: обобщённые фиксированные буферы `[InlineBuffer(N)]` (`IInlineBuffer<TSelf, T>`) без повторного зануления в конструкторе/`FromSpan`, с `GetEnumerator()` и генерируемыми `ref readonly` расширениями `AsReadOnlyUtf8View` / `AsReadOnlyUtf16View` для `<byte>` и `<char>`.
+     - `InlineListGenerator`: обобщённые инлайн-списки `[InlineList(N)]` (`IInlineList<TSelf, T>`), генерируемые как тонкий `[AggressiveInlining]` фасад поверх `InlineList<T, __InlineBuffer>` без дублирования алгоритмов.
+     - `HandleGenerator`: дескрипторы `[Handle]` / `[Handle<T>]` (включая `ref struct`), поддерживающие безветвевой `CompareTo`, `<`, `>`, `<=`, `>=`, `!`, `operator true` / `false` и безаллокационное форматирование.
 
 6. **`SharpFFI.Generators.Cpp`** — расширение кодогенерации для C++.
 7. **`SharpFFI.Demo`** — демонстрационное приложение (`net10.0` / `net11.0`).
-8. **`SharpFFI.Benchmarks`** — сьюты BenchmarkDotNet (`net10.0` / `net11.0`).
-9. **`SharpFFI.Primitives.Tests`** и **`SharpFFI.Generators.Tests`** — модульные тесты примитивов, маршаллеров, генераторов, анализаторов и CodeFixes.
+8. **`SharpFFI.Benchmarks`** — 13 сьютов BenchmarkDotNet (`net10.0` / `net11.0`).
+9. **`SharpFFI.Primitives.Tests`** и **`SharpFFI.Generators.Tests`** — self-hosted модульные тесты на базе `xunit.v3` и **Microsoft.Testing.Platform (MTP v2)** без внешних assertion-библиотек и VSTest-адаптеров.
 
 ---
 

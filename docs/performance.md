@@ -4,11 +4,12 @@
 
 ## Архитектурные принципы производительности
 
-* **Глобальный `[module: SkipLocalsInit]` и тонкие фасады**: сборка скомпилирована без автоматического обнуления стековых фреймов (`localsinit = false`), горячие пути оформлены компактными `[AggressiveInlining]` методами, а холодные ветки с `stackalloc` / `ArrayPool` вынесены в `[NoInlining]` хелперы (`SharpFFI.Primitives.Helpers`).
-* **Безвиртуальное транскодирование UTF-8 ↔ UTF-16 (`0 B` GC)**: все пути кодирования, декодирования и форматирования (`ScopedCString`, `Native*CString`, `Utf8String`, `InlineCStringHelper`, `Utf8FormatHelper`, `Utf8CaseHelper`, `Utf8ComparisonHelper`) используют статические методы `System.Text.Unicode.Utf8.FromUtf16` / `Utf8.ToUtf16` без `callvirt` и без скрытых аллокаций `EncoderNLS` / `DecoderNLS` при нехватке целевого буфера.
+* **`[SkipLocalsInit]` в примитивах и генерируемых типах**: сборка `SharpFFI.Primitives` скомпилирована с `[module: SkipLocalsInit]`, а все генераторы `SharpFFI.Generators.C` эмитируют `[SkipLocalsInit]` непосредственно на генерируемые структуры (при включённом `AllowUnsafeBlocks`), исключая повторное зануление стековых буферов в проектах потребителей. Горячие пути оформлены компактными `[AggressiveInlining]` методами, а холодные ветки с `stackalloc` / `ArrayPool` вынесены в `[NoInlining]` хелперы (`SharpFFI.Primitives.Helpers`).
+* **Однопроходное безвиртуальное транскодирование UTF-8 ↔ UTF-16 (`0 B` GC)**: все пути кодирования, декодирования, подсчёта длин и интерполяции (`ScopedCString`, `Native*CString`, `Utf8String`, `InlineCStringHelper`, `Utf8TranscodeHelper`, `InlineUtf8InterpolatedStringHandler`, `Utf8FormatHelper`, `Utf8CaseHelper`, `Utf8ComparisonHelper`) используют безсостоянийные `System.Text.Unicode.Utf8.FromUtf16` / `Utf8.ToUtf16` без `callvirt` и без скрытых аллокаций `EncoderNLS` / `EncoderReplacementFallbackBuffer` при переполнении буфера или непарных суррогатах.
 * **Каскадная SIMD-векторизация**:
-  * `Utf8LineHelper` (`EnumerateLines`): трёхступенчатый поиск переводов строк (`\r\n`, `\r`, `\n`, `\f`, `U+0085`, `U+2028`, `U+2029`) на `Vector512<byte>` (`>= 66 B`) → `Vector256<byte>` (`>= 34 B`) → `Vector128<byte>` (`>= 18 B`) с упреждающим 3-байтовым окном без выхода из SIMD на типографике `0xC2` / `0xE2`.
-  * `Utf8WhiteSpaceHelper`: суженный `SearchValues<byte>` по 10 ведущим байтам пробелов Unicode с `O(1)` проверкой печатных ASCII-краёв в `Trim*`.
+  * `Utf8LineHelper` (`EnumerateLines`): трёхступенчатый поиск переводов строк (`\r\n`, `\r`, `\n`, `\f`, `U+0085`, `U+2028`, `U+2029`) на `Vector512<byte>` (`>= 66 B`) → `Vector256<byte>` (`>= 34 B`) → `Vector128<byte>` (`>= 18 B`) с регистровыми битовыми масками, скалярным быстрым путём для коротких строк `< 18 B` и отсечкой упреждающих загрузок, когда `\n` расположен левее `0xC2` / `0xE2`.
+  * `Utf8WhiteSpaceHelper`: суженный `SearchValues<byte>` по 10 ведущим байтам пробелов Unicode с регистровым снятием одиночного ASCII-пробела `' '` и `O(1)` проверкой печатных ASCII-краёв в `Trim*` / `TrimRange`.
+  * `Utf16ValidationHelper` (`net10.0`): прямой SIMD-скан суррогатов `(u & 0xF800) == 0xD800` (`Vector512` / `Vector256` / `Vector128`) со скалярным дренажем серий соседних суррогатных пар (`0 B` GC; на `net11.0+` используется системный `Utf16.IsValid`).
   * `SpanHashHelper`: безстековый SWAR до `32 B` и 4-полосный 64-битный цикл `GetHashCodeLong` свыше `32 B` (`~22.7 ГБ/с`).
   * `InlineList<T, TBuffer>` и `InlineListView<T>`: раскладка `{ int _count; TBuffer _buffer; }`, очистка только незанятого ссылочного хвоста и in-place вставка перекрывающихся срезов (`RotateLeft`) без `ArrayPool`.
 
@@ -37,7 +38,7 @@
 
 ## Запуск бенчмарков
 
-Все 11 сьютов находятся в проекте `src/SharpFFI.Benchmarks` и поддерживают фильтрацию `BenchmarkDotNet`:
+Все 13 сьютов находятся в проекте `src/SharpFFI.Benchmarks` и поддерживают фильтрацию `BenchmarkDotNet`:
 
 ```powershell
 # Список всех доступных бенчмарков
