@@ -44,25 +44,12 @@ public sealed class InlineUtf16CStringSpec : TypeGenerationSpec<InlineUtf16CStri
 [Generator(LanguageNames.CSharp)]
 public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CStringContext>(InlineUtf16CStringSpec.Instance)
 {
-    private const string ReadOnlyUsings = """
+    private const string CommonUsings = """
         using System;
         using System.ComponentModel;
         using System.Diagnostics;
         using System.Diagnostics.CodeAnalysis;
         using System.Numerics;
-        using System.Runtime.CompilerServices;
-        using System.Runtime.InteropServices;
-        using System.Text;
-        using SharpFFI.Primitives.Helpers;
-        using SharpFFI.Primitives.Utf16;
-        using SharpFFI.Primitives.Utf8;
-        """;
-
-    private const string MutableUsings = """
-        using System;
-        using System.ComponentModel;
-        using System.Diagnostics;
-        using System.Diagnostics.CodeAnalysis;
         using System.Runtime.CompilerServices;
         using System.Runtime.InteropServices;
         using System.Text;
@@ -81,10 +68,14 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
         var name = target.DeclarationName;
 
         return target.FormatSourceFile(
-            usings: ReadOnlyUsings,
+            usings: CommonUsings,
+            attributes:
+            [
+                """[DebuggerDisplay("{ToString(),raw}")]""",
+                "[StructLayout(LayoutKind.Sequential)]",
+                "[SkipLocalsInit]"
+            ],
             typeHeader: $$"""
-                [DebuggerDisplay("{ToString(),raw}")]
-                [StructLayout(LayoutKind.Sequential)]
                 readonly unsafe partial struct {{name}} :
                     IEquatable<{{name}}>,
                     IComparable<{{name}}>,
@@ -100,7 +91,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 "private readonly __InlineBuffer _buffer;",
                 GetStaticAndFactoryMembers(name, capacity),
                 GetInstanceMembers(capacity, isReadOnly: true),
-                GetReadOnlyComparisonMembers(target.RawName, name),
+                GetComparisonMembers(target.RawName, name, isReadOnly: true),
                 GetInlineBufferDefinition(capacity)
             ]);
     }
@@ -110,12 +101,20 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
         var name = target.DeclarationName;
 
         return target.FormatSourceFile(
-            usings: MutableUsings,
+            usings: CommonUsings,
+            attributes:
+            [
+                """[DebuggerDisplay("{ToString(),raw}")]""",
+                "[StructLayout(LayoutKind.Sequential)]",
+                "[SkipLocalsInit]"
+            ],
             typeHeader: $$"""
-                [DebuggerDisplay("{ToString(),raw}")]
-                [StructLayout(LayoutKind.Sequential)]
                 unsafe partial struct {{name}} :
                     IInlineUtf16Buffer,
+                    IEquatable<{{name}}>,
+                    IComparable<{{name}}>,
+                    IComparable,
+                    IComparisonOperators<{{name}}, {{name}}, bool>,
                     ISpanFormattable,
                     IUtf8SpanFormattable,
                     ISpanParsable<{{name}}>,
@@ -127,6 +126,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 GetStaticAndFactoryMembers(name, capacity),
                 GetInstanceMembers(capacity, isReadOnly: false),
                 GetMutableMembers(capacity),
+                GetComparisonMembers(target.RawName, name, isReadOnly: false),
                 GetInlineBufferDefinition(capacity)
             ]);
     }
@@ -158,7 +158,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public static {{name}} FromString(string value)
                 {
                     Unsafe.SkipInit(out {{name}} result);
-                    InlineCStringHelper.WriteUtf16FromString(value, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                    InlineCStringHelper.WriteUtf16FromString(value, GetWritableBuffer(ref result));
                     return result;
                 }
 
@@ -166,7 +166,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public static {{name}} FromUtf16Span(scoped ReadOnlySpan<char> value)
                 {
                     Unsafe.SkipInit(out {{name}} result);
-                    InlineCStringHelper.WriteUtf16(value, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                    InlineCStringHelper.WriteUtf16(value, GetWritableBuffer(ref result));
                     return result;
                 }
 
@@ -174,7 +174,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public static {{name}} FromUtf8Span(scoped ReadOnlySpan<byte> utf8Value)
                 {
                     Unsafe.SkipInit(out {{name}} result);
-                    InlineCStringHelper.WriteUtf16FromUtf8(utf8Value, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                    InlineCStringHelper.WriteUtf16FromUtf8(utf8Value, GetWritableBuffer(ref result));
                     return result;
                 }
 
@@ -182,7 +182,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public static {{name}} FromPointer(char* pointer)
                 {
                     Unsafe.SkipInit(out {{name}} result);
-                    InlineCStringHelper.WriteUtf16FromPointer(pointer, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                    InlineCStringHelper.WriteUtf16FromPointer(pointer, GetWritableBuffer(ref result));
                     return result;
                 }
 
@@ -193,7 +193,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public static {{name}} FromPointerLength(char* pointer, int length)
                 {
                     Unsafe.SkipInit(out {{name}} result);
-                    InlineCStringHelper.WriteUtf16FromPointerLength(pointer, length, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                    InlineCStringHelper.WriteUtf16FromPointerLength(pointer, length, GetWritableBuffer(ref result));
                     return result;
                 }
 
@@ -210,7 +210,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public static {{name}} FromUtf8CString(Utf8CString value)
                 {
                     Unsafe.SkipInit(out {{name}} result);
-                    InlineCStringHelper.WriteUtf16FromUtf8Pointer(value.Pointer, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                    InlineCStringHelper.WriteUtf16FromUtf8Pointer(value.Pointer, GetWritableBuffer(ref result));
                     return result;
                 }
 
@@ -218,7 +218,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public static {{name}} FromUtf8CString(ReadOnlyUtf8CString value)
                 {
                     Unsafe.SkipInit(out {{name}} result);
-                    InlineCStringHelper.WriteUtf16FromUtf8Pointer(value.Pointer, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                    InlineCStringHelper.WriteUtf16FromUtf8Pointer(value.Pointer, GetWritableBuffer(ref result));
                     return result;
                 }
 
@@ -226,7 +226,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public static bool TryFromString([NotNullWhen(true)] string? value, out {{name}} result)
                 {
                     Unsafe.SkipInit(out result);
-                    if (InlineCStringHelper.TryWriteUtf16FromString(value, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}})))
+                    if (InlineCStringHelper.TryWriteUtf16FromString(value, GetWritableBuffer(ref result)))
                         return true;
 
                     result = default;
@@ -237,7 +237,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public static bool TryFromUtf16Span(scoped ReadOnlySpan<char> value, out {{name}} result)
                 {
                     Unsafe.SkipInit(out result);
-                    if (InlineCStringHelper.TryWriteUtf16(value, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}})))
+                    if (InlineCStringHelper.TryWriteUtf16(value, GetWritableBuffer(ref result)))
                         return true;
 
                     result = default;
@@ -248,7 +248,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public static bool TryFromUtf8Span(scoped ReadOnlySpan<byte> utf8Value, out {{name}} result)
                 {
                     Unsafe.SkipInit(out result);
-                    if (InlineCStringHelper.TryWriteUtf16FromUtf8(utf8Value, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}})))
+                    if (InlineCStringHelper.TryWriteUtf16FromUtf8(utf8Value, GetWritableBuffer(ref result)))
                         return true;
 
                     result = default;
@@ -259,7 +259,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public static {{name}} FromStringTruncated(string value)
                 {
                     Unsafe.SkipInit(out {{name}} result);
-                    InlineCStringHelper.WriteUtf16FromStringTruncated(value, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                    InlineCStringHelper.WriteUtf16FromStringTruncated(value, GetWritableBuffer(ref result));
                     return result;
                 }
 
@@ -267,7 +267,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public static {{name}} FromUtf16SpanTruncated(scoped ReadOnlySpan<char> value)
                 {
                     Unsafe.SkipInit(out {{name}} result);
-                    InlineCStringHelper.WriteUtf16Truncated(value, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                    InlineCStringHelper.WriteUtf16Truncated(value, GetWritableBuffer(ref result));
                     return result;
                 }
 
@@ -275,7 +275,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public static {{name}} FromUtf8SpanTruncated(scoped ReadOnlySpan<byte> utf8Value)
                 {
                     Unsafe.SkipInit(out {{name}} result);
-                    InlineCStringHelper.WriteUtf16FromUtf8Truncated(utf8Value, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                    InlineCStringHelper.WriteUtf16FromUtf8Truncated(utf8Value, GetWritableBuffer(ref result));
                     return result;
                 }
 
@@ -283,7 +283,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public static {{name}} FromPointerTruncated(char* pointer)
                 {
                     Unsafe.SkipInit(out {{name}} result);
-                    InlineCStringHelper.WriteUtf16FromPointerTruncated(pointer, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                    InlineCStringHelper.WriteUtf16FromPointerTruncated(pointer, GetWritableBuffer(ref result));
                     return result;
                 }
 
@@ -294,7 +294,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public static {{name}} FromPointerLengthTruncated(char* pointer, int length)
                 {
                     Unsafe.SkipInit(out {{name}} result);
-                    InlineCStringHelper.WriteUtf16FromPointerLengthTruncated(pointer, length, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                    InlineCStringHelper.WriteUtf16FromPointerLengthTruncated(pointer, length, GetWritableBuffer(ref result));
                     return result;
                 }
 
@@ -311,7 +311,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public static {{name}} FromUtf8CStringTruncated(Utf8CString value)
                 {
                     Unsafe.SkipInit(out {{name}} result);
-                    InlineCStringHelper.WriteUtf16FromUtf8PointerTruncated(value.Pointer, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                    InlineCStringHelper.WriteUtf16FromUtf8PointerTruncated(value.Pointer, GetWritableBuffer(ref result));
                     return result;
                 }
 
@@ -319,9 +319,13 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public static {{name}} FromUtf8CStringTruncated(ReadOnlyUtf8CString value)
                 {
                     Unsafe.SkipInit(out {{name}} result);
-                    InlineCStringHelper.WriteUtf16FromUtf8PointerTruncated(value.Pointer, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                    InlineCStringHelper.WriteUtf16FromUtf8PointerTruncated(value.Pointer, GetWritableBuffer(ref result));
                     return result;
                 }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                private static Span<char> GetWritableBuffer(ref {{name}} target) =>
+                    SpanBufferHelper.AsSpan(ref Unsafe.As<ushort, char>(ref Unsafe.AsRef(in target._buffer._item0)), {{capacity}});
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 static {{name}} IParsable<{{name}}>.Parse(string s, IFormatProvider? provider) => FromString(s);
@@ -371,13 +375,13 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public {{ro}}int Length
                 {
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    get => Utf16StringView.GetLength(SpanBufferHelper.AsReadOnlySpan(in _buffer._item0, {{maxCharLength}}));
+                    get => Utf16StringView.GetLength(SpanBufferHelper.AsReadOnlySpan(in Unsafe.As<ushort, char>(ref Unsafe.AsRef(in _buffer._item0)), {{maxCharLength}}));
                 }
 
                 public {{ro}}bool IsEmpty
                 {
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    get => _buffer._item0 == '\0';
+                    get => _buffer._item0 == 0;
                 }
 
                 public {{ro}}bool IsAscii
@@ -394,7 +398,8 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {{ro}}ReadOnlySpan<char> AsReadOnlySpan() => SpanBufferHelper.AsReadOnlySpan(in _buffer._item0, Length);
+                public {{ro}}ReadOnlySpan<char> AsReadOnlySpan() =>
+                    SpanBufferHelper.AsReadOnlySpan(in Unsafe.As<ushort, char>(ref Unsafe.AsRef(in _buffer._item0)), Length);
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -426,7 +431,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 [UnscopedRef]
                 [EditorBrowsable(EditorBrowsableState.Never)]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {{ro}}ref readonly char GetPinnableReference() => ref _buffer._item0;
+                public {{ro}}ref readonly char GetPinnableReference() => ref Unsafe.As<ushort, char>(ref Unsafe.AsRef(in _buffer._item0));
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -474,11 +479,11 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
 
             [UnscopedRef]
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public Span<char> AsSpan() => SpanBufferHelper.AsSpan(ref _buffer._item0, Length);
+            public Span<char> AsSpan() => SpanBufferHelper.AsSpan(ref Unsafe.As<ushort, char>(ref _buffer._item0), Length);
 
             [UnscopedRef]
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public Span<char> AsBufferSpan() => SpanBufferHelper.AsSpan(ref _buffer._item0, {{capacity}});
+            public Span<char> AsBufferSpan() => SpanBufferHelper.AsSpan(ref Unsafe.As<ushort, char>(ref _buffer._item0), {{capacity}});
 
             [UnscopedRef]
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -512,45 +517,48 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
             public void SetUtf8SpanTruncated(scoped ReadOnlySpan<byte> utf8Value) => InlineCStringHelper.WriteUtf16FromUtf8Truncated(utf8Value, AsBufferSpan());
             """;
 
-    private static string GetReadOnlyComparisonMembers(string rawName, string name) =>
-        $$"""
+    private static string GetComparisonMembers(string rawName, string name, bool isReadOnly)
+    {
+        var ro = isReadOnly ? string.Empty : "readonly ";
+
+        return $$"""
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public bool Equals(in {{name}} other) =>
+            public {{ro}}bool Equals(in {{name}} other) =>
                 _buffer._item0 == other._buffer._item0 && AsReadOnlyView().Equals(other.AsReadOnlyView());
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            bool IEquatable<{{name}}>.Equals({{name}} other) => Equals(in other);
+            {{ro}}bool IEquatable<{{name}}>.Equals({{name}} other) => Equals(in other);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public bool Equals(ReadOnlyUtf16StringView other) => AsReadOnlySpan().SequenceEqual(other.Span);
+            public {{ro}}bool Equals(ReadOnlyUtf16StringView other) => AsReadOnlySpan().SequenceEqual(other.Span);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public bool Equals(scoped ReadOnlySpan<char> other, StringComparison comparisonType) => AsReadOnlyView().Equals(other, comparisonType);
+            public {{ro}}bool Equals(scoped ReadOnlySpan<char> other, StringComparison comparisonType) => AsReadOnlyView().Equals(other, comparisonType);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public override bool Equals(object? obj) => obj is {{name}} other && Equals(in other);
+            public {{ro}}override bool Equals(object? obj) => obj is {{name}} other && Equals(in other);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public override int GetHashCode() => Utf16StringView.GetHashCode(AsReadOnlySpan());
+            public {{ro}}override int GetHashCode() => Utf16StringView.GetHashCode(AsReadOnlySpan());
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public int CompareTo(in {{name}} other)
+            public {{ro}}int CompareTo(in {{name}} other)
             {
                 var diff = _buffer._item0 - other._buffer._item0;
                 return diff != 0 ? diff : AsReadOnlyView().CompareTo(other.AsReadOnlyView());
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            int IComparable<{{name}}>.CompareTo({{name}} other) => CompareTo(in other);
+            {{ro}}int IComparable<{{name}}>.CompareTo({{name}} other) => CompareTo(in other);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public int CompareTo(ReadOnlyUtf16StringView other) => AsReadOnlySpan().SequenceCompareTo(other.Span);
+            public {{ro}}int CompareTo(ReadOnlyUtf16StringView other) => AsReadOnlySpan().SequenceCompareTo(other.Span);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public int CompareTo(scoped ReadOnlySpan<char> other, StringComparison comparisonType) => AsReadOnlyView().CompareTo(other, comparisonType);
+            public {{ro}}int CompareTo(scoped ReadOnlySpan<char> other, StringComparison comparisonType) => AsReadOnlyView().CompareTo(other, comparisonType);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public int CompareTo(object? obj)
+            public {{ro}}int CompareTo(object? obj)
             {
                 if (obj is null)
                     return 1;
@@ -596,13 +604,14 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             static bool IComparisonOperators<{{name}}, {{name}}, bool>.operator >=({{name}} left, {{name}} right) => left.CompareTo(in right) >= 0;
             """;
+    }
 
     private static string GetInlineBufferDefinition(int capacity) =>
         $$"""
             [InlineArray({{capacity}})]
             private struct __InlineBuffer
             {
-                public char _item0;
+                public ushort _item0;
             }
             """;
 }

@@ -8,8 +8,11 @@ internal static class Utf8FormatHelper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryFormatToUtf16(ReadOnlySpan<byte> utf8Source, Span<char> destination, out int charsWritten)
     {
-        if (System.Text.Unicode.Utf8.ToUtf16(utf8Source, destination, out _, out charsWritten, replaceInvalidSequences: true) == OperationStatus.Done)
+        if ((ulong)(uint)destination.Length * 3 >= (ulong)(uint)utf8Source.Length &&
+            System.Text.Unicode.Utf8.ToUtf16(utf8Source, destination, out _, out charsWritten, replaceInvalidSequences: true) == OperationStatus.Done)
+        {
             return true;
+        }
 
         charsWritten = 0;
         return false;

@@ -209,6 +209,16 @@ public class InlineUtf8CStringGeneratedTests
         var genBuilder = InlineBuilder32<byte>.FromSpan("ViewTest"u8);
         genBuilder.AsUtf8View()[0] = (byte)'v';
         genBuilder.AsReadOnlyUtf8View().ToString().ShouldBe("viewTest");
+
+        // Mutable equality & hashing ignore stale trailing bytes past '\0' and avoid ValueType boxing
+        var mutA = MutablePlayerName.FromString("LongerInitialValue");
+        mutA.SetString("Hero");
+        var mutB = MutablePlayerName.FromString("Hero");
+        (mutA == mutB).ShouldBeTrue();
+        mutA.Equals(in mutB).ShouldBeTrue();
+        mutA.GetHashCode().ShouldBe(mutB.GetHashCode());
+        var mutC = MutablePlayerName.FromString("Zero");
+        (mutA < mutC).ShouldBeTrue();
     }
 
     private static T ParseGeneric<T>(ReadOnlySpan<char> text) where T : ISpanParsable<T> => T.Parse(text, CultureInfo.InvariantCulture);

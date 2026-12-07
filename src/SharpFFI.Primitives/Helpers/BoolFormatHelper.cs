@@ -7,6 +7,7 @@ internal static class BoolFormatHelper
 {
     private const int TrueLength = 4;
     private const int FalseLength = 5;
+    private const int TrueLastByteIndex = TrueLength - 1;
     private const int FalseLastByteIndex = FalseLength - 1;
 
     private const uint TruePascalLittleEndian = 'T' | ((uint)'r' << 8) | ((uint)'u' << 16) | ((uint)'e' << 24);
@@ -16,28 +17,22 @@ internal static class BoolFormatHelper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryFormatUtf8(bool value, Span<byte> utf8Destination, out int bytesWritten)
     {
-        if (value)
+        if (utf8Destination.Length >= FalseLength)
         {
-            if (utf8Destination.Length < TrueLength)
-            {
-                bytesWritten = 0;
-                return false;
-            }
+            BinaryPrimitives.WriteUInt32LittleEndian(utf8Destination, value ? TruePascalLittleEndian : FalsPascalLittleEndian);
+            utf8Destination[value ? TrueLastByteIndex : FalseLastByteIndex] = LowerELetter;
+            bytesWritten = value ? TrueLength : FalseLength;
+            return true;
+        }
 
+        if (value && utf8Destination.Length == TrueLength)
+        {
             BinaryPrimitives.WriteUInt32LittleEndian(utf8Destination, TruePascalLittleEndian);
             bytesWritten = TrueLength;
             return true;
         }
 
-        if (utf8Destination.Length < FalseLength)
-        {
-            bytesWritten = 0;
-            return false;
-        }
-
-        BinaryPrimitives.WriteUInt32LittleEndian(utf8Destination, FalsPascalLittleEndian);
-        utf8Destination[FalseLastByteIndex] = LowerELetter;
-        bytesWritten = FalseLength;
-        return true;
+        bytesWritten = 0;
+        return false;
     }
 }

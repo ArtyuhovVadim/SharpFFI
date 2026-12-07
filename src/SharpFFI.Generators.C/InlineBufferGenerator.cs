@@ -80,11 +80,13 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
 
         return target.FormatSourceFile(
             usings: GetUsings(hasExtensions),
-            typeHeader: $$"""
-                [DebuggerDisplay("{ToString(),raw}")]
-                [InlineArray({{length}})]
-                partial struct {{name}} : IInlineBuffer<{{name}}, {{elementType}}>
-                """,
+            attributes:
+            [
+                """[DebuggerDisplay("{ToString(),raw}")]""",
+                $"[InlineArray({length})]",
+                target.SkipLocalsInitAttribute
+            ],
+            typeHeader: $"partial struct {name} : IInlineBuffer<{name}, {elementType}>",
             members:
             [
                 $$"""
@@ -104,15 +106,27 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
                         ThrowLengthExceeded();
 
                     Unsafe.SkipInit(out _item0);
-                    var destination = SpanBufferHelper.AsSpan(ref _item0, {{length}});
-                    items.CopyTo(destination);
-
-                    if (count < {{length}})
-                        destination[count..].Clear();
+                    if (count != 0)
+                        items.CopyTo(SpanBufferHelper.AsSpan(ref _item0, count));
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static {{name}} FromSpan(scoped ReadOnlySpan<{{elementType}}> items) => new(items);
+                public static {{name}} FromSpan(scoped ReadOnlySpan<{{elementType}}> items)
+                {
+                    var count = items.Length;
+                    if ((uint)count > {{length}}u)
+                        ThrowLengthExceeded();
+
+                    Unsafe.SkipInit(out {{name}} result);
+                    var destination = SpanBufferHelper.AsSpan(ref result._item0, {{length}});
+                    if (count != 0)
+                        items.CopyTo(destination);
+
+                    if (count < {{length}})
+                        destination[count..].Clear();
+
+                    return result;
+                }
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]

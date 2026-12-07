@@ -294,6 +294,7 @@ public class HandleAnalyzerAndCodeFixTests
 
             [DebuggerDisplay("{ToString(),raw}")]
             [StructLayout(LayoutKind.Sequential)]
+            [SkipLocalsInit]
             readonly partial struct GlTexture :
                 IEquatable<GlTexture>,
                 IComparable<GlTexture>,

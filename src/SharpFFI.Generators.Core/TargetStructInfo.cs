@@ -11,13 +11,16 @@ public readonly record struct TargetStructInfo(
     string DisplayName,
     string HintName,
     bool IsReadOnly,
-    bool IsRefLike)
+    bool IsRefLike,
+    bool AllowUnsafe)
 {
     private static readonly SymbolDisplayFormat HintNameFormat = new(
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
         genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters);
 
-    public static TargetStructInfo From(INamedTypeSymbol symbol) =>
+    public string SkipLocalsInitAttribute => AllowUnsafe ? "[SkipLocalsInit]" : string.Empty;
+
+    public static TargetStructInfo From(INamedTypeSymbol symbol, bool allowUnsafe = false) =>
         new(
             Namespace: symbol.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() : string.Empty,
             EnclosingScopes: BuildEnclosingScopes(symbol),
@@ -26,7 +29,8 @@ public readonly record struct TargetStructInfo(
             DisplayName: BuildInterpolatedDisplayName(symbol),
             HintName: BuildHintName(symbol),
             IsReadOnly: symbol.IsReadOnly,
-            IsRefLike: symbol.IsRefLikeType);
+            IsRefLike: symbol.IsRefLikeType,
+            AllowUnsafe: allowUnsafe);
 
     public string FormatSourceFile(string usings, string typeDeclaration, string? extraDirectives = null)
     {
@@ -46,12 +50,25 @@ public readonly record struct TargetStructInfo(
         return sb.ToString();
     }
 
-    public string FormatSourceFile(string usings, string typeHeader, string[] members, string? extraDirectives = null, string? trailingDeclaration = null)
+    public string FormatSourceFile(
+        string usings,
+        string[] attributes,
+        string typeHeader,
+        string[] members,
+        string? extraDirectives = null,
+        string? trailingDeclaration = null)
     {
         var sb = new StringBuilder(1024);
         AppendFilePreamble(sb, usings, extraDirectives);
 
         var depth = AppendOpeningScopes(sb);
+
+        foreach (var attribute in attributes)
+        {
+            if (!string.IsNullOrWhiteSpace(attribute))
+                AppendIndentedLines(sb, attribute, depth);
+        }
+
         AppendIndentedLines(sb, typeHeader, depth);
         sb.Append(' ', depth * 4).AppendLine("{");
 

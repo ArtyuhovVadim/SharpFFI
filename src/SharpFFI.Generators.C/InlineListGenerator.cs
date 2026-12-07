@@ -80,11 +80,13 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
 
         return target.FormatSourceFile(
             usings: GetUsings(hasExtensions),
-            typeHeader: $$"""
-                [DebuggerDisplay("{ToString(),raw}")]
-                [StructLayout(LayoutKind.Sequential)]
-                partial struct {{name}} : IInlineList<{{name}}, {{elementType}}>
-                """,
+            attributes:
+            [
+                """[DebuggerDisplay("{ToString(),raw}")]""",
+                "[StructLayout(LayoutKind.Sequential)]",
+                target.SkipLocalsInitAttribute
+            ],
+            typeHeader: $"partial struct {name} : IInlineList<{name}, {elementType}>",
             members:
             [
                 $$"""

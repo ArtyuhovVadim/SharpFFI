@@ -241,6 +241,20 @@ public class InlineUtf16CStringGeneratedTests
         var genBuilder = InlineBuilder32<char>.FromSpan("WideView");
         genBuilder.AsUtf16View()[0] = 'w';
         genBuilder.AsReadOnlyUtf16View().ToString().ShouldBe("wideView");
+
+        // Mutable equality & hashing ignore stale trailing chars past '\0' and underlying storage is blittable ushort
+        var mutA = MutableWideLabel.FromString("LongerInitialWideLabel");
+        mutA.SetString("Hero");
+        var mutB = MutableWideLabel.FromString("Hero");
+        (mutA == mutB).ShouldBeTrue();
+        mutA.Equals(in mutB).ShouldBeTrue();
+        mutA.GetHashCode().ShouldBe(mutB.GetHashCode());
+        var mutC = MutableWideLabel.FromString("Zero");
+        (mutA < mutC).ShouldBeTrue();
+
+        var bufferField = typeof(Win32FaceName).GetNestedType("__InlineBuffer", BindingFlags.NonPublic)!
+            .GetField("_item0", BindingFlags.Public | BindingFlags.Instance)!;
+        bufferField.FieldType.ShouldBe(typeof(ushort));
     }
 
     private static T ParseGeneric<T>(ReadOnlySpan<char> text) where T : ISpanParsable<T> => T.Parse(text, CultureInfo.InvariantCulture);

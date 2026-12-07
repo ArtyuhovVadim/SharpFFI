@@ -80,7 +80,7 @@ public unsafe ref struct Utf8ScopedCString :
                 return new Utf8ScopedCString((byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(pinnedBuffer)), written, heapAllocated: false);
             }
 
-            return AllocateFromUtf16Remainder(pinnedBuffer[..written], value[charsRead..]);
+            return AllocateFromUtf16Remainder(pinnedBuffer, written, value, charsRead);
         }
 
         return AllocateFromUtf16(value);
@@ -145,14 +145,16 @@ public unsafe ref struct Utf8ScopedCString :
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Utf8ScopedCString AllocateFromUtf16Remainder(ReadOnlySpan<byte> encodedPrefix, ReadOnlySpan<char> remaining)
+    private static Utf8ScopedCString AllocateFromUtf16Remainder(ReadOnlySpan<byte> pinnedBuffer, int written, ReadOnlySpan<char> value, int charsRead)
     {
+        var encodedPrefix = pinnedBuffer[..written];
+        var remaining = value[charsRead..];
         var tailLength = Encoding.UTF8.GetByteCount(remaining);
-        var totalLength = checked(encodedPrefix.Length + tailLength);
+        var totalLength = checked(written + tailLength);
         var pointer = (byte*)NativeMemory.Alloc((nuint)totalLength + 1);
 
-        encodedPrefix.CopyTo(new Span<byte>(pointer, encodedPrefix.Length));
-        _ = System.Text.Unicode.Utf8.FromUtf16(remaining, new Span<byte>(pointer + encodedPrefix.Length, tailLength), out _, out _, replaceInvalidSequences: true);
+        encodedPrefix.CopyTo(new Span<byte>(pointer, written));
+        _ = System.Text.Unicode.Utf8.FromUtf16(remaining, new Span<byte>(pointer + written, tailLength), out _, out _, replaceInvalidSequences: true);
         pointer[totalLength] = NullByte;
 
         return new Utf8ScopedCString(pointer, totalLength, heapAllocated: true);

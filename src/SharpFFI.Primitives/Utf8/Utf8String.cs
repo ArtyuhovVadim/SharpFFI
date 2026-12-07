@@ -73,7 +73,11 @@ public readonly unsafe struct Utf8String :
 
         var byteCount = Encoding.UTF8.GetByteCount(value);
         var bytes = GC.AllocateUninitializedArray<byte>(byteCount + 1);
-        _ = System.Text.Unicode.Utf8.FromUtf16(value, bytes.AsSpan(0, byteCount), out _, out _, replaceInvalidSequences: true);
+        if (byteCount == value.Length)
+            _ = Ascii.FromUtf16(value, bytes.AsSpan(0, byteCount), out _);
+        else
+            _ = System.Text.Unicode.Utf8.FromUtf16(value, bytes.AsSpan(0, byteCount), out _, out _, replaceInvalidSequences: true);
+
         bytes[byteCount] = 0;
         return new Utf8String(bytes);
     }

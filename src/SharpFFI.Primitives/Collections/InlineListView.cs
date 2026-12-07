@@ -271,9 +271,14 @@ public readonly ref struct InlineListView<TItem>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryAppend(scoped in TItem item)
     {
-        var count = GetValidatedCount();
-        if (count == _items.Length)
+        var count = _count;
+        if ((uint)count >= (uint)_items.Length)
+        {
+            if (count != _items.Length)
+                ThrowCountOutOfRange();
+
             return false;
+        }
 
         SpanBufferHelper.GetItemRef(_items, count) = item;
         _count = count + 1;

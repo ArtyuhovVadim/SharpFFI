@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 
 namespace SharpFFI.Generators.Core;
@@ -20,7 +21,8 @@ public abstract class TypeGenerator<TContext>(TypeGenerationSpec<TContext> spec)
                         if (generatorContext.TargetSymbol is not INamedTypeSymbol symbol || generatorContext.Attributes.Length != 1 || !rule.IsSymbolValid(symbol))
                             return default;
 
-                        var target = TargetStructInfo.From(symbol);
+                        var allowUnsafe = generatorContext.SemanticModel.Compilation.Options is CSharpCompilationOptions { AllowUnsafe: true };
+                        var target = TargetStructInfo.From(symbol, allowUnsafe);
                         var model = spec.CreateContext(generatorContext, target);
 
                         return spec.IsSemanticValid(generatorContext, in model, token) ? (IsValid: true, target.HintName, Context: model) : default;

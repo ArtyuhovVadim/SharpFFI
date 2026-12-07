@@ -58,7 +58,8 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
 
         Unsafe.SkipInit(out _buffer);
         _count = count;
-        items.CopyTo(TBuffer.AsSpan(ref _buffer, count));
+        if (count != 0)
+            items.CopyTo(TBuffer.AsSpan(ref _buffer, count));
 
         if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>() && count < TBuffer.Length)
             TBuffer.AsSpan(ref _buffer, count, TBuffer.Length - count).Clear();

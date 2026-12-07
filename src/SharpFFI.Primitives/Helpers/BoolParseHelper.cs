@@ -22,49 +22,37 @@ internal static class BoolParseHelper
     private const byte AsciiUpperBound = 0x80;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool TryParseUtf8(ReadOnlySpan<byte> utf8Text, out bool value)
+    public static int TryParseUtf8(ReadOnlySpan<byte> utf8Text)
     {
         var length = utf8Text.Length;
         if (length == TrueLength)
+            return IsTrueExact(utf8Text) ? 1 : -1;
+
+        if (length == FalseLength)
         {
-            var isTrue = IsTrueExact(utf8Text);
-            value = isTrue;
-            return isTrue;
+            if (IsFalseExact(utf8Text))
+                return 0;
+
+            return (IsTrueExact(utf8Text) && IsAsciiWhiteSpaceOrNull(utf8Text[FalseLastByteIndex])) ||
+                   (IsAsciiWhiteSpaceOrNull(utf8Text[0]) && IsTrueExact(utf8Text[1..]))
+                ? 1
+                : -1;
         }
 
-        if (length == FalseLength && IsFalseExact(utf8Text))
-        {
-            value = false;
-            return true;
-        }
-
-        if (length < FalseLength)
-        {
-            value = false;
-            return false;
-        }
-
-        return TryParseUtf8Slow(utf8Text, out value);
+        return length > FalseLength ? TryParseUtf8Slow(utf8Text) : -1;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static bool TryParseUtf8Slow(ReadOnlySpan<byte> utf8Text, out bool value)
+    private static int TryParseUtf8Slow(ReadOnlySpan<byte> utf8Text)
     {
         var trimmed = TrimWhiteSpaceAndNull(utf8Text);
         if (trimmed.Length == TrueLength && IsTrueExact(trimmed))
-        {
-            value = true;
-            return true;
-        }
+            return 1;
 
         if (trimmed.Length == FalseLength && IsFalseExact(trimmed))
-        {
-            value = false;
-            return true;
-        }
+            return 0;
 
-        value = false;
-        return false;
+        return -1;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

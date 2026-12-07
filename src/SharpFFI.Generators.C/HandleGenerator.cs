@@ -124,14 +124,18 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
                 using System.Runtime.InteropServices;
                 using System.Text.Unicode;
                 """,
-            typeHeader: $$"""
-                [DebuggerDisplay("{ToString(),raw}")]
-                [StructLayout(LayoutKind.Sequential)]
-                readonly partial struct {{name}} :
-                    IEquatable<{{name}}>,
-                    IComparable<{{name}}>,
+            attributes:
+            [
+                """[DebuggerDisplay("{ToString(),raw}")]""",
+                "[StructLayout(LayoutKind.Sequential)]",
+                target.SkipLocalsInitAttribute
+            ],
+            typeHeader: $"""
+                readonly partial struct {name} :
+                    IEquatable<{name}>,
+                    IComparable<{name}>,
                     IComparable,
-                    IComparisonOperators<{{name}}, {{name}}, bool>,
+                    IComparisonOperators<{name}, {name}, bool>,
                     ISpanFormattable,
                     IUtf8SpanFormattable
                 """,
@@ -160,7 +164,7 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
                 public override int GetHashCode() => Handle.GetHashCode();
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public int CompareTo({{name}} other) => Handle.CompareTo(other.Handle);
+                public int CompareTo({{name}} other) => (Handle > other.Handle ? 1 : 0) - (Handle < other.Handle ? 1 : 0);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public int CompareTo(object? obj)
@@ -171,18 +175,14 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
                     return obj is {{name}} other ? CompareTo(other) : throw new ArgumentException("Object must be of type {{rawName}}", nameof(obj));
                 }
 
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public override string ToString() => $"{{defaultInterpolation}}";
 
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public string ToString(string? format, IFormatProvider? formatProvider = null) =>
                     string.IsNullOrEmpty(format) ? {{unformattedFallback}} : Handle.ToString(format, formatProvider);
 
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null) =>
                     format.IsEmpty ? MemoryExtensions.TryWrite(destination, provider, $"{{defaultInterpolation}}", out charsWritten) : Handle.TryFormat(destination, out charsWritten, format, provider);
 
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null) =>
                     format.IsEmpty ? Utf8.TryWrite(utf8Destination, provider, $"{{defaultInterpolation}}", out bytesWritten) : Handle.TryFormat(utf8Destination, out bytesWritten, format, provider);
 
@@ -193,22 +193,22 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
                 public static bool operator !({{name}} value) => value.IsNull;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator ==({{name}} left, {{name}} right) => left.Equals(right);
+                public static bool operator ==({{name}} left, {{name}} right) => left.Handle == right.Handle;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator !=({{name}} left, {{name}} right) => !left.Equals(right);
+                public static bool operator !=({{name}} left, {{name}} right) => left.Handle != right.Handle;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator <({{name}} left, {{name}} right) => left.CompareTo(right) < 0;
+                public static bool operator <({{name}} left, {{name}} right) => left.Handle < right.Handle;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator >({{name}} left, {{name}} right) => left.CompareTo(right) > 0;
+                public static bool operator >({{name}} left, {{name}} right) => left.Handle > right.Handle;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator <=({{name}} left, {{name}} right) => left.CompareTo(right) <= 0;
+                public static bool operator <=({{name}} left, {{name}} right) => left.Handle <= right.Handle;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator >=({{name}} left, {{name}} right) => left.CompareTo(right) >= 0;
+                public static bool operator >=({{name}} left, {{name}} right) => left.Handle >= right.Handle;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static bool operator true({{name}} value) => !value.IsNull;
@@ -237,10 +237,14 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
                 using System.Runtime.InteropServices;
                 using System.Text.Unicode;
                 """,
+            attributes:
+            [
+                """[DebuggerDisplay("{ToString(),raw}")]""",
+                "[StructLayout(LayoutKind.Sequential)]",
+                target.SkipLocalsInitAttribute
+            ],
             extraDirectives: "#pragma warning disable CS0809",
             typeHeader: $$"""
-                [DebuggerDisplay("{ToString(),raw}")]
-                [StructLayout(LayoutKind.Sequential)]
                 readonly ref partial struct {{name}} :
                     IEquatable<{{name}}>,
                     IComparable<{{name}}>,
@@ -274,20 +278,16 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
                 public bool Equals({{name}} other) => Handle == other.Handle;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public int CompareTo({{name}} other) => Handle.CompareTo(other.Handle);
+                public int CompareTo({{name}} other) => (Handle > other.Handle ? 1 : 0) - (Handle < other.Handle ? 1 : 0);
 
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public override string ToString() => $"{{defaultInterpolation}}";
 
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public string ToString(string? format, IFormatProvider? formatProvider = null) =>
                     string.IsNullOrEmpty(format) ? {{unformattedFallback}} : Handle.ToString(format, formatProvider);
 
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null) =>
                     format.IsEmpty ? MemoryExtensions.TryWrite(destination, provider, $"{{defaultInterpolation}}", out charsWritten) : Handle.TryFormat(destination, out charsWritten, format, provider);
 
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null) =>
                     format.IsEmpty ? Utf8.TryWrite(utf8Destination, provider, $"{{defaultInterpolation}}", out bytesWritten) : Handle.TryFormat(utf8Destination, out bytesWritten, format, provider);
 
@@ -298,22 +298,22 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
                 public static bool operator !({{name}} value) => value.IsNull;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator ==({{name}} left, {{name}} right) => left.Equals(right);
+                public static bool operator ==({{name}} left, {{name}} right) => left.Handle == right.Handle;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator !=({{name}} left, {{name}} right) => !left.Equals(right);
+                public static bool operator !=({{name}} left, {{name}} right) => left.Handle != right.Handle;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator <({{name}} left, {{name}} right) => left.CompareTo(right) < 0;
+                public static bool operator <({{name}} left, {{name}} right) => left.Handle < right.Handle;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator >({{name}} left, {{name}} right) => left.CompareTo(right) > 0;
+                public static bool operator >({{name}} left, {{name}} right) => left.Handle > right.Handle;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator <=({{name}} left, {{name}} right) => left.CompareTo(right) <= 0;
+                public static bool operator <=({{name}} left, {{name}} right) => left.Handle <= right.Handle;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator >=({{name}} left, {{name}} right) => left.CompareTo(right) >= 0;
+                public static bool operator >=({{name}} left, {{name}} right) => left.Handle >= right.Handle;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static bool operator true({{name}} value) => !value.IsNull;

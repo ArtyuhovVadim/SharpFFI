@@ -115,7 +115,7 @@ internal static class Utf8CaseHelper
         CultureInfo culture,
         CaseMode mode)
     {
-        if (destination.IsEmpty)
+        if (destination.IsEmpty || (ulong)(uint)destination.Length * 3 < (ulong)(uint)source.Length)
             return -1;
 
         char[]? rentedSrc = null;
