@@ -16,7 +16,7 @@ public static class InlineListUtf8Extensions
     /// <param name="list">The byte inline list.</param>
     /// <returns>A mutable <see cref="Utf8StringView"/> over <c>[0..Count)</c>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Utf8StringView AsUtf8View<TList>([UnscopedRef] this ref TList list) where TList : struct, IInlineList<TList, byte> => Utf8StringView.FromUtf8Span(list.AsSpan());
+    public static Utf8StringView AsUtf8View<TList>([UnscopedRef] this ref TList list) where TList : struct, IInlineList<TList, byte> => Utf8StringView.FromUtf8Span(TList.AsSpan(ref list));
 
     /// <summary>
     /// Projects the active bytes of <paramref name="list"/> as a <see cref="ReadOnlyUtf8StringView"/>.
@@ -35,7 +35,7 @@ public static class InlineListUtf8Extensions
     /// <returns>A <see cref="ReadOnlyUtf8StringView"/> over <c>[0..Count)</c>.</returns>
     [OverloadResolutionPriority(-1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8StringView AsReadOnlyUtf8View<TList>([UnscopedRef] this ref TList list) where TList : struct, IInlineList<TList, byte> => ReadOnlyUtf8StringView.FromUtf8Span(list.AsReadOnlySpan());
+    public static ReadOnlyUtf8StringView AsReadOnlyUtf8View<TList>([UnscopedRef] this ref TList list) where TList : struct, IInlineList<TList, byte> => ReadOnlyUtf8StringView.FromUtf8Span(TList.AsReadOnlySpan(in list));
 
     /// <summary>
     /// Projects the active bytes of <paramref name="view"/> as a mutable <see cref="Utf8StringView"/>.

@@ -78,6 +78,9 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     /// <param name="items">The initial elements to copy into the list.</param>
     /// <returns>A new <see cref="InlineList{TItem, TBuffer}"/> containing the copied elements.</returns>
     /// <exception cref="InvalidOperationException"><paramref name="items"/> exceeds <see cref="Capacity"/>.</exception>
+    /// <remarks>
+    /// For large inline buffers (<c>&gt; 64</c> bytes) on hot paths, prefer the constructor <see cref="InlineList(ReadOnlySpan{TItem})"/> (<c>new(items)</c>) to initialize the target variable in place without return-buffer struct copying.
+    /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static InlineList<TItem, TBuffer> FromSpan(scoped ReadOnlySpan<TItem> items) => new(items);
 
@@ -657,6 +660,18 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     /// </summary>
     /// <returns>A diagnostic string representation of this list.</returns>
     public readonly override string ToString() => $"InlineList<{typeof(TItem).Name}>[{_count}/{Capacity}]";
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static int IInlineList<InlineList<TItem, TBuffer>, TItem>.GetCount(in InlineList<TItem, TBuffer> self) => self._count;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static Span<TItem> IInlineList<InlineList<TItem, TBuffer>, TItem>.AsSpan([UnscopedRef] ref InlineList<TItem, TBuffer> self) => self.AsSpan();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static ReadOnlySpan<TItem> IInlineList<InlineList<TItem, TBuffer>, TItem>.AsReadOnlySpan([UnscopedRef] ref readonly InlineList<TItem, TBuffer> self) => self.AsReadOnlySpan();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static InlineListView<TItem> IInlineList<InlineList<TItem, TBuffer>, TItem>.AsView([UnscopedRef] ref InlineList<TItem, TBuffer> self) => self.AsView();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private readonly void EnsureNotFull()

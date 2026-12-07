@@ -180,7 +180,7 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public Span<{{elementType}}>.Enumerator GetEnumerator() => AsSpan().GetEnumerator();
+                public readonly ReadOnlySpan<{{elementType}}>.Enumerator GetEnumerator() => AsReadOnlySpan().GetEnumerator();
 
                 public readonly override string ToString() => $"{{target.DisplayName}}[{{length}}]";
 

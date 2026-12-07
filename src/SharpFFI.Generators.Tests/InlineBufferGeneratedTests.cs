@@ -68,10 +68,13 @@ public class InlineBufferGeneratedTests
 
         // Built-in InlineBuffer4<T> in SharpFFI.Primitives shares the exact same generated surface
         InlineBuffer4<int> builtIn = new([1, 2, 3, 4]);
-        foreach (ref var item in builtIn)
+        foreach (ref var item in builtIn.AsSpan())
             item *= 10;
         Assert.Equal([10, 20, 30, 40], builtIn.AsReadOnlySpan().ToArray());
         Assert.Equal("InlineBuffer4<Int32>[4]", builtIn.ToString());
+
+        // Read-only foreach (ref readonly var ...) over 'in' / ref readonly buffer avoids defensive copies
+        Assert.Equal(100, SumReadOnlyBufferByRefReadOnlyForeach(in builtIn));
 
         // UTF-8 & UTF-16 view extensions on both mutable and ref readonly generic and built-in InlineBuffers
         var byteBuf = CustomBuffer12<byte>.FromSpan("Hello"u8);
@@ -152,5 +155,23 @@ public class InlineBufferGeneratedTests
             ReadOnlySpan<byte> tooLong = stackalloc byte[13];
             _ = CustomBuffer12<byte>.FromSpan(tooLong);
         });
+    }
+
+    private static unsafe int SumReadOnlyBufferByRefReadOnlyForeach(in InlineBuffer4<int> buffer)
+    {
+        fixed (int* basePtr = buffer)
+        {
+            var sum = 0;
+            var index = 0;
+            foreach (ref readonly var item in buffer)
+            {
+                // Prove 'item' aliases the caller's original storage rather than a defensive stack copy
+                Assert.Equal((nint)(basePtr + index), (nint)Unsafe.AsPointer(in item));
+                sum += item;
+                index++;
+            }
+
+            return sum;
+        }
     }
 }

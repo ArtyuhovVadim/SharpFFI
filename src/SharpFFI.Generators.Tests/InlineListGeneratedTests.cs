@@ -149,5 +149,46 @@ public class InlineListGeneratedTests
         var runtimeB = InlineList<int, InlineBuffer8<int>>.FromSpan([1, 2, 3]);
         Assert.True(runtimeA.AsReadOnlySpan().SequenceEqual(runtimeB.AsReadOnlySpan()));
         Assert.Equal([1, 2, 3], runtimeA.ToArray());
+
+        // Zero-copy generic IInlineList<TList, TItem> static abstract dispatch on 'in TList' and 'ref TList'
+        fixed (int* runtimePtr = runtimeA)
+        {
+            Assert.Equal(6, VerifyZeroCopyGenericRead(in runtimeA, runtimePtr, expectedCount: 3));
+        }
+
+        AppendAndDoubleViaInterface(ref runtimeA, 10);
+        Assert.Equal([2, 4, 6, 20], runtimeA.ToArray());
+
+        var genVec = new SmallVec8<int>([5, 15]);
+        fixed (int* genPtr = genVec)
+        {
+            Assert.Equal(20, VerifyZeroCopyGenericRead(in genVec, genPtr, expectedCount: 2));
+        }
+
+        AppendAndDoubleViaInterface(ref genVec, 25);
+        Assert.Equal([10, 30, 50], genVec.ToArray());
+    }
+
+    private static unsafe int VerifyZeroCopyGenericRead<TList>(in TList list, int* expectedBasePtr, int expectedCount)
+        where TList : struct, IInlineList<TList, int>
+    {
+        Assert.Equal(expectedCount, TList.GetCount(in list));
+        var span = TList.AsReadOnlySpan(in list);
+        Assert.Equal(expectedCount, span.Length);
+        Assert.Equal((nint)expectedBasePtr, (nint)Unsafe.AsPointer(in span[0]));
+
+        var sum = 0;
+        foreach (var item in span)
+            sum += item;
+
+        return sum;
+    }
+
+    private static void AppendAndDoubleViaInterface<TList>(ref TList list, int extra)
+        where TList : struct, IInlineList<TList, int>
+    {
+        TList.AsView(ref list).Append(extra);
+        foreach (ref var item in TList.AsSpan(ref list))
+            item *= 2;
     }
 }

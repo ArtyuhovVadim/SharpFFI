@@ -252,6 +252,18 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
 
                 public readonly override string ToString() => $"{{target.DisplayName}}[{_inner.Count}/{{capacity}}]";
 
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                static int IInlineList<{{name}}, {{elementType}}>.GetCount(in {{name}} self) => self._inner.Count;
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                static Span<{{elementType}}> IInlineList<{{name}}, {{elementType}}>.AsSpan([UnscopedRef] ref {{name}} self) => self._inner.AsSpan();
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                static ReadOnlySpan<{{elementType}}> IInlineList<{{name}}, {{elementType}}>.AsReadOnlySpan([UnscopedRef] ref readonly {{name}} self) => self._inner.AsReadOnlySpan();
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                static InlineListView<{{elementType}}> IInlineList<{{name}}, {{elementType}}>.AsView([UnscopedRef] ref {{name}} self) => self._inner.AsView();
+
                 [InlineArray({{capacity}})]
                 private struct __InlineBuffer : IInlineBuffer<__InlineBuffer, {{elementType}}>
                 {

@@ -16,7 +16,7 @@ public static class InlineListUtf16Extensions
     /// <param name="list">The character inline list.</param>
     /// <returns>A mutable <see cref="Utf16StringView"/> over <c>[0..Count)</c>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Utf16StringView AsUtf16View<TList>([UnscopedRef] this ref TList list) where TList : struct, IInlineList<TList, char> => Utf16StringView.FromUtf16Span(list.AsSpan());
+    public static Utf16StringView AsUtf16View<TList>([UnscopedRef] this ref TList list) where TList : struct, IInlineList<TList, char> => Utf16StringView.FromUtf16Span(TList.AsSpan(ref list));
 
     /// <summary>
     /// Projects the active characters of <paramref name="list"/> as a <see cref="ReadOnlyUtf16StringView"/>.
@@ -35,7 +35,7 @@ public static class InlineListUtf16Extensions
     /// <returns>A <see cref="ReadOnlyUtf16StringView"/> over <c>[0..Count)</c>.</returns>
     [OverloadResolutionPriority(-1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf16StringView AsReadOnlyUtf16View<TList>([UnscopedRef] this ref TList list) where TList : struct, IInlineList<TList, char> => ReadOnlyUtf16StringView.FromUtf16Span(list.AsReadOnlySpan());
+    public static ReadOnlyUtf16StringView AsReadOnlyUtf16View<TList>([UnscopedRef] this ref TList list) where TList : struct, IInlineList<TList, char> => ReadOnlyUtf16StringView.FromUtf16Span(TList.AsReadOnlySpan(in list));
 
     /// <summary>
     /// Projects the active characters of <paramref name="view"/> as a mutable <see cref="Utf16StringView"/>.

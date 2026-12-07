@@ -214,7 +214,7 @@ public class GeneratedTypesAndHandlesBenchmarks
     }
 
     // =========================================================================
-    // 3. Generic Dispatch: IInlineBuffer (static abstract in) vs IInlineList (instance in/ref)
+    // 3. Generic Dispatch: IInlineBuffer & IInlineList (static abstract in/ref)
     // =========================================================================
 
     [Benchmark]
@@ -222,11 +222,11 @@ public class GeneratedTypesAndHandlesBenchmarks
         => SumViaBufferInterface(in _filledGenIntBuf64, 53);
 
     [Benchmark]
-    public int GenericDispatch_IInlineList_Sum53_ByRef()
-        => SumViaListInterfaceByRef(ref _filledGenIntList53);
+    public int GenericDispatch_IInlineList_Sum53_ByIn()
+        => SumViaListInterfaceByIn(in _filledGenIntList53);
 
     [Benchmark]
-    public int GenericDispatch_IInlineList_ReadCount_ByIn_DefensiveCopy()
+    public int GenericDispatch_IInlineList_ReadCount_ByIn_ZeroCopy()
         => ReadCountViaListInterfaceByIn(in _filledGenIntList53);
 
     [Benchmark]
@@ -386,11 +386,11 @@ public class GeneratedTypesAndHandlesBenchmarks
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int SumViaListInterfaceByRef<TList>(ref TList list)
+    private static int SumViaListInterfaceByIn<TList>(in TList list)
         where TList : struct, IInlineList<TList, int>
     {
         int sum = 0;
-        foreach (int item in list.AsReadOnlySpan())
+        foreach (int item in TList.AsReadOnlySpan(in list))
         {
             sum += item;
         }
@@ -401,10 +401,10 @@ public class GeneratedTypesAndHandlesBenchmarks
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int ReadCountViaListInterfaceByIn<TList>(in TList list)
         where TList : struct, IInlineList<TList, int>
-        => list.Count;
+        => TList.GetCount(in list);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int ReadCountViaListInterfaceByRef<TList>(ref TList list)
         where TList : struct, IInlineList<TList, int>
-        => list.Count;
+        => TList.GetCount(in list);
 }

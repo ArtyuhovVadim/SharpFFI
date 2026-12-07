@@ -7,6 +7,10 @@ namespace SharpFFI.Primitives.Collections;
 /// </summary>
 /// <typeparam name="TSelf">The implementing inline list struct type.</typeparam>
 /// <typeparam name="TItem">The element type.</typeparam>
+/// <remarks>
+/// Uses <see langword="static abstract"/> accessors taking <c>in</c> / <c>ref readonly</c> / <c>ref</c> receivers (matching <see cref="IInlineBuffer{TSelf, TItem}"/>)
+/// so generic algorithms over <c>in TSelf</c> never trigger hidden defensive copies of the inline buffer.
+/// </remarks>
 public interface IInlineList<TSelf, TItem> where TSelf : struct, IInlineList<TSelf, TItem>
 {
     /// <summary>
@@ -15,28 +19,30 @@ public interface IInlineList<TSelf, TItem> where TSelf : struct, IInlineList<TSe
     static abstract int Capacity { get; }
 
     /// <summary>
-    /// Gets the number of active elements in the list.
+    /// Returns the number of active elements in <paramref name="self"/> without creating a defensive copy.
     /// </summary>
-    int Count { get; }
+    /// <param name="self">The inline list instance.</param>
+    /// <returns>The number of active elements in <paramref name="self"/>.</returns>
+    static abstract int GetCount(in TSelf self);
 
     /// <summary>
-    /// Returns a mutable span over the active elements (<c>[0..Count)</c>).
+    /// Returns a mutable span over the active elements (<c>[0..Count)</c>) of <paramref name="self"/>.
     /// </summary>
+    /// <param name="self">The inline list instance.</param>
     /// <returns>A mutable span over the active elements.</returns>
-    [UnscopedRef]
-    Span<TItem> AsSpan();
+    static abstract Span<TItem> AsSpan([UnscopedRef] ref TSelf self);
 
     /// <summary>
-    /// Returns a read-only span over the active elements (<c>[0..Count)</c>).
+    /// Returns a read-only span over the active elements (<c>[0..Count)</c>) of <paramref name="self"/> without creating a defensive copy.
     /// </summary>
+    /// <param name="self">The inline list instance.</param>
     /// <returns>A read-only span over the active elements.</returns>
-    [UnscopedRef]
-    ReadOnlySpan<TItem> AsReadOnlySpan();
+    static abstract ReadOnlySpan<TItem> AsReadOnlySpan([UnscopedRef] ref readonly TSelf self);
 
     /// <summary>
-    /// Returns a universal <see cref="InlineListView{TItem}"/> bound to this list's buffer and count.
+    /// Returns a universal <see cref="InlineListView{TItem}"/> bound to <paramref name="self"/>'s buffer and count.
     /// </summary>
-    /// <returns>A mutable <see cref="InlineListView{TItem}"/> bound to this list.</returns>
-    [UnscopedRef]
-    InlineListView<TItem> AsView();
+    /// <param name="self">The inline list instance.</param>
+    /// <returns>A mutable <see cref="InlineListView{TItem}"/> bound to <paramref name="self"/>.</returns>
+    static abstract InlineListView<TItem> AsView([UnscopedRef] ref TSelf self);
 }
