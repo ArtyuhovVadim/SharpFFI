@@ -44,7 +44,7 @@ SharpFFI/
 
 ### 1. Инлайн C-строки фиксированной ёмкости (`[InlineUtf8CString]` и `[InlineUtf16CString]`)
 
-Генерируют нуль-терминированные UTF-8 (`char[N]`) и UTF-16 (`wchar_t[N]` / `char16_t[N]`) строки на базе `[InlineArray]` со строгими, `Try*` и усекающими по границе руны/суррогата фабриками (`From*`, `TryFrom*`, `From*Truncated`), парсингом и форматированием. Мутабельные структуры дополнительно поддерживают перезапись `Set*` / `TrySet*` и безаллокационный `TryWrite`:
+Генерируют нуль-терминированные UTF-8 (`char[N]`) и UTF-16 (`wchar_t[N]` / `char16_t[N]`) строки на базе `[InlineArray]` со строгими, `Try*` и усекающими по границе руны/суррогата фабриками (`From*`, `TryFrom*`, `From*Truncated`), операторами сравнения (`==`, `!=`, `<`, `>`), хешированием, парсингом и форматированием. Мутабельные структуры дополнительно поддерживают перезапись `Set*` / `TrySet*` и безаллокационный `TryWrite`:
 
 ```csharp
 using SharpFFI.Annotations;
@@ -81,12 +81,12 @@ using SharpFFI.Primitives.Collections;
 [InlineBuffer(12)]
 public partial struct CustomBuffer12<T>;
 
-CustomBuffer12<byte> pad = CustomBuffer12<byte>.FromSpan("HDR"u8);
+CustomBuffer12<byte> pad = new("HDR"u8);
 var headerView = pad.AsReadOnlyUtf8View()[..3];
 
 CustomBuffer12<int> buf = default;
 buf.Fill(42);
-var list = InlineList<int, CustomBuffer12<int>>.FromSpan([1, 2, 3]);
+InlineList<int, CustomBuffer12<int>> list = new([1, 2, 3]);
 ```
 
 ### 3. Инлайн-списки фиксированной ёмкости (`[InlineList]`)
@@ -100,7 +100,7 @@ using SharpFFI.Primitives.Collections;
 [InlineList(32)]
 public partial struct ArrayVec<T>;
 
-var list = ArrayVec<int>.FromSpan([42, 100]);
+ArrayVec<int> list = new([42, 100]);
 InlineListView<int> view = list.AsView();
 view.Append(200);
 
@@ -167,7 +167,7 @@ if (NativeApi.ProcessText(scoped))
 }
 
 // 3. Инлайн-список и стирание типа буфера через InlineListView:
-var ids = InlineList<int, InlineBuffer16<int>>.FromSpan([10, 20, 30]);
+InlineList<int, InlineBuffer16<int>> ids = new([10, 20, 30]);
 InlineListView<int> view = ids.AsView();
 view.Append(40);
 ```

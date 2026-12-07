@@ -69,6 +69,9 @@ public ref struct InlineUtf8InterpolatedStringHandler<TBuffer> where TBuffer : s
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool AppendFormatted<T>(T value)
     {
+        if (_failed)
+            return false;
+
         if (_hasCustomFormatter)
             return AppendCustomFormatter(value, format: null);
 
@@ -89,6 +92,9 @@ public ref struct InlineUtf8InterpolatedStringHandler<TBuffer> where TBuffer : s
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool AppendFormatted<T>(T value, string? format)
     {
+        if (_failed)
+            return false;
+
         if (_hasCustomFormatter)
             return AppendCustomFormatter(value, format);
 
@@ -136,6 +142,9 @@ public ref struct InlineUtf8InterpolatedStringHandler<TBuffer> where TBuffer : s
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool AppendFormatted(scoped ReadOnlySpan<byte> utf8Value)
     {
+        if (_failed)
+            return false;
+
         if (!utf8Value.TryCopyTo(_destination[_pos..]))
             return Fail();
 
@@ -157,6 +166,9 @@ public ref struct InlineUtf8InterpolatedStringHandler<TBuffer> where TBuffer : s
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool AppendFormatted(string? value)
     {
+        if (_failed)
+            return false;
+
         if (_hasCustomFormatter)
             return AppendCustomFormatter(value, format: null);
 
@@ -164,8 +176,18 @@ public ref struct InlineUtf8InterpolatedStringHandler<TBuffer> where TBuffer : s
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool AppendFormatted(string? value, int alignment, string? format = null) =>
-        AppendFormatted<string?>(value, alignment, format);
+    public bool AppendFormatted(string? value, int alignment, string? format = null)
+    {
+        if (_failed)
+            return false;
+
+        var startPos = _pos;
+        var ok = _hasCustomFormatter
+            ? AppendCustomFormatter(value, format)
+            : value is null || AppendUtf16(value.AsSpan());
+
+        return ok && (alignment == 0 || TryApplyAlignment(startPos, alignment));
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool AppendFormatted(object? value, int alignment = 0, string? format = null) =>
@@ -189,6 +211,9 @@ public ref struct InlineUtf8InterpolatedStringHandler<TBuffer> where TBuffer : s
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool AppendUtf16(scoped ReadOnlySpan<char> value)
     {
+        if (_failed)
+            return false;
+
         if (value.IsEmpty)
             return true;
 
@@ -224,6 +249,9 @@ public ref struct InlineUtf8InterpolatedStringHandler<TBuffer> where TBuffer : s
     [MethodImpl(MethodImplOptions.NoInlining)]
     private bool AppendCustomFormatter<T>(T value, string? format)
     {
+        if (_failed)
+            return false;
+
         if (_provider?.GetFormat(typeof(ICustomFormatter)) is ICustomFormatter formatter)
         {
             var formatted = formatter.Format(format, value, _provider);

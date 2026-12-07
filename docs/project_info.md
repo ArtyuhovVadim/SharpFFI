@@ -26,7 +26,7 @@
      - `Utf8RuneEnumerator` / `Utf16RuneEnumerator`, `Utf8CharEnumerator` / `Utf16CharEnumerator`, `Utf8LineEnumerator`: безаллокационные перечислители для `foreach`.
    * **Булевы типы**: blittable-структуры `Bool8` (`1 B`) и `Bool32` (`4 B`) с нормализованным свойством `Value` (`0`/`1`), диагностическим `RawValue`, форматированием и парсингом.
    * **Инлайн-коллекции (`SharpFFI.Primitives.Collections`)**:
-     - `IInlineBuffer<TSelf, TItem>`, `IInlineList<TSelf, TItem>` и буферы `InlineBuffer2<T>`–`InlineBuffer256<T>` с расширениями `AsUtf8View` / `AsUtf16View` для `byte` и `char`.
+     - `IInlineBuffer<TSelf, TItem>` и `IInlineList<TSelf, TItem>` (`static abstract` контракты с передачей `in` / `ref` без копирования инлайн-буферов по значению) и буферы `InlineBuffer2<T>`–`InlineBuffer256<T>` с расширениями `AsUtf8View` / `AsUtf16View` для `byte` и `char`.
      - `InlineList<TItem, TBuffer>`: список фиксированной ёмкости с раскладкой `{ int _count; TBuffer _buffer; }`, безопасной очисткой GC-ссылок и in-place вставкой перекрывающихся срезов.
      - `InlineListView<TItem>`: универсальная `ref struct` проекция поверх `Span<TItem>` и внешнего счётчика (`ref int` / `ref uint` / указатели), неявно приводимая к `Span<TItem>` и `ReadOnlySpan<TItem>`.
    * **Хелперы (`SharpFFI.Primitives.Helpers`)**: алгоритмическое ядро примитивов и публичные `[EditorBrowsable(Never)]` хелперы для сгенерированного кода (`SpanBufferHelper`, `InlineInsertHelper`, `InlineCStringHelper`, `Utf8TranscodeHelper`, `InlineUtf8InterpolatedStringHandler`, `InlineUtf16InterpolatedStringHandler`).
@@ -40,11 +40,11 @@
 5. **`SharpFFI.Generators.C`**
    * Инкрементальные генераторы C-типов и анализатор `CTypeAttributeAnalyzer` с 1-в-1 соответствием API и форматирования `SharpFFI.Primitives` (эмитируют `[SkipLocalsInit]` при `AllowUnsafe` и автоматическую XML-спецификацию бинарного лейаута памяти `<remarks>`):
      - `InlineUtf8CStringGenerator` и `InlineUtf16CStringGenerator`: инлайн C-строки на базе `[InlineArray]` (`byte` для UTF-8 и blittable `ushort` для UTF-16) с однопроходными фабриками `From*` / `TryFrom*` / `From*Truncated`, `ISpanParsable` / `IUtf8SpanParsable`, `Slice`, равенством/сравнением на обоих вариантах мутабельности, перезаписью `Set*` / `TrySet*` и безаллокационной интерполяцией `TryWrite`.
-     - `InlineBufferGenerator`: обобщённые фиксированные буферы `[InlineBuffer(N)]` (`IInlineBuffer<TSelf, T>`) без повторного зануления в конструкторе/`FromSpan`, с `GetEnumerator()` и генерируемыми `ref readonly` расширениями `AsReadOnlyUtf8View` / `AsReadOnlyUtf16View` для `<byte>` и `<char>`.
-     - `InlineListGenerator`: обобщённые инлайн-списки `[InlineList(N)]` (`IInlineList<TSelf, T>`), генерируемые как тонкий `[AggressiveInlining]` фасад поверх `InlineList<T, __InlineBuffer>` без дублирования алгоритмов.
+     - `InlineBufferGenerator`: обобщённые фиксированные буферы `[InlineBuffer(N)]` (`IInlineBuffer<TSelf, T>`) без повторного зануления в конструкторе/`FromSpan`, с `readonly GetEnumerator()` и генерируемыми `ref readonly` расширениями `AsReadOnlyUtf8View` / `AsReadOnlyUtf16View` для `<byte>` и `<char>`.
+     - `InlineListGenerator`: обобщённые инлайн-списки `[InlineList(N)]` (`IInlineList<TSelf, T>`), генерируемые как тонкий `[AggressiveInlining]` фасад поверх `InlineList<T, __InlineBuffer>` (включая `ref readonly` расширения `AsReadOnlyUtf8View` / `AsReadOnlyUtf16View` для `<byte>` и `<char>`).
      - `HandleGenerator`: дескрипторы `[Handle]` / `[Handle<T>]` (включая `ref struct`), поддерживающие безветвевой `CompareTo`, `<`, `>`, `<=`, `>=`, `!`, `operator true` / `false` и безаллокационное форматирование.
 
-6. **`SharpFFI.Generators.Cpp`** — расширение кодогенерации для C++.
+6. **`SharpFFI.Generators.Cpp`** — проект-заглушка под будущую кодогенерацию для C++.
 7. **`SharpFFI.Demo`** — демонстрационное приложение (`net10.0` / `net11.0`).
 8. **`SharpFFI.Benchmarks`** — 13 сьютов BenchmarkDotNet (`net10.0` / `net11.0`).
 9. **`SharpFFI.Primitives.Tests`** и **`SharpFFI.Generators.Tests`** — self-hosted модульные тесты на базе `xunit.v3` и **Microsoft.Testing.Platform (MTP v2)** без внешних assertion-библиотек и VSTest-адаптеров.
@@ -55,6 +55,6 @@
 
 * **`RegisterSourceOutput` vs `RegisterImplementationSourceOutput`**:
   * `RegisterSourceOutput` применяется там, где генератор добавляет новые публичные члены, операторы или интерфейсы (`[Handle]`, `[InlineBuffer]`, `[InlineList]`, `[Inline*CString]`).
-  * `RegisterImplementationSourceOutput` применяется там, где пользователь сам объявил сигнатуры всех `partial`-методов (тела P/Invoke-обёрток и C++ трамплинов), чтобы IDE не перегенерировала тела при каждом нажатии клавиши.
+  * `RegisterImplementationSourceOutput` зарезервирован для будущих генераторов, где пользователь сам объявляет сигнатуры `partial`-методов (например, тел P/Invoke-обёрток и C++ трамплинов), чтобы IDE не перегенерировала тела при каждом нажатии клавиши.
 * **Переиспользование `SharpFFI.Primitives.Helpers` вместо дублирования кода**: сложная логика (работа со спанами буферов, перекрывающиеся вставки, транскодирование и интерполяция) вынесена в `[EditorBrowsable(Never)]` хелперы `SharpFFI.Primitives.Helpers`, поэтому `.g.cs` файлы остаются тонкими и идентичными коду примитивов.
 * **Чистые value-equatable модели пайплайна**: в `TargetStructInfo` и `*Context` никогда не хранятся `ISymbol`, `SyntaxNode`, `Compilation` или `Location`, что гарантирует `O(1)` инкрементальное кэширование.

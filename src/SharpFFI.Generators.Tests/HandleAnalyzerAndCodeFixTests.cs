@@ -321,5 +321,22 @@ public class HandleAnalyzerAndCodeFixTests
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public bool Equals(GlTexture other) => Handle == other.Handle;
             """.Replace("\r\n", "\n"), generated);
+
+        var inheritDocSource = """
+            using SharpFFI.Annotations;
+
+            namespace TestNs;
+
+            /// <inheritdoc />
+            [Handle<uint>]
+            public readonly partial struct InheritedDocTexture;
+            """;
+
+        var inheritDocGenerated = Assert.Single(RunGenerators(inheritDocSource, new HandleGenerator())
+            .GeneratedTrees)
+            .GetText(TestContext.Current.CancellationToken)
+            .ToString();
+
+        Assert.DoesNotContain("<remarks>", inheritDocGenerated);
     }
 }

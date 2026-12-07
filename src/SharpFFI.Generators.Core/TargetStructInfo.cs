@@ -21,7 +21,7 @@ public readonly record struct TargetStructInfo(
 
     public string SkipLocalsInitAttribute => AllowUnsafe ? "[SkipLocalsInit]" : string.Empty;
 
-    public static TargetStructInfo From(INamedTypeSymbol symbol, bool allowUnsafe = false) =>
+    public static TargetStructInfo From(INamedTypeSymbol symbol, bool allowUnsafe = false, CancellationToken cancellationToken = default) =>
         new(
             Namespace: symbol.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() : string.Empty,
             EnclosingScopes: BuildEnclosingScopes(symbol),
@@ -32,25 +32,7 @@ public readonly record struct TargetStructInfo(
             IsReadOnly: symbol.IsReadOnly,
             IsRefLike: symbol.IsRefLikeType,
             AllowUnsafe: allowUnsafe,
-            HasUserRemarks: ContainsUserRemarks(symbol));
-
-    public string FormatSourceFile(string usings, string typeDeclaration, string? extraDirectives = null)
-    {
-        var sb = new StringBuilder(typeDeclaration.Length + 256);
-        AppendFilePreamble(sb, usings, extraDirectives);
-
-        if (string.IsNullOrEmpty(EnclosingScopes))
-        {
-            AppendIndentedLines(sb, typeDeclaration, 0);
-            return sb.ToString();
-        }
-
-        var depth = AppendOpeningScopes(sb);
-        AppendIndentedLines(sb, typeDeclaration, depth);
-        AppendClosingScopes(sb, depth);
-
-        return sb.ToString();
-    }
+            HasUserRemarks: ContainsUserRemarks(symbol, cancellationToken));
 
     public string FormatSourceFile(
         string usings,
@@ -205,13 +187,16 @@ public readonly record struct TargetStructInfo(
         return $"{typePath}.g.cs";
     }
 
-    private static bool ContainsUserRemarks(INamedTypeSymbol symbol)
+    private static bool ContainsUserRemarks(INamedTypeSymbol symbol, CancellationToken cancellationToken)
     {
         foreach (var syntaxRef in symbol.DeclaringSyntaxReferences)
         {
-            var leading = syntaxRef.GetSyntax().GetLeadingTrivia().ToFullString();
-            if (leading.IndexOf("<remarks", StringComparison.Ordinal) >= 0)
+            var leading = syntaxRef.GetSyntax(cancellationToken).GetLeadingTrivia().ToFullString();
+            if (leading.IndexOf("<remarks", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                leading.IndexOf("<inheritdoc", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
                 return true;
+            }
         }
 
         return false;

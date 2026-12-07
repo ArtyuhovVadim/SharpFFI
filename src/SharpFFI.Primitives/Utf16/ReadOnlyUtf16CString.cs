@@ -11,18 +11,9 @@ namespace SharpFFI.Primitives.Utf16;
 /// Represents a non-owning pointer wrapper for a read-only, null-terminated UTF-16 wide string (<c>const wchar_t*</c> / <c>const char16_t*</c>).
 /// </summary>
 /// <remarks>
-/// <para>
 /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable):</b>
-/// <list type="bullet">
-/// <item><description><b>Size / Alignment:</b> <c>sizeof(nint)</c> (<c>8</c> bytes on 64-bit, <c>4</c> bytes on 32-bit) / <c>sizeof(nint)</c>.</description></item>
-/// <item><description><b>Fields:</b> <c>[0..sizeof(nint))</c> — <c>char* Pointer</c> (address of a null-terminated UTF-16 buffer, or <c>null</c>).</description></item>
-/// <item><description><b>C / C++ ABI equivalent:</b> <c>const char16_t*</c>, Windows <c>const wchar_t*</c> / <c>LPCWSTR</c> (<c>const uint16_t*</c>).</description></item>
-/// </list>
-/// </para>
-/// <para>
-/// Non-owning pointer value type; passed directly as a raw pointer in <see cref="LibraryImportAttribute"/> declarations (with <see cref="DisableRuntimeMarshallingAttribute"/> enabled on the consuming assembly) and supports zero-copy <c>fixed</c> pinning in <see cref="ReadOnlySpan{T}"/>.
-/// When pointing to memory on the managed GC heap, the target object must remain pinned for the entire lifetime of this instance.
-/// </para>
+/// <c>sizeof == sizeof(nint)</c>, <c>alignof == sizeof(nint)</c>, single field <c>[0..sizeof(nint)): char* Pointer</c> (C / C++ ABI equivalent: <c>const char16_t*</c>, Windows <c>const wchar_t*</c> / <c>LPCWSTR</c>).
+/// If pointing into the managed GC heap, the target object must remain pinned for the entire lifetime of this instance.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [StructLayout(LayoutKind.Sequential)]

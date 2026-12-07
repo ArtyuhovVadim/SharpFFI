@@ -1,6 +1,6 @@
-# Производительность и бенчмарки SharpFFI.Primitives
+# Производительность и бенчмарки SharpFFI
 
-Библиотека `SharpFFI.Primitives` спроектирована для высоконагруженного FFI и системного кода без скрытых аллокаций управляемой кучи (`GC`) и лишних копирований памяти.
+Библиотека `SharpFFI.Primitives` и кодогенераторы `SharpFFI.Generators.C` спроектированы для высоконагруженного FFI и системного кода без скрытых аллокаций управляемой кучи (`GC`) и лишних копирований памяти.
 
 ## Архитектурные принципы производительности
 
@@ -11,7 +11,7 @@
   * `Utf8WhiteSpaceHelper`: суженный `SearchValues<byte>` по 10 ведущим байтам пробелов Unicode с регистровым снятием одиночного ASCII-пробела `' '` и `O(1)` проверкой печатных ASCII-краёв в `Trim*` / `TrimRange`.
   * `Utf16ValidationHelper` (`net10.0`): прямой SIMD-скан суррогатов `(u & 0xF800) == 0xD800` (`Vector512` / `Vector256` / `Vector128`) со скалярным дренажем серий соседних суррогатных пар (`0 B` GC; на `net11.0+` используется системный `Utf16.IsValid`).
   * `SpanHashHelper`: безстековый SWAR до `32 B` и 4-полосный 64-битный цикл `GetHashCodeLong` свыше `32 B` (`~22.7 ГБ/с`).
-  * `InlineList<T, TBuffer>` и `InlineListView<T>`: раскладка `{ int _count; TBuffer _buffer; }`, очистка только незанятого ссылочного хвоста и in-place вставка перекрывающихся срезов (`RotateLeft`) без `ArrayPool`.
+  * `InlineList<T, TBuffer>` и `InlineListView<T>`: раскладка `{ int _count; TBuffer _buffer; }`, zero-copy обобщённая диспетчеризация через `static abstract` (`in` / `ref` в `IInlineBuffer<TSelf, T>` и `IInlineList<TSelf, T>`), очистка только незанятого ссылочного хвоста и in-place вставка перекрывающихся срезов (`RotateLeft`) без `ArrayPool`.
 
 ---
 
@@ -19,7 +19,7 @@
 
 Стенд: **AMD Ryzen 7 9700X (`Zen 5`, `x86-64-v4` / `AVX-512`)**, Windows 11, `BenchmarkDotNet v0.15.8`.
 
-| Сценарий / Операция | `SharpFFI.Primitives` | Ориентир BCL / Копирующий аналог | Аллокации GC | Примечание |
+| Сценарий / Операция | `SharpFFI` | Ориентир BCL / Копирующий аналог | Аллокации GC | Примечание |
 | :--- | ---: | ---: | :---: | :--- |
 | **`Utf8String` `[LibraryImport]` input (`16–256 B`)** | **`0.92–0.96 ns`** | `5.8–41.3 ns` (`BCL Utf8StringMarshaller`) | **`0 B`** | Zero-copy `fixed` пиннинг `O(1)` (**в 6.3×–43× быстрее**) |
 | **`NativeUtf8 / Utf16CStringMarshaller` (`In`)** | **`1.01 ns`** | — | **`0 B`** | Прямая передача указателя + защита `GC.KeepAlive` |

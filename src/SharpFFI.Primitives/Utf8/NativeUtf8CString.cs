@@ -15,13 +15,9 @@ namespace SharpFFI.Primitives.Utf8;
 /// Owns the underlying native memory and frees it when disposed or finalized.
 /// </summary>
 /// <remarks>
-/// <para>
 /// <b>Memory layout (managed owner class + unmanaged <see cref="NativeMemory"/> buffer):</b>
-/// <list type="bullet">
-/// <item><description><b>Unmanaged Buffer:</b> <c>Length + 1</c> contiguous bytes allocated via <see cref="NativeMemory.Alloc(nuint)"/>: <c>[0..Length)</c> UTF-8 bytes followed by <c>[Length] == 0</c> (<c>'\0'</c>).</description></item>
-/// <item><description><b>Native Marshalling (<see cref="NativeUtf8CStringMarshaller"/>):</b> Forwards <see cref="Pointer"/> (<c>const char*</c> / <c>char*</c>) to <see cref="LibraryImportAttribute"/> input parameters and read-only spans with zero copying and <see cref="GC.KeepAlive"/> lifetime protection.</description></item>
-/// </list>
-/// </para>
+/// owns <c>Length + 1</c> unmanaged bytes (<c>[0..Length)</c> UTF-8 payload + <c>[Length] == 0</c>).
+/// Marshals via <see cref="NativeUtf8CStringMarshaller"/> directly as <see cref="Pointer"/> (<c>const char*</c> / <c>char*</c>) with zero copying and <see cref="GC.KeepAlive"/> lifetime protection.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [NativeMarshalling(typeof(NativeUtf8CStringMarshaller))]

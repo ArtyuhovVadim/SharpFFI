@@ -90,20 +90,9 @@ public static unsafe class InlineListView
 /// </summary>
 /// <typeparam name="TItem">The element type.</typeparam>
 /// <remarks>
-/// <para>
-/// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, stack-only <see langword="ref struct"/>):</b>
-/// <list type="bullet">
-/// <item><description><b>Fields:</b> <c>Span&lt;TItem&gt; _items</c> (<c>16</c> bytes on 64-bit) + <c>ref int _count</c> (<c>8</c> bytes on 64-bit) — <c>24</c> bytes total on 64-bit, non-blittable managed interior references.</description></item>
-/// </list>
-/// </para>
-/// <para>
-/// <see cref="InlineListView{TItem}"/> does not own memory; mutations (<see cref="Append()"/>, <see cref="Insert(int, in TItem)"/>,
-/// <see cref="Pop()"/>, <see cref="RemoveAt"/>, <see cref="Clear"/>) write directly through to both the backing buffer and the referenced <c>count</c> variable or field.
-/// </para>
-/// <para>
-/// Works uniformly over <see cref="InlineList{TItem, TBuffer}"/> (via <see cref="InlineList{TItem, TBuffer}.AsView"/>),
-/// <c>stackalloc</c> buffers, managed arrays, <c>[InlineArray]</c> structs, and C/C++ interop structures with separate buffer and count fields.
-/// </para>
+/// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, stack-only <see langword="ref struct"/>, non-blittable):</b>
+/// <c>Span&lt;TItem&gt; _items</c> + <c>ref int _count</c> (<c>24</c> bytes on 64-bit).
+/// Non-owning view; mutations (<see cref="Append()"/>, <see cref="Insert(int, in TItem)"/>, <see cref="Pop()"/>, <see cref="RemoveAt"/>, <see cref="Clear"/>) write directly through to the backing buffer and referenced counter.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [StructLayout(LayoutKind.Sequential)]

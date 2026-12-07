@@ -256,10 +256,21 @@ public class InlineUtf8CStringGeneratedTests
         largeBytes[5] = 0;
         Assert.Equal(5, MutablePlayerName.FromUtf8SpanTruncated(largeBytes).Length);
 
-        // InlineUtf8InterpolatedStringHandler: format specifiers, +/- alignment, Span<char>/Span<byte>, ISpanFormattable fallback, ICustomFormatter
-        Assert.True(name.TryWrite(CultureInfo.InvariantCulture, $"{0x2A:X4}|{"hi",4}|{"lo"u8,-4}|{new SpanOnlyFormattable(7)}", out var w));
-        Assert.Equal(19, w);
-        Assert.Equal("002A|  hi|lo  |S:07", name.ToString());
+        // InlineUtf8InterpolatedStringHandler: format specifiers, +/- alignment on string/Span<char>/Span<byte>, ISpanFormattable fallback, ICustomFormatter
+        string? alignedStr = "hi";
+        string? nullStr = null;
+        Assert.True(name.TryWrite(CultureInfo.InvariantCulture, $"{0x2A:X4}|{alignedStr,4}|{"lo"u8,-4}|{nullStr,2}|{new SpanOnlyFormattable(7)}", out var w));
+        Assert.Equal(22, w);
+        Assert.Equal("002A|  hi|lo  |  |S:07", name.ToString());
+
+        // Manual handler calls after overflow remain failed and do not append trailing fragments
+        var manualHandler = new SharpFFI.Primitives.Helpers.InlineUtf8InterpolatedStringHandler<MutablePlayerName>(0, 2, ref name, out var shouldAppend);
+        Assert.True(shouldAppend);
+        Assert.False(manualHandler.AppendFormatted(new string('Q', 40)));
+        Assert.False(manualHandler.AppendLiteral("tail"));
+        Assert.False(manualHandler.Complete(out var manualWritten));
+        Assert.Equal(0, manualWritten);
+        Assert.True(name.IsEmpty);
 
         Assert.True(name.TryWrite(new UpperCustomFormatProvider(), $"v={"abc"}", out var cw));
         Assert.Equal(5, cw);

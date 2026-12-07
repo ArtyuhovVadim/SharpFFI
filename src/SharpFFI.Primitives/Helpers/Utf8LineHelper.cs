@@ -178,9 +178,9 @@ internal static class Utf8LineHelper
             {
                 var v0 = Vector128.LoadUnsafe(ref start, (nuint)pos);
                 var asciiMask = (Vector128.Equals(v0, lfVec) | Vector128.Equals(v0, crVec) | Vector128.Equals(v0, ffVec)).ExtractMostSignificantBits();
-                var eqC2 = Vector128.Equals(v0, c2Vec);
-                var eqE2 = Vector128.Equals(v0, e2Vec);
-                var uniLeadMask = (eqC2 | eqE2).ExtractMostSignificantBits();
+                var c2Mask = Vector128.Equals(v0, c2Vec).ExtractMostSignificantBits();
+                var e2Mask = Vector128.Equals(v0, e2Vec).ExtractMostSignificantBits();
+                var uniLeadMask = c2Mask | e2Mask;
 
                 if ((asciiMask | uniLeadMask) == 0)
                 {
@@ -192,14 +192,15 @@ internal static class Utf8LineHelper
                 if (uniLeadMask != 0 && (asciiMask == 0 || BitOperations.TrailingZeroCount(uniLeadMask) < BitOperations.TrailingZeroCount(asciiMask)))
                 {
                     var v1 = Vector128.LoadUnsafe(ref start, (nuint)(pos + FirstLookaheadOffset));
-                    var uniMatch = eqC2 & Vector128.Equals(v1, nelTrailVec);
-                    if (eqE2 != Vector128<byte>.Zero)
+                    var uniMask = c2Mask & Vector128.Equals(v1, nelTrailVec).ExtractMostSignificantBits();
+                    if (e2Mask != 0)
                     {
                         var v2 = Vector128.LoadUnsafe(ref start, (nuint)(pos + SecondLookaheadOffset));
-                        uniMatch |= eqE2 & Vector128.Equals(v1, lsMidVec) & (Vector128.Equals(v2, lsTrailVec) | Vector128.Equals(v2, psTrailVec));
+                        var trailMask = (Vector128.Equals(v2, lsTrailVec) | Vector128.Equals(v2, psTrailVec)).ExtractMostSignificantBits();
+                        uniMask |= e2Mask & Vector128.Equals(v1, lsMidVec).ExtractMostSignificantBits() & trailMask;
                     }
 
-                    finalMask |= uniMatch.ExtractMostSignificantBits();
+                    finalMask |= uniMask;
                 }
 
                 if (finalMask == 0)

@@ -22,7 +22,7 @@ public abstract class TypeGenerator<TContext>(TypeGenerationSpec<TContext> spec)
                             return default;
 
                         var allowUnsafe = generatorContext.SemanticModel.Compilation.Options is CSharpCompilationOptions { AllowUnsafe: true };
-                        var target = TargetStructInfo.From(symbol, allowUnsafe);
+                        var target = TargetStructInfo.From(symbol, allowUnsafe, token);
                         var model = spec.CreateContext(generatorContext, target);
 
                         return spec.IsSemanticValid(generatorContext, in model, token) ? (IsValid: true, target.HintName, Context: model) : default;

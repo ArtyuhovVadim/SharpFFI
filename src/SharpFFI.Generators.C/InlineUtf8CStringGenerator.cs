@@ -73,7 +73,7 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
             [
                 """[DebuggerDisplay("{ToString(),raw}")]""",
                 "[StructLayout(LayoutKind.Sequential)]",
-                "[SkipLocalsInit]"
+                target.SkipLocalsInitAttribute
             ],
             typeHeader: $$"""
                 readonly unsafe partial struct {{name}} :
@@ -107,7 +107,7 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
             [
                 """[DebuggerDisplay("{ToString(),raw}")]""",
                 "[StructLayout(LayoutKind.Sequential)]",
-                "[SkipLocalsInit]"
+                target.SkipLocalsInitAttribute
             ],
             typeHeader: $$"""
                 unsafe partial struct {{name}} :

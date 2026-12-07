@@ -234,7 +234,7 @@ public class GeneratedTypesAndHandlesBenchmarks
         => ReadCountViaListInterfaceByRef(ref _filledGenIntList53);
 
     // =========================================================================
-    // 4. UTF-8 & UTF-16 View Projections on Generated [InlineList<byte/char>] & [InlineBuffer<byte>]
+    // 4. UTF-8 & UTF-16 View Projections on Generated [InlineList] & [InlineBuffer]
     // =========================================================================
 
     [Benchmark]

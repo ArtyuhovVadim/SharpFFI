@@ -16,17 +16,9 @@ namespace SharpFFI.Primitives.Utf16;
 /// Uses a caller-provided pinned or <c>stackalloc</c> buffer, falling back to unmanaged native memory if the buffer is insufficient.
 /// </summary>
 /// <remarks>
-/// <para>
 /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, stack-only <see langword="ref struct"/>):</b>
-/// <list type="bullet">
-/// <item><description><b>Fields:</b> <c>char* _pointer</c>, <c>int _length</c>, <c>bool _heapAllocated</c> (<c>16</c> bytes on 64-bit with trailing alignment padding).</description></item>
-/// <item><description><b>Target Buffer:</b> <c>(Length + 1) * sizeof(char)</c> contiguous bytes in caller-supplied <c>stackalloc</c>/pinned storage or <see cref="NativeMemory"/> fallback, always terminated by <c>'\0'</c>.</description></item>
-/// </list>
-/// </para>
-/// <para>
-/// Always dispose instances via <see langword="using"/> so any fallback unmanaged allocation is released when leaving the scope.
-/// Implicitly converts to <see cref="ReadOnlyUtf16CString"/> (<c>const char16_t*</c> / <c>LPCWSTR</c>) for passing directly to <see cref="LibraryImportAttribute"/> methods.
-/// </para>
+/// fields <c>char* _pointer</c>, <c>int _length</c>, <c>bool _heapAllocated</c> (<c>16</c> bytes on 64-bit) pointing to <c>(Length + 1) * sizeof(char)</c> null-terminated UTF-16 bytes in caller-supplied storage or <see cref="NativeMemory"/> fallback.
+/// Always dispose via <see langword="using"/>; implicitly converts to <see cref="ReadOnlyUtf16CString"/> (<c>const char16_t*</c> / <c>LPCWSTR</c>).
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [StructLayout(LayoutKind.Sequential)]

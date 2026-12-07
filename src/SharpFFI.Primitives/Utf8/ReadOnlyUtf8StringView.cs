@@ -13,16 +13,9 @@ namespace SharpFFI.Primitives.Utf8;
 /// Represents a read-only, stack-only view over a UTF-8 byte buffer.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, stack-only <see langword="ref struct"/>):</b>
-/// <list type="bullet">
-/// <item><description><b>Fields:</b> wraps a single <see cref="ReadOnlySpan{T}"/> (<c>ref readonly byte</c> interior pointer + <c>int Length</c>; <c>16</c> bytes on 64-bit).</description></item>
-/// <item><description><b>Interop note:</b> Not blittable across P/Invoke boundaries as a struct field; pin via <see langword="fixed"/> or pass <see cref="Span"/> directly to <see cref="LibraryImportAttribute"/>.</description></item>
-/// </list>
-/// </para>
-/// <para>
-/// Non-owning view; if initialized from a raw pointer into the managed GC heap, the target object must remain pinned for the entire lifetime of this view.
-/// </para>
+/// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, stack-only <see langword="ref struct"/>, non-blittable):</b>
+/// single <see cref="ReadOnlySpan{T}"/> field (<c>ref readonly byte</c> + <c>int Length</c>; <c>16</c> bytes on 64-bit).
+/// Pin via <see langword="fixed"/> or pass <see cref="Span"/> directly to <see cref="LibraryImportAttribute"/>; if created from a raw pointer into the GC heap, keep the target object pinned.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [StructLayout(LayoutKind.Sequential)]

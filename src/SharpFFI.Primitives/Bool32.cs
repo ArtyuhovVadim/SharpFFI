@@ -11,18 +11,9 @@ namespace SharpFFI.Primitives;
 /// Represents a 32-bit boolean value compatible with Win32 <c>BOOL</c> and C/C++ 4-byte boolean ABIs.
 /// </summary>
 /// <remarks>
-/// <para>
 /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable):</b>
-/// <list type="bullet">
-/// <item><description><b>Size / Alignment:</b> <c>4</c> bytes / <c>4</c> bytes (<c>sizeof(Bool32) == 4</c>).</description></item>
-/// <item><description><b>Fields:</b> <c>[0..4)</c> — <c>uint _value</c> (<c>0</c> = <see langword="false"/>, non-zero = <see langword="true"/>).</description></item>
-/// <item><description><b>C / C++ ABI equivalent:</b> Win32 <c>BOOL</c>, Vulkan <c>VkBool32</c>, <c>int32_t</c> / <c>uint32_t</c>.</description></item>
-/// </list>
-/// </para>
-/// <para>
-/// Passed directly by value, by reference, and via zero-copy <c>fixed</c> pinning of <see cref="Span{T}"/> in <see cref="LibraryImportAttribute"/> declarations (requires <see cref="DisableRuntimeMarshallingAttribute"/> on the consuming assembly).
-/// Any non-zero underlying 32-bit integer is treated as <see langword="true"/>: <see cref="Value"/> returns normalized <c>1</c> or <c>0</c>, while <see cref="RawValue"/> exposes the unnormalized 32-bit integer written by native code.
-/// </para>
+/// <c>sizeof == 4</c>, <c>alignof == 4</c>, single field <c>[0..4): uint _value</c> (C / C++ ABI equivalent: Win32 <c>BOOL</c>, Vulkan <c>VkBool32</c>, <c>uint32_t</c>).
+/// Any non-zero value is <see langword="true"/>: <see cref="Value"/> returns normalized <c>0</c> or <c>1</c>, while <see cref="RawValue"/> returns the raw 32-bit integer.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [StructLayout(LayoutKind.Sequential)]

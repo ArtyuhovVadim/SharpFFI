@@ -15,19 +15,9 @@ namespace SharpFFI.Primitives.Utf8;
 /// Represents an immutable, GC-managed, null-terminated UTF-8 string.
 /// </summary>
 /// <remarks>
-/// <para>
 /// <b>Memory layout (managed reference wrapper, non-blittable):</b>
-/// <list type="bullet">
-/// <item><description><b>Struct Size / Alignment:</b> <c>sizeof(nint)</c> (<c>8</c> bytes on 64-bit, <c>4</c> bytes on 32-bit) — wraps a single managed <c>byte[]?</c> reference.</description></item>
-/// <item><description><b>Backing Buffer:</b> GC-allocated <c>byte[Length + 1]</c> where <c>[0..Length)</c> holds UTF-8 payload bytes and <c>[Length]</c> is always <c>0</c> (<c>'\0'</c>).</description></item>
-/// <item><description><b>Native Marshalling (<see cref="Utf8StringMarshaller"/>):</b> Marshals to <c>const char*</c> on input via zero-copy <c>fixed</c> pinning (<c>O(1)</c>, <c>0 B</c> GC).</description></item>
-/// </list>
-/// </para>
-/// <para>
-/// For unmanaged strings returned from native functions, marshal as <see cref="ReadOnlyUtf8CString"/> or <see cref="Utf8CString"/>
-/// and call <see cref="ReadOnlyUtf8CString.ToUtf8String"/> when a managed copy is needed.
-/// A <see langword="default"/> instance behaves identically to <see cref="Empty"/>.
-/// </para>
+/// <c>sizeof == sizeof(nint)</c>, single <c>byte[]?</c> field referencing a GC-allocated <c>byte[Length + 1]</c> (<c>[0..Length)</c> UTF-8 bytes + <c>[Length] == 0</c>); <see langword="default"/> behaves identically to <see cref="Empty"/>.
+/// Marshals to <c>const char*</c> on input via <see cref="Utf8StringMarshaller"/> using zero-copy <c>fixed</c> pinning; for unmanaged return pointers, use <see cref="ReadOnlyUtf8CString"/> or <see cref="Utf8CString"/>.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [NativeMarshalling(typeof(Utf8StringMarshaller))]
