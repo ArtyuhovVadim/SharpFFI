@@ -102,6 +102,12 @@ public readonly unsafe struct ReadOnlyUtf8CString :
     public ReadOnlyUtf8StringView AsReadOnlyView() => ReadOnlyUtf8StringView.FromPointer(Pointer);
 
     /// <summary>
+    /// Returns this string's underlying address as a <see cref="ReadOnlyPtr{T}"/> of <see cref="byte"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtr<byte> AsReadOnlyPtr() => new(Pointer);
+
+    /// <summary>
     /// Returns an enumerator that iterates through the Unicode scalar values (<see cref="Rune"/>) decoded from this UTF-8 string.
     /// </summary>
     /// <returns>A <see cref="Utf8RuneEnumerator"/> for this string.</returns>

@@ -1,0 +1,312 @@
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Unicode;
+using SharpFFI.Primitives.Collections;
+using SharpFFI.Primitives.Utf16;
+using SharpFFI.Primitives.Utf8;
+
+namespace SharpFFI.Primitives.Tests;
+
+public static partial class PtrTests
+{
+    public struct Vec3
+    {
+        public float X;
+        public float Y;
+        public float Z;
+    }
+
+    // Compile-time verification that Ptr<T> and ReadOnlyPtr<T> (including Ptr<char> and Ptr<Vec3>)
+    // work directly in [LibraryImport] across value, ref, out, return, and Span<Ptr<T>> positions.
+    [LibraryImport("SharpFFI_MockNative")]
+    private static partial Ptr<Vec3> MockProcessVectors(
+        ReadOnlyPtr<Vec3> source,
+        Ptr<Vec3> destination,
+        ref Ptr<int> cursor,
+        out ReadOnlyPtr<char> wideOut,
+        Span<Ptr<int>> outputTable,
+        ReadOnlySpan<ReadOnlyPtr<byte>> inputChunks);
+
+    [LibraryImport("ucrtbase", EntryPoint = "memcpy")]
+    private static partial Ptr<int> UcrtMemCpy(Ptr<int> dest, ReadOnlyPtr<int> src, nuint byteCount);
+
+    [LibraryImport("ucrtbase", EntryPoint = "strtol")]
+    private static partial int UcrtStrTol(ReadOnlyPtr<byte> str, Span<Ptr<byte>> endPtr, int radix);
+
+    [LibraryImport("ucrtbase", EntryPoint = "wcstol")]
+    private static partial int UcrtWcsTol(ReadOnlyPtr<char> str, Span<Ptr<char>> endPtr, int radix);
+
+    [Fact]
+    public static void LayoutAndNullSemantics_MatchNativePointerAbi()
+    {
+        Assert.Equal(Unsafe.SizeOf<nint>(), Unsafe.SizeOf<Ptr<byte>>());
+        Assert.Equal(Unsafe.SizeOf<nint>(), Unsafe.SizeOf<Ptr<char>>());
+        Assert.Equal(Unsafe.SizeOf<nint>(), Unsafe.SizeOf<Ptr<Vec3>>());
+        Assert.Equal(Unsafe.SizeOf<nint>(), Unsafe.SizeOf<ReadOnlyPtr<byte>>());
+        Assert.Equal(Unsafe.SizeOf<nint>(), Unsafe.SizeOf<ReadOnlyPtr<char>>());
+        Assert.Equal(Unsafe.SizeOf<nint>(), Unsafe.SizeOf<ReadOnlyPtr<Vec3>>());
+
+        var nullMut = Ptr<int>.Null;
+        var nullRo = ReadOnlyPtr<int>.Null;
+
+        Assert.True(nullMut.IsNull);
+        Assert.True(nullRo.IsNull);
+        Assert.Equal(0, nullMut.Address);
+        Assert.Equal(0, nullRo.Address);
+        Assert.True(!nullMut);
+        Assert.True(!nullRo);
+        Assert.Equal(0, nullMut ? 1 : 0);
+        Assert.Equal(0, nullRo ? 1 : 0);
+        Assert.True(nullMut == nullRo);
+        Assert.True(nullRo == nullMut);
+        Assert.True(nullMut.AsSpan(0).IsEmpty);
+        Assert.True(nullMut.AsReadOnlySpan(0).IsEmpty);
+        Assert.True(nullRo.AsReadOnlySpan(0).IsEmpty);
+    }
+
+    [Fact]
+    public static unsafe void DereferenceIndexingArithmeticAndSafeCollections_WorkWithoutHeapAllocations()
+    {
+        Span<Vec3> storage = stackalloc Vec3[4];
+        storage[0] = new Vec3 { X = 1, Y = 2, Z = 3 };
+        storage[1] = new Vec3 { X = 4, Y = 5, Z = 6 };
+        storage[2] = new Vec3 { X = 7, Y = 8, Z = 9 };
+        storage[3] = new Vec3 { X = 10, Y = 11, Z = 12 };
+
+        fixed (Vec3* rawBase = storage)
+        {
+            Ptr<Vec3> basePtr = rawBase;
+            var inferredMut = Ptr.FromPointer(rawBase);
+            var inferredRo = ReadOnlyPtr.FromPointer(rawBase);
+
+            Assert.Equal(basePtr, inferredMut);
+            Assert.True(basePtr == inferredRo);
+            Assert.True(basePtr == rawBase);
+            Assert.True(rawBase == basePtr);
+            Assert.True(basePtr != (Vec3*)null);
+            Assert.True(inferredRo == rawBase);
+            Assert.True(inferredRo != (Vec3*)null);
+
+            Vec3* unwrapped = basePtr;
+            Assert.True(unwrapped == rawBase);
+            Assert.True(basePtr.ToPointer() == rawBase);
+            Assert.True(inferredRo.ToPointer() == rawBase);
+            Assert.Equal((nint)rawBase, basePtr.Address);
+
+            // Safe code helper consumes Ptr<T> and ReadOnlyPtr<T> inside generic InlineList & Dictionary without unsafe
+            ExerciseSafeGenericContainersAndMutation(basePtr, storage.Length);
+
+            Assert.Equal(99f, storage[0].X);
+            Assert.Equal(50f, storage[2].Y);
+
+            // Element pointer arithmetic (+, -, ++, --, ptrdiff_t)
+            var p2 = basePtr + 2;
+            var p2Alt = 2 + basePtr;
+            var p2Nint = basePtr + (nint)2;
+            var p2NintAlt = (nint)2 + basePtr;
+            Assert.Equal(p2, p2Alt);
+            Assert.Equal(p2, p2Nint);
+            Assert.Equal(p2, p2NintAlt);
+            Assert.Equal((nint)2, p2 - basePtr);
+            Assert.Equal((nint)(-2), basePtr - p2);
+
+            ReadOnlyPtr<Vec3> roBase = basePtr;
+            ReadOnlyPtr<Vec3> ro2 = roBase + 2;
+            Assert.Equal(ro2, 2 + roBase);
+            Assert.Equal(ro2, roBase + (nint)2);
+            Assert.Equal(ro2, (nint)2 + roBase);
+            Assert.Equal(roBase, ro2 - 2);
+            Assert.Equal(roBase, ro2 - (nint)2);
+            Assert.Equal((nint)2, ro2 - roBase);
+            Assert.Equal((nint)2, p2 - roBase);
+            Assert.Equal((nint)2, ro2 - basePtr);
+
+            var cursor = basePtr;
+            cursor++;
+            Assert.Equal(basePtr + 1, cursor);
+            cursor--;
+            Assert.Equal(basePtr, cursor);
+
+            var roCursor = roBase;
+            roCursor++;
+            Assert.Equal(roBase + 1, roCursor);
+            roCursor--;
+            Assert.Equal(roBase, roCursor);
+
+            // Byte-offset arithmetic & Cast<TOther>()
+            var yFloatPtr = (basePtr + 1).Cast<float>() + 1;
+            Assert.Equal(5f, yFloatPtr.Value);
+
+            var roZFloatPtr = (roBase + 1).Cast<float>() + 2;
+            Assert.Equal(6f, roZFloatPtr.Value);
+
+            var byteShifted = basePtr.AddByteOffset(Unsafe.SizeOf<Vec3>() * 3);
+            Assert.Equal(77f, byteShifted.Value.Z);
+            Assert.Equal(basePtr, byteShifted.SubtractByteOffset(Unsafe.SizeOf<Vec3>() * 3));
+
+            var roByteShifted = roBase.AddByteOffset(Unsafe.SizeOf<Vec3>() * 3);
+            Assert.Equal(77f, roByteShifted.Value.Z);
+            Assert.Equal(roBase, roByteShifted.SubtractByteOffset(Unsafe.SizeOf<Vec3>() * 3));
+        }
+    }
+
+    // Intentionally NOT marked unsafe: verifies clean safe-code ergonomics of Ptr<T> & ReadOnlyPtr<T>
+    private static void ExerciseSafeGenericContainersAndMutation(Ptr<Vec3> ptr, int count)
+    {
+        Assert.False(ptr.IsNull);
+        if (ptr)
+        {
+            ptr.Value.X = 99f;
+            ptr[2].Y = 50f;
+            ptr[(nint)3].Z = 77f;
+        }
+
+        ReadOnlyPtr<Vec3> ro = ptr;
+        Assert.Equal(99f, ro.Value.X);
+        Assert.Equal(50f, ro[2].Y);
+        Assert.Equal(77f, ro[(nint)3].Z);
+
+        InlineList<ReadOnlyPtr<Vec3>, InlineBuffer8<ReadOnlyPtr<Vec3>>> ptrList = default;
+        for (var i = 0; i < count; i++)
+            ptrList.Append(ro + i);
+
+        Assert.Equal(count, ptrList.Count);
+        Assert.Equal(50f, ptrList[2].Value.Y);
+
+        var dict = new Dictionary<ReadOnlyPtr<Vec3>, int>
+        {
+            [ro] = 100,
+            [ro + 2] = 200
+        };
+        Assert.Equal(200, dict[(ptr + 2).AsReadOnly()]);
+
+        var span = ptr.AsSpan(count);
+        Assert.Equal(77f, span[3].Z);
+        Assert.Equal(99f, ro.AsReadOnlySpan(count)[0].X);
+    }
+
+    [Fact]
+    public static void UnsignedAddressComparisonAndFormatting_HandleHighBitAddressesWithZeroAllocations()
+    {
+        // High-bit address has negative signed nint representation, but must sort AFTER low positive address
+        var low = Ptr<byte>.FromPointer(0x0000_1000);
+        var high = Ptr<byte>.FromPointer(unchecked((nint)0xFFFF_0000_0000_0000UL));
+        ReadOnlyPtr<byte> roLow = low;
+        ReadOnlyPtr<byte> roHigh = high;
+
+        Assert.True(low < high);
+        Assert.True(high > low);
+        Assert.True(low <= roLow);
+        Assert.True(high >= roLow);
+        Assert.True(roLow < roHigh);
+        Assert.True(roHigh > roLow);
+        Assert.True(low.CompareTo(high) < 0);
+        Assert.True(high.CompareTo(low) > 0);
+        Assert.True(low.CompareTo(roHigh) < 0);
+        Assert.True(roHigh.CompareTo(low) > 0);
+
+        // Object Equals & CompareTo symmetry across Ptr<T> and ReadOnlyPtr<T>
+        Assert.True(low.Equals((object)roLow));
+        Assert.True(roLow.Equals((object)low));
+        Assert.False(low.Equals((object)"invalid"));
+        Assert.Equal(roLow.GetHashCode(), low.GetHashCode());
+        Assert.Equal(0, low.CompareTo((object)roLow));
+        Assert.Equal(0, roLow.CompareTo((object)low));
+        Assert.True(low.CompareTo((object?)null) > 0);
+        Assert.True(roLow.CompareTo((object?)null) > 0);
+        Assert.Throws<ArgumentException>(() => low.CompareTo("invalid"));
+        Assert.Throws<ArgumentException>(() => roLow.CompareTo("invalid"));
+
+        var arr = new[] { high, Ptr<byte>.Null, low };
+        Array.Sort(arr);
+        Assert.Equal([Ptr<byte>.Null, low, high], arr);
+
+        // Formatting: default "0x..." and custom format specifiers
+        var sample = Ptr<int>.FromPointer(0x1A2B3C);
+        ReadOnlyPtr<int> roSample = sample;
+        Assert.Equal("0x0", Ptr<int>.Null.ToString());
+        Assert.Equal("0x0", ReadOnlyPtr<int>.Null.ToString());
+        Assert.Equal("0x1A2B3C", sample.ToString());
+        Assert.Equal("0x1A2B3C", roSample.ToString());
+        Assert.Equal("001a2b3c", sample.ToString("x8", CultureInfo.InvariantCulture));
+        Assert.Equal("001a2b3c", roSample.ToString("x8", CultureInfo.InvariantCulture));
+
+        // Zero-allocation TryFormat (UTF-16 & UTF-8)
+        _ = RunZeroAllocFormatting(sample, roSample); // warmup
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var ok = RunZeroAllocFormatting(sample, roSample);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(ok);
+        Assert.Equal(0L, allocated);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool RunZeroAllocFormatting(Ptr<int> mut, ReadOnlyPtr<int> ro)
+    {
+        Span<char> chars = stackalloc char[32];
+        Span<byte> utf8 = stackalloc byte[32];
+
+        if (!mut.TryFormat(chars, out var cw) || !chars[..cw].SequenceEqual("0x1A2B3C"))
+            return false;
+        if (!ro.TryFormat(utf8, out var bw) || !utf8[..bw].SequenceEqual("0x1A2B3C"u8))
+            return false;
+        if (mut.TryFormat(chars[..3], out _) || ro.TryFormat(utf8[..3], out _))
+            return false;
+
+        return true;
+    }
+
+    [Fact]
+    public static unsafe void StringBridgesAndLibraryImport_RoundtripAndMutatePtrSpansInPlace()
+    {
+        using var native8 = NativeUtf8CString.FromString("4567_tail");
+        using var native16 = NativeUtf16CString.FromString("8910_wide");
+
+        // CString <-> Ptr<byte> / Ptr<char> bridges
+        Utf8CString mut8 = Utf8CString.FromPointer(native8.Pointer);
+        ReadOnlyUtf8CString ro8 = native8;
+        Assert.Equal("4567_tail", mut8.AsPtr().AsUtf8CString().ToString());
+        Assert.Equal("4567_tail", mut8.AsPtr().AsReadOnlyUtf8CString().ToString());
+        Assert.Equal("4567_tail", ro8.AsReadOnlyPtr().AsReadOnlyUtf8CString().ToString());
+        Assert.Equal("4567", mut8.AsPtr().AsUtf8View(4).ToString());
+        Assert.Equal("4567", mut8.AsPtr().AsReadOnlyUtf8View(4).ToString());
+        Assert.Equal("4567", ro8.AsReadOnlyPtr().AsReadOnlyUtf8View(4).ToString());
+
+        Utf16CString mut16 = Utf16CString.FromPointer(native16.Pointer);
+        ReadOnlyUtf16CString ro16 = native16;
+        Assert.Equal("8910_wide", mut16.AsPtr().AsUtf16CString().ToString());
+        Assert.Equal("8910_wide", mut16.AsPtr().AsReadOnlyUtf16CString().ToString());
+        Assert.Equal("8910_wide", ro16.AsReadOnlyPtr().AsReadOnlyUtf16CString().ToString());
+        Assert.Equal("8910", mut16.AsPtr().AsUtf16View(4).ToString());
+        Assert.Equal("8910", mut16.AsPtr().AsReadOnlyUtf16View(4).ToString());
+        Assert.Equal("8910", ro16.AsReadOnlyPtr().AsReadOnlyUtf16View(4).ToString());
+
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        // End-to-end [LibraryImport] with Ptr<int> / ReadOnlyPtr<int>
+        Span<int> src = [11, 22, 33, 44];
+        Span<int> dst = stackalloc int[4];
+        fixed (int* pSrc = src)
+        fixed (int* pDst = dst)
+        {
+            var ret = UcrtMemCpy(pDst, pSrc, (nuint)(src.Length * sizeof(int)));
+            Assert.True(ret == pDst);
+            Assert.True(dst.SequenceEqual(src));
+        }
+
+        // Zero-copy in-place Span<Ptr<byte>> and Span<Ptr<char>> mutation across [LibraryImport]
+        Span<Ptr<byte>> end8 = stackalloc Ptr<byte>[1];
+        Assert.Equal(4567, UcrtStrTol(ro8.AsReadOnlyPtr(), end8, 10));
+        Assert.False(end8[0].IsNull);
+        Assert.Equal("_tail", end8[0].AsReadOnlyUtf8CString().ToString());
+
+        Span<Ptr<char>> end16 = stackalloc Ptr<char>[1];
+        Assert.Equal(8910, UcrtWcsTol(ro16.AsReadOnlyPtr(), end16, 10));
+        Assert.False(end16[0].IsNull);
+        Assert.Equal("_wide", end16[0].AsReadOnlyUtf16CString().ToString());
+    }
+}

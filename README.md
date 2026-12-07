@@ -12,7 +12,7 @@
 ## Ключевые возможности
 
 * 🚀 **Zero-Allocation работа с памятью и форматирование**: прямая проекция буферов в `Span<T>` / `StringView` / `InlineListView<T>`, реализация `ISpanFormattable` и `IUtf8SpanFormattable` (включая `ref struct`) и безаллокационная интерполяция `TryWrite($"...")`.
-* 🔌 **Нативная интеграция с `[LibraryImport]`**: кастомные маршаллеры для управляемой `Utf8String` (zero-copy `fixed` пиннинг за `O(1)`) и `NativeUtf8CString` / `NativeUtf16CString` (защита `GC.KeepAlive` + zero-copy `ElementIn`), а также прямая передача blittable-структур (`Utf8CString`, `Utf16CString`, `Bool8`, `Bool32`, `[Handle]`, `[InlineBuffer]`, `[InlineList]`) без прослоек маршалинга и с zero-copy пиннингом `Span<T>` (при `[assembly: DisableRuntimeMarshalling]`).
+* 🔌 **Нативная интеграция с `[LibraryImport]`**: кастомные маршаллеры для управляемой `Utf8String` (zero-copy `fixed` пиннинг за `O(1)`) и `NativeUtf8CString` / `NativeUtf16CString` (защита `GC.KeepAlive` + zero-copy `ElementIn`), а также прямая передача blittable-структур (`Ptr<T>`, `ReadOnlyPtr<T>`, `Utf8CString`, `Utf16CString`, `Bool8`, `Bool32`, `[Handle]`, `[InlineBuffer]`, `[InlineList]`) без прослоек маршалинга и с zero-copy пиннингом `Span<T>` (при `[assembly: DisableRuntimeMarshalling]`).
 * 🛡️ **Безопасность времени жизни и NativeAOT**: защита от висячих ссылок на стек (`CS8352`), строгие правила аллокаций при конвертации типов и полная совместимость с Trimming / NativeAOT (`IsAotCompatible`, `IsTrimmable`).
 * ⚡ **Инкрементальные генераторы и анализаторы Roslyn**: мгновенная кодогенерация с `O(1)` кэшированием в IDE, проверки `FFI0001`–`FFI0007` на этапе компиляции и автоисправления CodeFix.
 * 📦 **Единая система примитивов и инлайн-типов**: строки UTF-8 и UTF-16 со сквозным транскодированием без промежуточного `string`, инлайн-буферы и инлайн-списки без аллокаций, типизированные дескрипторы и ABI-совместимые булевы типы.
@@ -132,6 +132,7 @@ if (tex)
 
 ### 5. Примитивы и `[LibraryImport]` в `SharpFFI.Primitives`
 
+* **`Ptr<T>` и `ReadOnlyPtr<T>` (`where T : unmanaged`)**: blittable-обёртки над `T*` и `const T*` для generic-контейнеров, `Span<Ptr<T>>` и safe-кода (`Value`, индексаторы, адресная арифметика, `AsSpan` и композиция `Ptr<WindowHandle>` для `T**`).
 * **`Utf8String`**: неизменяемая нуль-терминированная UTF-8 строка в куче GC размером в одну ссылку (`byte[Length + 1]`). Передаётся во входные параметры `[LibraryImport]` через zero-copy пиннинг без копирования и без `Dispose()`, поддерживает `.ToUtf8String()` со всех UTF-8 и UTF-16 примитивов.
 * **`Utf8StringView` / `Utf16StringView` (+ `ReadOnly*`)**: `ref struct` представления с полным набором методов `MemoryExtensions` (`IndexOf*`, `Contains*`, `StartsWith` / `EndsWith`, `Trim*`, `Split*`, `EnumerateLines`, `ToUpper*` / `ToLower*`, `Replace*`, `TryWrite`).
 * **`Utf8CString` / `ReadOnlyUtf8CString` и `Utf16CString` / `ReadOnlyUtf16CString`**: blittable невладеющие обёртки над `char*` / `wchar_t*` для прямой передачи, возврата и in-place пиннинга `Span<T>` в `[LibraryImport]`.

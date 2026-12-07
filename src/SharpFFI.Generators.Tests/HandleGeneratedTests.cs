@@ -4,6 +4,8 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Unicode;
 using SharpFFI.Annotations;
+using SharpFFI.Primitives;
+using SharpFFI.Primitives.Collections;
 
 namespace SharpFFI.Generators.Tests;
 
@@ -44,9 +46,14 @@ internal static partial class NativeGraphicsApi
         public readonly partial struct ComputePipeline;
     }
 
-    // Compile-time verification that generated handles are blittable in [LibraryImport]
+    // Compile-time verification that generated handles and Ptr<THandle> are blittable in [LibraryImport]
     [LibraryImport("SharpFFI_MockNative")]
-    internal static partial WindowHandle MockCreateWindow(GlTexture texture, Pipelines.ComputePipeline pipeline);
+    internal static partial WindowHandle MockCreateWindow(
+        GlTexture texture,
+        Pipelines.ComputePipeline pipeline,
+        Ptr<WindowHandle> outWindows,
+        ReadOnlyPtr<GlTexture> inputTextures,
+        Span<Ptr<WindowHandle>> windowPtrTable);
 }
 
 public class HandleGeneratedTests
@@ -192,5 +199,24 @@ public class HandleGeneratedTests
         Span<byte> utf8 = stackalloc byte[32];
         Assert.True(s1.TryFormat(utf8, out var written));
         Assert.Equal("ScopedRefHandle(0xBEEF)", Encoding.UTF8.GetString(utf8[..written]));
+    }
+
+    [Fact]
+    public unsafe void PtrComposition_SupportsDoublePointerHandleTablesInSafeContainers()
+    {
+        // Ptr<WindowHandle> (GLFWwindow**) inside generic InlineList without unsafe in consumer logic
+        Span<WindowHandle> nativeWindows = [new WindowHandle(0x100), new WindowHandle(0x200), WindowHandle.Null];
+        fixed (WindowHandle* rawWindows = nativeWindows)
+        {
+            Ptr<WindowHandle> windowsOut = rawWindows;
+            Assert.True(windowsOut ? true : false);
+            Assert.Equal(new WindowHandle(0x100), windowsOut[0]);
+            Assert.Equal(new WindowHandle(0x200), (windowsOut + 1).Value);
+            Assert.True(windowsOut[2].IsNull);
+
+            InlineList<Ptr<WindowHandle>, InlineBuffer4<Ptr<WindowHandle>>> table = new([windowsOut, windowsOut + 1]);
+            Assert.Equal(2, table.Count);
+            Assert.Equal((nint)0x200, table[1].Value.Handle);
+        }
     }
 }

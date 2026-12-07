@@ -115,6 +115,18 @@ public readonly unsafe struct Utf16CString :
     public ReadOnlyUtf16StringView AsReadOnlyView() => ReadOnlyUtf16StringView.FromPointer(Pointer);
 
     /// <summary>
+    /// Returns this string's underlying address as a mutable <see cref="Ptr{T}"/> of <see cref="char"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Ptr<char> AsPtr() => new(Pointer);
+
+    /// <summary>
+    /// Returns this string's underlying address as a <see cref="ReadOnlyPtr{T}"/> of <see cref="char"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtr<char> AsReadOnlyPtr() => new(Pointer);
+
+    /// <summary>
     /// Returns an enumerator that iterates through the Unicode scalar values (<see cref="Rune"/>) decoded from this UTF-16 string.
     /// </summary>
     /// <returns>A <see cref="Utf16RuneEnumerator"/> for this string.</returns>
