@@ -63,7 +63,8 @@ public class Bool32Tests
         ref var b32Unnormalized2 = ref Unsafe.As<uint, Bool32>(ref raw32_2);
 
         // Act & Assert
-        b32Unnormalized.Value.ShouldBe(100u);
+        b32Unnormalized.RawValue.ShouldBe(100u);
+        b32Unnormalized.Value.ShouldBe(1u);
         b32Unnormalized.ShouldBe(b32Canonical);
         b32Unnormalized2.ShouldBe(b32Canonical);
         b32Unnormalized.GetHashCode().ShouldBe(1);

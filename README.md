@@ -12,7 +12,7 @@
 ## Ключевые возможности
 
 * 🚀 **Zero-Allocation работа с памятью и форматирование**: прямая проекция буферов в `Span<T>` / `StringView` / `InlineListView<T>`, реализация `ISpanFormattable` и `IUtf8SpanFormattable` (включая `ref struct`) и безаллокационная интерполяция `TryWrite($"...")`.
-* 🔌 **Нативная интеграция с `[LibraryImport]`**: кастомные маршаллеры для управляемой `Utf8String` (zero-copy `fixed` пиннинг за `O(1)`), нативных `NativeUtf8CString` / `NativeUtf16CString` (защита `GC.KeepAlive` + zero-copy `ElementIn`), невладеющих `Utf8CString` / `Utf16CString` и булевых `Bool8` / `Bool32`.
+* 🔌 **Нативная интеграция с `[LibraryImport]`**: кастомные маршаллеры для управляемой `Utf8String` (zero-copy `fixed` пиннинг за `O(1)`) и `NativeUtf8CString` / `NativeUtf16CString` (защита `GC.KeepAlive` + zero-copy `ElementIn`), а также прямая передача blittable-структур (`Utf8CString`, `Utf16CString`, `Bool8`, `Bool32`, `[Handle]`, `[InlineBuffer]`, `[InlineList]`) без прослоек маршалинга и с zero-copy пиннингом `Span<T>` (при `[assembly: DisableRuntimeMarshalling]`).
 * 🛡️ **Безопасность времени жизни и NativeAOT**: защита от висячих ссылок на стек (`CS8352`), строгие правила аллокаций при конвертации типов и полная совместимость с Trimming / NativeAOT (`IsAotCompatible`, `IsTrimmable`).
 * ⚡ **Инкрементальные генераторы и анализаторы Roslyn**: мгновенная кодогенерация с `O(1)` кэшированием в IDE, проверки `FFI0001`–`FFI0007` на этапе компиляции и автоисправления CodeFix.
 * 📦 **Единая система примитивов и инлайн-типов**: строки UTF-8 и UTF-16 со сквозным транскодированием без промежуточного `string`, инлайн-буферы и инлайн-списки без аллокаций, типизированные дескрипторы и ABI-совместимые булевы типы.
@@ -70,9 +70,9 @@ PlayerTag tag = default;
 tag.TryWrite($"Player_{42}", out var written); // пишет сразу в инлайн-буфер с '\0'
 ```
 
-### 2. Инлайн-буферы фиксированного размера (`[InlineBuffer]` и `[InlineBuffer<T>]`)
+### 2. Инлайн-буферы фиксированного размера (`[InlineBuffer]`)
 
-Генерируют фиксированный буфер на базе `[InlineArray(length)]` и интерфейса `IInlineBuffer<TSelf, T>` (как generic, так и blittable варианты под конкретный тип элемента, включая `AsUtf8View` / `AsUtf16View` для `byte` и `char`):
+Генерирует обобщённый фиксированный буфер на базе `[InlineArray(length)]` и интерфейса `IInlineBuffer<TSelf, T>` (закрытые специализации blittable в `[LibraryImport]`, а для `<byte>` и `<char>` доступны `AsUtf8View` / `AsReadOnlyUtf8View` и `AsUtf16View` / `AsReadOnlyUtf16View`):
 
 ```csharp
 using SharpFFI.Annotations;
@@ -81,10 +81,7 @@ using SharpFFI.Primitives.Collections;
 [InlineBuffer(12)]
 public partial struct CustomBuffer12<T>;
 
-[InlineBuffer<byte>(12)]
-public partial struct Padding12;
-
-Padding12 pad = Padding12.FromSpan("HDR"u8);
+CustomBuffer12<byte> pad = CustomBuffer12<byte>.FromSpan("HDR"u8);
 var headerView = pad.AsReadOnlyUtf8View()[..3];
 
 CustomBuffer12<int> buf = default;
@@ -92,9 +89,9 @@ buf.Fill(42);
 var list = InlineList<int, CustomBuffer12<int>>.FromSpan([1, 2, 3]);
 ```
 
-### 3. Инлайн-списки фиксированной ёмкости (`[InlineList]` и `[InlineList<T>]`)
+### 3. Инлайн-списки фиксированной ёмкости (`[InlineList]`)
 
-Генерируют zero-allocation список с полным паритетом API с `InlineList<T, TBuffer>`, интерфейсом `IInlineList<TSelf, T>` и проекцией в универсальный `InlineListView<T>` (не-дженерик `[InlineList<T>]` полностью blittable для `[LibraryImport]`):
+Генерирует компактный тонкий фасад над `InlineList<T, TBuffer>` с однопараметрической записью `ArrayVec<T>`, интерфейсом `IInlineList<TSelf, T>` и проекцией в универсальный `InlineListView<T>`:
 
 ```csharp
 using SharpFFI.Annotations;
@@ -102,9 +99,6 @@ using SharpFFI.Primitives.Collections;
 
 [InlineList(32)]
 public partial struct ArrayVec<T>;
-
-[InlineList<uint>(8)]
-public partial struct ActiveShaders;
 
 var list = ArrayVec<int>.FromSpan([42, 100]);
 InlineListView<int> view = list.AsView();
@@ -140,7 +134,7 @@ if (tex)
 
 * **`Utf8String`**: неизменяемая нуль-терминированная UTF-8 строка в куче GC размером в одну ссылку (`byte[Length + 1]`). Передаётся во входные параметры `[LibraryImport]` через zero-copy пиннинг без копирования и без `Dispose()`, поддерживает `.ToUtf8String()` со всех UTF-8 и UTF-16 примитивов.
 * **`Utf8StringView` / `Utf16StringView` (+ `ReadOnly*`)**: `ref struct` представления с полным набором методов `MemoryExtensions` (`IndexOf*`, `Contains*`, `StartsWith` / `EndsWith`, `Trim*`, `Split*`, `EnumerateLines`, `ToUpper*` / `ToLower*`, `Replace*`, `TryWrite`).
-* **`Utf8CString` / `ReadOnlyUtf8CString` и `Utf16CString` / `ReadOnlyUtf16CString`**: невладеющие обёртки над `char*` / `wchar_t*` с `[NativeMarshalling]` для прямой передачи и возврата в `[LibraryImport]`.
+* **`Utf8CString` / `ReadOnlyUtf8CString` и `Utf16CString` / `ReadOnlyUtf16CString`**: blittable невладеющие обёртки над `char*` / `wchar_t*` для прямой передачи, возврата и in-place пиннинга `Span<T>` в `[LibraryImport]`.
 * **`NativeUtf8CString` / `NativeUtf16CString`**: строки со стабильным адресом в `NativeMemory` (`IDisposable`) для долгоживущих структур и асинхронного FFI, умеющие создаваться из спанов, указателей и C-строк обеих кодировок.
 * **`Utf8ScopedCString` / `Utf16ScopedCString`**: одноразовый маршалинг (включая перекрёстное транскодирование `char*` ↔ `wchar_t*`) в буфер `stackalloc` с автоматическим fallback в `NativeMemory` при переполнении.
 * **`InlineList<T, TBuffer>` и `InlineListView<T>`**: безаллокационный список с раскладкой `{ int _count; TBuffer _buffer; }` и универсальная `ref struct` вьюшка поверх `InlineList`, `stackalloc`, массивов и C/C++ структур (`Span<T>` + `ref int` / `ref uint`):

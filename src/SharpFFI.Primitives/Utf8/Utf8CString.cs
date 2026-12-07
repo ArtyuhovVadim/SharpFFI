@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.Marshalling;
 using System.Text;
 
 namespace SharpFFI.Primitives.Utf8;
@@ -11,14 +10,13 @@ namespace SharpFFI.Primitives.Utf8;
 /// Represents a non-owning pointer wrapper for a null-terminated UTF-8 string (<c>char*</c>).
 /// </summary>
 /// <remarks>
-/// This struct does not own or manage the lifetime of the underlying memory.
-/// In <see cref="LibraryImportAttribute"/> declarations, <see cref="Utf8CStringMarshaller"/> marshals this type as a zero-overhead raw pointer pass-through without copying or freeing memory.
+/// This struct is a pointer-sized blittable value type and does not own or manage the lifetime of the underlying memory.
+/// In <see cref="LibraryImportAttribute"/> declarations (with <see cref="DisableRuntimeMarshallingAttribute"/> enabled on the consuming assembly), it is passed directly as a raw pointer with zero marshalling overhead and supports zero-copy <c>fixed</c> pinning in <see cref="Span{T}"/>.
 /// When pointing to memory on the managed GC heap, the target object must remain pinned for the entire lifetime of this instance.
 /// If the target memory is relocated by the garbage collector or deallocated, accessing this instance causes undefined behavior or memory corruption.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [StructLayout(LayoutKind.Sequential)]
-[NativeMarshalling(typeof(Utf8CStringMarshaller))]
 public readonly unsafe struct Utf8CString :
     IEquatable<Utf8CString>,
     IEquatable<ReadOnlyUtf8CString>,

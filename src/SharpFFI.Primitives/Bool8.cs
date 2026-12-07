@@ -3,21 +3,19 @@ using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.Marshalling;
 using SharpFFI.Primitives.Helpers;
 
 namespace SharpFFI.Primitives;
 
 /// <summary>
-/// Represents an 8-bit boolean value compatible with C <c>bool</c> / <c>_Bool</c> and C++ <c>bool</c> ABIs.
+/// Represents an 8-bit boolean value compatible with C99 <c>_Bool</c> and C++ <c>bool</c> ABIs.
 /// </summary>
 /// <remarks>
-/// Occupies 1 byte in memory. Any non-zero underlying byte value is treated as <see langword="true"/>,
-/// and marshalling via <see cref="Bool8Marshaller"/> in <see cref="LibraryImportAttribute"/> signatures normalizes non-zero unmanaged values to <c>1</c>.
+/// Occupies 1 byte in memory (<see cref="LayoutKind.Sequential"/>) and is passed directly without custom marshalling in <see cref="LibraryImportAttribute"/> declarations (with <see cref="DisableRuntimeMarshallingAttribute"/> enabled on the consuming assembly), enabling zero-copy <c>fixed</c> pinning of <see cref="Span{T}"/>.
+/// All managed constructors normalize non-zero inputs to <c>1</c> (<see cref="Value"/> is always <c>0</c> or <c>1</c>). Note that C99 <c>_Bool</c> and C++ <c>bool</c> psABI rules require strict <c>{0, 1}</c> byte representations when passing values into native code; raw unnormalized memory (<c>2..255</c>) can be inspected via <see cref="RawValue"/>.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [StructLayout(LayoutKind.Sequential)]
-[NativeMarshalling(typeof(Bool8Marshaller))]
 public readonly struct Bool8 :
     IEquatable<Bool8>,
     IComparable<Bool8>,
@@ -38,17 +36,32 @@ public readonly struct Bool8 :
     /// </summary>
     public static Bool8 True => new(true);
 
+    private readonly byte _value;
+
     /// <summary>
-    /// Gets the underlying 8-bit value (1 for <see langword="true"/>, 0 for <see langword="false"/>).
+    /// Gets the normalized 8-bit boolean value (<c>1</c> for <see langword="true"/>, <c>0</c> for <see langword="false"/>).
     /// </summary>
-    public readonly byte Value;
+    public byte Value
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _value != 0 ? (byte)1 : (byte)0;
+    }
+
+    /// <summary>
+    /// Gets the raw underlying 8-bit value stored in memory without normalization.
+    /// </summary>
+    public byte RawValue
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _value;
+    }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Bool8"/> struct from a managed <see cref="bool"/>.
     /// </summary>
     /// <param name="value">The boolean value.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Bool8(bool value) => Value = value ? (byte)1 : (byte)0;
+    public Bool8(bool value) => _value = value ? (byte)1 : (byte)0;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Bool8"/> struct from a raw unsigned byte value.
@@ -56,7 +69,7 @@ public readonly struct Bool8 :
     /// </summary>
     /// <param name="value">The byte value to convert.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Bool8(byte value) => Value = value != 0 ? (byte)1 : (byte)0;
+    public Bool8(byte value) => _value = value != 0 ? (byte)1 : (byte)0;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Bool8"/> struct from a raw signed byte value.
@@ -64,14 +77,14 @@ public readonly struct Bool8 :
     /// </summary>
     /// <param name="value">The signed byte value to convert.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Bool8(sbyte value) => Value = value != 0 ? (byte)1 : (byte)0;
+    public Bool8(sbyte value) => _value = value != 0 ? (byte)1 : (byte)0;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Bool8"/> struct from a <see cref="Bool32"/> value.
     /// </summary>
     /// <param name="value">The 32-bit boolean value to convert.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Bool8(Bool32 value) => Value = value.Value != 0 ? (byte)1 : (byte)0;
+    public Bool8(Bool32 value) => _value = value.RawValue != 0 ? (byte)1 : (byte)0;
 
     /// <summary>
     /// Indicates whether the current instance is equal to another <see cref="Bool8"/>.
@@ -79,7 +92,7 @@ public readonly struct Bool8 :
     /// <param name="other">A <see cref="Bool8"/> to compare with this instance.</param>
     /// <returns><see langword="true"/> if both instances represent the same truth value; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(Bool8 other) => Value != 0 == (other.Value != 0);
+    public bool Equals(Bool8 other) => (_value != 0) == (other._value != 0);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -87,11 +100,11 @@ public readonly struct Bool8 :
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override int GetHashCode() => Value != 0 ? 1 : 0;
+    public override int GetHashCode() => _value != 0 ? 1 : 0;
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override string ToString() => Value != 0 ? bool.TrueString : bool.FalseString;
+    public override string ToString() => _value != 0 ? bool.TrueString : bool.FalseString;
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -104,7 +117,7 @@ public readonly struct Bool8 :
     /// <param name="charsWritten">When this method returns, contains the number of characters that were written in <paramref name="destination"/>.</param>
     /// <returns><see langword="true"/> if the formatting was successful; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool TryFormat(Span<char> destination, out int charsWritten) => (Value != 0).TryFormat(destination, out charsWritten);
+    public bool TryFormat(Span<char> destination, out int charsWritten) => (_value != 0).TryFormat(destination, out charsWritten);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -118,7 +131,7 @@ public readonly struct Bool8 :
     /// <returns><see langword="true"/> if the formatting was successful; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten)
-        => BoolFormatHelper.TryFormatUtf8(Value != 0, utf8Destination, out bytesWritten);
+        => BoolFormatHelper.TryFormatUtf8(_value != 0, utf8Destination, out bytesWritten);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -230,7 +243,7 @@ public readonly struct Bool8 :
     /// <param name="other">A <see cref="Bool8"/> to compare with this instance.</param>
     /// <returns>A signed number indicating the relative order (<c>false &lt; true</c>).</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int CompareTo(Bool8 other) => (Value != 0 ? 1 : 0) - (other.Value != 0 ? 1 : 0);
+    public int CompareTo(Bool8 other) => (_value != 0 ? 1 : 0) - (other._value != 0 ? 1 : 0);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -250,7 +263,7 @@ public readonly struct Bool8 :
     /// Implicitly converts a <see cref="Bool8"/> to a managed <see cref="bool"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static implicit operator bool(Bool8 value) => value.Value != 0;
+    public static implicit operator bool(Bool8 value) => value._value != 0;
 
     /// <summary>
     /// Implicitly converts a managed <see cref="bool"/> to a <see cref="Bool8"/>.
@@ -262,7 +275,7 @@ public readonly struct Bool8 :
     /// Computes the logical NOT of the specified <see cref="Bool8"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator !(Bool8 value) => value.Value == 0;
+    public static bool operator !(Bool8 value) => value._value == 0;
 
     /// <summary>
     /// Determines whether two <see cref="Bool8"/> instances have the same value.
@@ -280,35 +293,35 @@ public readonly struct Bool8 :
     /// Determines whether one <see cref="Bool8"/> is strictly less than another (<c>false &lt; true</c>).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator <(Bool8 left, Bool8 right) => (left.Value != 0 ? 1 : 0) < (right.Value != 0 ? 1 : 0);
+    public static bool operator <(Bool8 left, Bool8 right) => (left._value != 0 ? 1 : 0) < (right._value != 0 ? 1 : 0);
 
     /// <summary>
     /// Determines whether one <see cref="Bool8"/> is strictly greater than another.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator >(Bool8 left, Bool8 right) => (left.Value != 0 ? 1 : 0) > (right.Value != 0 ? 1 : 0);
+    public static bool operator >(Bool8 left, Bool8 right) => (left._value != 0 ? 1 : 0) > (right._value != 0 ? 1 : 0);
 
     /// <summary>
     /// Determines whether one <see cref="Bool8"/> is less than or equal to another.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator <=(Bool8 left, Bool8 right) => (left.Value != 0 ? 1 : 0) <= (right.Value != 0 ? 1 : 0);
+    public static bool operator <=(Bool8 left, Bool8 right) => (left._value != 0 ? 1 : 0) <= (right._value != 0 ? 1 : 0);
 
     /// <summary>
     /// Determines whether one <see cref="Bool8"/> is greater than or equal to another.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator >=(Bool8 left, Bool8 right) => (left.Value != 0 ? 1 : 0) >= (right.Value != 0 ? 1 : 0);
+    public static bool operator >=(Bool8 left, Bool8 right) => (left._value != 0 ? 1 : 0) >= (right._value != 0 ? 1 : 0);
 
     /// <summary>
     /// Determines whether the <see cref="Bool8"/> evaluates to <see langword="true"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator true(Bool8 value) => value.Value != 0;
+    public static bool operator true(Bool8 value) => value._value != 0;
 
     /// <summary>
     /// Determines whether the <see cref="Bool8"/> evaluates to <see langword="false"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator false(Bool8 value) => value.Value == 0;
+    public static bool operator false(Bool8 value) => value._value == 0;
 }

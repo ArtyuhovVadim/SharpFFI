@@ -18,13 +18,10 @@ public class InlineListAnalyzerTests
 
             [InlineList(8)]
             public partial struct TooManyTypeParamsList<T1, T2>;
-
-            [InlineList<int>(8)]
-            public partial struct UnexpectedGenericConcreteList<T>;
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
-        diagnostics.Length.ShouldBe(3);
+        diagnostics.Length.ShouldBe(2);
         diagnostics.ShouldAllBe(static d => d.Id == "FFI0006");
 
         RunGenerators(source, new InlineListGenerator()).GeneratedTrees.ShouldBeEmpty();
@@ -38,16 +35,17 @@ public class InlineListAnalyzerTests
 
             namespace TestNs;
 
-            [InlineList<int>(8)]
-            public readonly partial struct ReadOnlyIntList;
+            [InlineList(8)]
+            public readonly partial struct ReadOnlyGenericList<T>;
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
         var diag = diagnostics.ShouldHaveSingleItem();
         diag.Id.ShouldBe("FFI0002");
+        diag.GetMessage().ShouldContain("readonly");
 
         var fixedSource = await ApplyCodeFixAsync(source, diag);
-        fixedSource.ShouldContain("public partial struct ReadOnlyIntList;");
+        fixedSource.ShouldContain("public partial struct ReadOnlyGenericList<T>;");
 
         const string refSource = """
             using SharpFFI.Annotations;
@@ -67,18 +65,18 @@ public class InlineListAnalyzerTests
     }
 
     [Fact]
-    public async Task GenericInlineListZeroOrNegativeCapacity_ReportsFFI0001()
+    public async Task InlineListZeroOrNegativeCapacity_ReportsFFI0001()
     {
         const string source = """
             using SharpFFI.Annotations;
 
             namespace TestNs;
 
-            [InlineList<int>(0)]
-            public partial struct ZeroIntList;
+            [InlineList(0)]
+            public partial struct ZeroList<T>;
 
-            [InlineList<byte>(-8)]
-            public partial struct NegativeByteList;
+            [InlineList(-8)]
+            public partial struct NegativeList<T>;
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
@@ -96,8 +94,8 @@ public class InlineListAnalyzerTests
 
             internal static partial class Renderer
             {
-                [InlineList<uint>(16)]
-                public partial struct DrawQueue;
+                [InlineList(16)]
+                public partial struct DrawQueue<T>;
             }
 
             public static class Unrelated
@@ -113,8 +111,8 @@ public class InlineListAnalyzerTests
 
             internal static partial class Renderer
             {
-                [InlineList<uint>(16)]
-                public partial struct DrawQueue;
+                [InlineList(16)]
+                public partial struct DrawQueue<T>;
             }
 
             public static class Unrelated
@@ -134,13 +132,8 @@ public class InlineListAnalyzerTests
 
             namespace TestNs;
 
-            public readonly ref struct StackSpanToken;
-
             [InlineList(4)]
             public partial struct InvalidRefStructGenericList<T> where T : allows ref struct;
-
-            [InlineList<StackSpanToken>(4)]
-            public partial struct InvalidConcreteRefStructList;
             """;
 
         RunGenerators(refStructConstraintSource, new InlineListGenerator()).GeneratedTrees.ShouldBeEmpty();

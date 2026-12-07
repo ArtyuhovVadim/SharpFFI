@@ -63,7 +63,8 @@ public class Bool8Tests
         ref var b8Unnormalized2 = ref Unsafe.As<byte, Bool8>(ref raw8_2);
 
         // Act & Assert
-        b8Unnormalized.Value.ShouldBe((byte)100);
+        b8Unnormalized.RawValue.ShouldBe((byte)100);
+        b8Unnormalized.Value.ShouldBe((byte)1);
         b8Unnormalized.ShouldBe(b8Canonical);
         b8Unnormalized2.ShouldBe(b8Canonical);
         b8Unnormalized.GetHashCode().ShouldBe(1);

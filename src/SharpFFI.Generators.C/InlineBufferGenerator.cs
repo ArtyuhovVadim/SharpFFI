@@ -6,18 +6,11 @@ using SharpFFI.Generators.Core.Analyzers;
 
 namespace SharpFFI.Generators.C;
 
-public enum InlineStringViewKind
-{
-    None,
-    Utf8,
-    Utf16
-}
-
 public readonly record struct InlineBufferContext(
     TargetStructInfo Target,
     int Length,
     string ElementTypeName,
-    InlineStringViewKind StringViewKind);
+    string ExtensionAccessibility);
 
 public sealed class InlineBufferSpec : TypeGenerationSpec<InlineBufferContext>
 {
@@ -28,12 +21,7 @@ public sealed class InlineBufferSpec : TypeGenerationSpec<InlineBufferContext>
         new AttributeRule("SharpFFI.Annotations.InlineBufferAttribute")
             .Require(SyntaxKind.PartialKeyword)
             .Forbid(SyntaxKind.ReadOnlyKeyword, SyntaxKind.RefKeyword)
-            .RequireArity(1),
-
-        new AttributeRule("SharpFFI.Annotations.InlineBufferAttribute`1")
-            .Require(SyntaxKind.PartialKeyword)
-            .Forbid(SyntaxKind.ReadOnlyKeyword, SyntaxKind.RefKeyword)
-            .RequireArity(0)
+            .RequireArity(1)
     ];
 
     public override void Analyze(SymbolAnalysisContext context, AttributeData attribute)
@@ -59,27 +47,22 @@ public sealed class InlineBufferSpec : TypeGenerationSpec<InlineBufferContext>
         var length = attribute.GetIntArgument();
         var targetType = (INamedTypeSymbol)generatorContext.TargetSymbol;
 
-        if (attribute.AttributeClass is { IsGenericType: true, TypeArguments.Length: 1 } genericClass)
+        if (targetType.TypeParameters.Length == 1 && !targetType.TypeParameters[0].AllowsRefLikeType)
         {
-            var elementType = genericClass.TypeArguments[0];
-            var isValid = elementType.TypeKind is not (TypeKind.Error or TypeKind.Pointer or TypeKind.FunctionPointer) &&
-                          elementType.SpecialType != SpecialType.System_Void &&
-                          !elementType.IsRefLikeType;
+            var typeParam = targetType.TypeParameters[0];
+            var extensionAccessibility = targetType.ContainingType is null && !typeParam.HasReferenceTypeConstraint && typeParam.ConstraintTypes.IsEmpty
+                ? targetType.DeclaredAccessibility switch
+                {
+                    Accessibility.Public => "public",
+                    Accessibility.Internal => "internal",
+                    _ => string.Empty
+                }
+                : string.Empty;
 
-            var viewKind = elementType.SpecialType switch
-            {
-                SpecialType.System_Byte => InlineStringViewKind.Utf8,
-                SpecialType.System_Char => InlineStringViewKind.Utf16,
-                _ => InlineStringViewKind.None
-            };
-
-            return new InlineBufferContext(target, length, isValid ? elementType.GetFullyQualifiedName() : string.Empty, viewKind);
+            return new InlineBufferContext(target, length, typeParam.Name, extensionAccessibility);
         }
 
-        if (targetType.TypeParameters.Length == 1 && !targetType.TypeParameters[0].AllowsRefLikeType)
-            return new InlineBufferContext(target, length, targetType.TypeParameters[0].Name, InlineStringViewKind.None);
-
-        return new InlineBufferContext(target, length, string.Empty, InlineStringViewKind.None);
+        return new InlineBufferContext(target, length, string.Empty, string.Empty);
     }
 }
 
@@ -93,9 +76,10 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
         var name = target.DeclarationName;
         var length = context.Length;
         var elementType = context.ElementTypeName;
+        var hasExtensions = !string.IsNullOrEmpty(context.ExtensionAccessibility);
 
         return target.FormatSourceFile(
-            usings: GetUsings(context.StringViewKind),
+            usings: GetUsings(hasExtensions),
             typeHeader: $$"""
                 [DebuggerDisplay("{ToString(),raw}")]
                 [InlineArray({{length}})]
@@ -153,9 +137,7 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public readonly ReadOnlySpan<{{elementType}}> AsReadOnlySpan(int start, int length) => AsReadOnlySpan().Slice(start, length);
-                """,
-                GetStringViewMembers(context.StringViewKind),
-                $$"""
+
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public void Clear() => AsSpan().Clear();
 
@@ -185,12 +167,12 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
                 [DoesNotReturn]
                 private static void ThrowLengthExceeded() => throw new ArgumentException("Source span exceeds the inline buffer length ({{length}}).");
                 """
-            ]);
+            ],
+            trailingDeclaration: hasExtensions ? GetExtensionClass(context.ExtensionAccessibility, rawName) : null);
     }
 
-    private static string GetUsings(InlineStringViewKind viewKind) => viewKind switch
-    {
-        InlineStringViewKind.Utf8 => """
+    private static string GetUsings(bool hasExtensions) => hasExtensions
+        ? """
             using System;
             using System.ComponentModel;
             using System.Diagnostics;
@@ -199,18 +181,9 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
             using SharpFFI.Primitives.Collections;
             using SharpFFI.Primitives.Helpers;
             using SharpFFI.Primitives.Utf8;
-            """,
-        InlineStringViewKind.Utf16 => """
-            using System;
-            using System.ComponentModel;
-            using System.Diagnostics;
-            using System.Diagnostics.CodeAnalysis;
-            using System.Runtime.CompilerServices;
-            using SharpFFI.Primitives.Collections;
-            using SharpFFI.Primitives.Helpers;
             using SharpFFI.Primitives.Utf16;
-            """,
-        _ => """
+            """
+        : """
             using System;
             using System.ComponentModel;
             using System.Diagnostics;
@@ -218,29 +191,19 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
             using System.Runtime.CompilerServices;
             using SharpFFI.Primitives.Collections;
             using SharpFFI.Primitives.Helpers;
-            """
-    };
+            """;
 
-    private static string GetStringViewMembers(InlineStringViewKind viewKind) => viewKind switch
-    {
-        InlineStringViewKind.Utf8 => """
-            [UnscopedRef]
+    private static string GetExtensionClass(string accessibility, string rawName) => $$"""
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        {{accessibility}} static class {{rawName}}StringViewExtensions
+        {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public Utf8StringView AsUtf8View() => Utf8StringView.FromUtf8Span(AsSpan());
+            public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly {{rawName}}<byte> buffer) =>
+                ReadOnlyUtf8StringView.FromUtf8Span(buffer.AsReadOnlySpan());
 
-            [UnscopedRef]
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public readonly ReadOnlyUtf8StringView AsReadOnlyUtf8View() => ReadOnlyUtf8StringView.FromUtf8Span(AsReadOnlySpan());
-            """,
-        InlineStringViewKind.Utf16 => """
-            [UnscopedRef]
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public Utf16StringView AsUtf16View() => Utf16StringView.FromUtf16Span(AsSpan());
-
-            [UnscopedRef]
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public readonly ReadOnlyUtf16StringView AsReadOnlyUtf16View() => ReadOnlyUtf16StringView.FromUtf16Span(AsReadOnlySpan());
-            """,
-        _ => string.Empty
-    };
+            public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly {{rawName}}<char> buffer) =>
+                ReadOnlyUtf16StringView.FromUtf16Span(buffer.AsReadOnlySpan());
+        }
+        """;
 }

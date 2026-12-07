@@ -10,26 +10,8 @@ namespace SharpFFI.Benchmarks;
 [InlineBuffer(64)]
 public partial struct GenGenericBuffer64<TItem>;
 
-[InlineBuffer<int>(64)]
-public partial struct GenIntBuffer64;
-
-[InlineBuffer<byte>(64)]
-public partial struct GenByteBuffer64;
-
 [InlineList(64)]
 public partial struct GenGenericList64<TItem>;
-
-[InlineList<int>(64)]
-public partial struct GenIntList64;
-
-[InlineList<byte>(64)]
-public partial struct GenByteList64;
-
-[InlineList<char>(64)]
-public partial struct GenCharList64;
-
-[InlineList<string>(64)]
-public partial struct GenStringList64;
 
 [Handle(Ctor = DefaultHandleCtor.Public)]
 public readonly partial struct GenNativeHandle;
@@ -44,15 +26,15 @@ public class GeneratedTypesAndHandlesBenchmarks
     private int[] _int29 = null!;
     private string[] _string29 = null!;
 
-    private GenIntBuffer64 _filledGenIntBuf64;
-    private GenIntList64 _filledGenIntList53;
-    private GenIntList64 _workGenIntList29;
+    private GenGenericBuffer64<int> _filledGenIntBuf64;
+    private GenGenericList64<int> _filledGenIntList53;
+    private GenGenericList64<int> _workGenIntList29;
     private InlineList<int, InlineBuffer64<int>> _filledPrimIntList53;
 
-    private GenByteBuffer64 _filledGenByteBuf64;
-    private GenByteList64 _filledGenByteList64;
+    private GenGenericBuffer64<byte> _filledGenByteBuf64;
+    private GenGenericList64<byte> _filledGenByteList64;
     private byte[] _expectedUtf8Payload = null!;
-    private GenCharList64 _filledGenCharList64;
+    private GenGenericList64<char> _filledGenCharList64;
     private char[] _expectedUtf16Payload = null!;
 
     private GenNativeHandle _sampleNativeHandle;
@@ -97,13 +79,13 @@ public class GeneratedTypesAndHandlesBenchmarks
         }
 
         ReadOnlySpan<byte> utf8Sample = "vkGetPhysicalDeviceProperties2\0\0"u8;
-        _filledGenByteBuf64 = GenByteBuffer64.FromSpan(utf8Sample);
+        _filledGenByteBuf64 = GenGenericBuffer64<byte>.FromSpan(utf8Sample);
 
         _expectedUtf8Payload = "VkQueueFamily_07"u8.ToArray();
-        _filledGenByteList64 = GenByteList64.FromSpan(_expectedUtf8Payload);
+        _filledGenByteList64 = GenGenericList64<byte>.FromSpan(_expectedUtf8Payload);
 
         _expectedUtf16Payload = "Direct3D12_Adapter_0".ToCharArray();
-        _filledGenCharList64 = GenCharList64.FromSpan(_expectedUtf16Payload);
+        _filledGenCharList64 = GenGenericList64<char>.FromSpan(_expectedUtf16Payload);
 
         // "GenNativeHandle(0x7FFF1234ABCD)" = 31 bytes (exceeds 20-byte small buffer inside hex payload)
         _sampleNativeHandle = new GenNativeHandle(unchecked((nint)0x7FFF_1234_ABCDL));
@@ -141,14 +123,14 @@ public class GeneratedTypesAndHandlesBenchmarks
     [Benchmark]
     public int GenBuffer64_FromSpan_Odd29_Int32()
     {
-        var buf = GenIntBuffer64.FromSpan(_int29);
+        var buf = GenGenericBuffer64<int>.FromSpan(_int29);
         return ConsumeGenBuffer(in buf);
     }
 
     [Benchmark]
     public int GenList64_FromSpan_Odd29_Int32_NoSkipLocals()
     {
-        var list = GenIntList64.FromSpan(_int29);
+        var list = GenGenericList64<int>.FromSpan(_int29);
         return ConsumeGenList(ref list);
     }
 
@@ -156,7 +138,7 @@ public class GeneratedTypesAndHandlesBenchmarks
     [SkipLocalsInit]
     public int GenList64_FromSpan_Odd29_Int32_SkipLocalsInit()
     {
-        var list = GenIntList64.FromSpan(_int29);
+        var list = GenGenericList64<int>.FromSpan(_int29);
         return ConsumeGenList(ref list);
     }
 
@@ -172,21 +154,21 @@ public class GeneratedTypesAndHandlesBenchmarks
     [SkipLocalsInit]
     public int GenStringList64_FromSpanAndClear_Odd29()
     {
-        var list = GenStringList64.FromSpan(_string29);
+        var list = GenGenericList64<string>.FromSpan(_string29);
         int edgeLen = list[0].Length + list[28].Length;
         list.Clear();
         return edgeLen + ConsumeGenStringList(ref list);
     }
 
     // =========================================================================
-    // 2. Generated [InlineList<int>(64)] vs Runtime InlineList<int, InlineBuffer64<int>>
+    // 2. Generated [InlineList(64)] vs Runtime InlineList<int, InlineBuffer64<int>>
     // =========================================================================
 
     [Benchmark]
     [SkipLocalsInit]
     public int GenList64_Append53_And_Sum()
     {
-        GenIntList64 list = new(default);
+        GenGenericList64<int> list = new(default);
         int seed = _seed;
         for (int i = 0; i < 53; i++)
         {
@@ -375,11 +357,11 @@ public class GeneratedTypesAndHandlesBenchmarks
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ConsumeGenBuffer(in GenIntBuffer64 buf)
+    private static int ConsumeGenBuffer(in GenGenericBuffer64<int> buf)
         => buf[0] + buf[28] + buf[63];
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ConsumeGenList(ref GenIntList64 list)
+    private static int ConsumeGenList(ref GenGenericList64<int> list)
         => list.Count + list[0] + list[28];
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -387,7 +369,7 @@ public class GeneratedTypesAndHandlesBenchmarks
         => list.Count + list[0] + list[28];
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ConsumeGenStringList(ref GenStringList64 list)
+    private static int ConsumeGenStringList(ref GenGenericList64<string> list)
         => list.Count;
 
     [MethodImpl(MethodImplOptions.NoInlining)]

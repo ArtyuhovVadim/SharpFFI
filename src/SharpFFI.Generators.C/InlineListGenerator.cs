@@ -10,7 +10,7 @@ public readonly record struct InlineListContext(
     TargetStructInfo Target,
     int Capacity,
     string ElementTypeName,
-    InlineStringViewKind StringViewKind);
+    string ExtensionAccessibility);
 
 public sealed class InlineListSpec : TypeGenerationSpec<InlineListContext>
 {
@@ -21,12 +21,7 @@ public sealed class InlineListSpec : TypeGenerationSpec<InlineListContext>
         new AttributeRule("SharpFFI.Annotations.InlineListAttribute")
             .Require(SyntaxKind.PartialKeyword)
             .Forbid(SyntaxKind.ReadOnlyKeyword, SyntaxKind.RefKeyword)
-            .RequireArity(1),
-
-        new AttributeRule("SharpFFI.Annotations.InlineListAttribute`1")
-            .Require(SyntaxKind.PartialKeyword)
-            .Forbid(SyntaxKind.ReadOnlyKeyword, SyntaxKind.RefKeyword)
-            .RequireArity(0)
+            .RequireArity(1)
     ];
 
     public override void Analyze(SymbolAnalysisContext context, AttributeData attribute)
@@ -52,27 +47,22 @@ public sealed class InlineListSpec : TypeGenerationSpec<InlineListContext>
         var capacity = attribute.GetIntArgument();
         var targetType = (INamedTypeSymbol)generatorContext.TargetSymbol;
 
-        if (attribute.AttributeClass is { IsGenericType: true, TypeArguments.Length: 1 } genericClass)
+        if (targetType.TypeParameters.Length == 1 && !targetType.TypeParameters[0].AllowsRefLikeType)
         {
-            var elementType = genericClass.TypeArguments[0];
-            var isValid = elementType.TypeKind is not (TypeKind.Error or TypeKind.Pointer or TypeKind.FunctionPointer) &&
-                          elementType.SpecialType != SpecialType.System_Void &&
-                          !elementType.IsRefLikeType;
+            var typeParam = targetType.TypeParameters[0];
+            var extensionAccessibility = targetType.ContainingType is null && !typeParam.HasReferenceTypeConstraint && typeParam.ConstraintTypes.IsEmpty
+                ? targetType.DeclaredAccessibility switch
+                {
+                    Accessibility.Public => "public",
+                    Accessibility.Internal => "internal",
+                    _ => string.Empty
+                }
+                : string.Empty;
 
-            var viewKind = elementType.SpecialType switch
-            {
-                SpecialType.System_Byte => InlineStringViewKind.Utf8,
-                SpecialType.System_Char => InlineStringViewKind.Utf16,
-                _ => InlineStringViewKind.None
-            };
-
-            return new InlineListContext(target, capacity, isValid ? elementType.GetFullyQualifiedName() : string.Empty, viewKind);
+            return new InlineListContext(target, capacity, typeParam.Name, extensionAccessibility);
         }
 
-        if (targetType.TypeParameters.Length == 1 && !targetType.TypeParameters[0].AllowsRefLikeType)
-            return new InlineListContext(target, capacity, targetType.TypeParameters[0].Name, InlineStringViewKind.None);
-
-        return new InlineListContext(target, capacity, string.Empty, InlineStringViewKind.None);
+        return new InlineListContext(target, capacity, string.Empty, string.Empty);
     }
 }
 
@@ -86,9 +76,10 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
         var name = target.DeclarationName;
         var capacity = context.Capacity;
         var elementType = context.ElementTypeName;
+        var hasExtensions = !string.IsNullOrEmpty(context.ExtensionAccessibility);
 
         return target.FormatSourceFile(
-            usings: GetUsings(context.StringViewKind),
+            usings: GetUsings(hasExtensions),
             typeHeader: $$"""
                 [DebuggerDisplay("{ToString(),raw}")]
                 [StructLayout(LayoutKind.Sequential)]
@@ -97,9 +88,7 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
             members:
             [
                 $$"""
-                private int _count;
-
-                private __InlineBuffer _buffer;
+                private InlineList<{{elementType}}, __InlineBuffer> _inner;
 
                 public static {{name}} Empty
                 {
@@ -108,19 +97,7 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {{rawName}}(scoped ReadOnlySpan<{{elementType}}> items)
-                {
-                    var count = items.Length;
-                    if ((uint)count > {{capacity}}u)
-                        ThrowCapacityExceeded();
-
-                    Unsafe.SkipInit(out _buffer);
-                    _count = count;
-                    items.CopyTo(SpanBufferHelper.AsSpan(ref _buffer._item0, count));
-
-                    if (RuntimeHelpers.IsReferenceOrContainsReferences<{{elementType}}>() && count < {{capacity}})
-                        SpanBufferHelper.AsSpan(ref _buffer._item0, count, {{capacity}} - count).Clear();
-                }
+                public {{rawName}}(scoped ReadOnlySpan<{{elementType}}> items) => _inner = new(items);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromSpan(scoped ReadOnlySpan<{{elementType}}> items) => new(items);
@@ -128,7 +105,7 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
                 public readonly int Count
                 {
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    get => _count;
+                    get => _inner.Count;
                 }
 
                 public static int Capacity
@@ -140,427 +117,151 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
                 public readonly int RemainingCapacity
                 {
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    get => {{capacity}} - _count;
+                    get => _inner.RemainingCapacity;
                 }
 
                 public readonly bool IsEmpty
                 {
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    get => _count == 0;
+                    get => _inner.IsEmpty;
                 }
 
                 public readonly bool IsFull
                 {
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    get => _count >= {{capacity}};
+                    get => _inner.IsFull;
                 }
 
                 [UnscopedRef]
                 public readonly ref readonly {{elementType}} this[int index]
                 {
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    get
-                    {
-                        EnsureElementIndex(index);
-                        return ref SpanBufferHelper.GetReadOnlyItemRef(in _buffer._item0, index);
-                    }
+                    get => ref _inner[index];
                 }
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public ref {{elementType}} GetMutRef(int index)
-                {
-                    EnsureElementIndex(index);
-                    return ref SpanBufferHelper.GetItemRef(ref _buffer._item0, index);
-                }
+                public ref {{elementType}} GetMutRef(int index) => ref _inner.GetMutRef(index);
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public ref {{elementType}} Append()
-                {
-                    EnsureNotFull();
-
-                    return ref SpanBufferHelper.GetItemRef(ref _buffer._item0, _count++);
-                }
+                public ref {{elementType}} Append() => ref _inner.Append();
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public void Append(scoped in {{elementType}} item)
-                {
-                    EnsureNotFull();
-
-                    SpanBufferHelper.GetItemRef(ref _buffer._item0, _count++) = item;
-                }
+                public void Append(scoped in {{elementType}} item) => _inner.Append(in item);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public bool TryAppend(scoped in {{elementType}} item)
-                {
-                    if (IsFull)
-                        return false;
-
-                    SpanBufferHelper.GetItemRef(ref _buffer._item0, _count++) = item;
-                    return true;
-                }
+                public bool TryAppend(scoped in {{elementType}} item) => _inner.TryAppend(in item);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public void Append(scoped ReadOnlySpan<{{elementType}}> items)
-                {
-                    EnsureHasCapacityFor(items.Length);
-
-                    items.CopyTo(SpanBufferHelper.AsSpan(ref _buffer._item0, _count, items.Length));
-                    _count += items.Length;
-                }
+                public void Append(scoped ReadOnlySpan<{{elementType}}> items) => _inner.Append(items);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public bool TryAppend(scoped ReadOnlySpan<{{elementType}}> items)
-                {
-                    if ((long)(uint)items.Length + (uint)_count > {{capacity}})
-                        return false;
-
-                    items.CopyTo(SpanBufferHelper.AsSpan(ref _buffer._item0, _count, items.Length));
-                    _count += items.Length;
-                    return true;
-                }
+                public bool TryAppend(scoped ReadOnlySpan<{{elementType}}> items) => _inner.TryAppend(items);
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public Span<{{elementType}}> AppendUninitialized(int count)
-                {
-                    EnsureHasCapacityFor(count);
+                public Span<{{elementType}}> AppendUninitialized(int count) => _inner.AppendUninitialized(count);
 
-                    var uninitialized = SpanBufferHelper.AsSpan(ref _buffer._item0, _count, count);
-                    _count += count;
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public void Insert(int index, scoped in {{elementType}} item) => _inner.Insert(index, in item);
 
-                    return uninitialized;
-                }
-
-                public void Insert(int index, scoped in {{elementType}} item)
-                {
-                    EnsureInsertionIndex(index);
-                    EnsureNotFull();
-
-                    var count = _count;
-                    _count = count + 1;
-
-                    if (index == count)
-                    {
-                        SpanBufferHelper.GetItemRef(ref _buffer._item0, count) = item;
-                        return;
-                    }
-
-                    var itemCopy = item;
-                    var moveCount = count - index;
-
-                    SpanBufferHelper.AsSpan(ref _buffer._item0, index, moveCount).CopyTo(SpanBufferHelper.AsSpan(ref _buffer._item0, index + 1, moveCount));
-                    SpanBufferHelper.GetItemRef(ref _buffer._item0, index) = itemCopy;
-                }
-
-                public void Insert(int index, scoped ReadOnlySpan<{{elementType}}> items)
-                {
-                    EnsureInsertionIndex(index);
-
-                    var length = items.Length;
-                    if (length == 0)
-                        return;
-
-                    EnsureHasCapacityFor(length);
-
-                    var count = _count;
-                    var moveCount = count - index;
-                    var work = SpanBufferHelper.AsSpan(ref _buffer._item0, index, moveCount + length);
-
-                    if (moveCount > 0 && work.Overlaps(items, out var offset))
-                    {
-                        InlineInsertHelper.InsertOverlapping(work, moveCount, items, offset);
-                    }
-                    else
-                    {
-                        if (moveCount > 0)
-                            work[..moveCount].CopyTo(work[length..]);
-
-                        items.CopyTo(work[..length]);
-                    }
-
-                    _count = count + length;
-                }
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public void Insert(int index, scoped ReadOnlySpan<{{elementType}}> items) => _inner.Insert(index, items);
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly ref readonly {{elementType}} Peek(int offset = 0)
-                {
-                    EnsureElementIndex(offset);
-                    return ref SpanBufferHelper.GetReadOnlyItemRef(in _buffer._item0, _count - 1 - offset);
-                }
+                public readonly ref readonly {{elementType}} Peek(int offset = 0) => ref _inner.Peek(offset);
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public ref {{elementType}} PeekMut(int offset = 0)
-                {
-                    EnsureElementIndex(offset);
-                    return ref SpanBufferHelper.GetItemRef(ref _buffer._item0, _count - 1 - offset);
-                }
+                public ref {{elementType}} PeekMut(int offset = 0) => ref _inner.PeekMut(offset);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly bool TryPeek([MaybeNullWhen(false)] out {{elementType}} item) => TryPeek(0, out item);
+                public readonly bool TryPeek([MaybeNullWhen(false)] out {{elementType}} item) => _inner.TryPeek(out item);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly bool TryPeek(int offset, [MaybeNullWhen(false)] out {{elementType}} item)
-                {
-                    var count = _count;
-                    if ((uint)offset >= (uint)count)
-                    {
-                        item = default!;
-                        return false;
-                    }
-
-                    item = SpanBufferHelper.GetReadOnlyItemRef(in _buffer._item0, count - 1 - offset);
-                    return true;
-                }
+                public readonly bool TryPeek(int offset, [MaybeNullWhen(false)] out {{elementType}} item) => _inner.TryPeek(offset, out item);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {{elementType}} Pop()
-                {
-                    EnsureNotEmpty();
-
-                    ref var item = ref SpanBufferHelper.GetItemRef(ref _buffer._item0, --_count);
-
-                    if (!RuntimeHelpers.IsReferenceOrContainsReferences<{{elementType}}>())
-                        return item;
-
-                    var result = item;
-                    item = default!;
-
-                    return result;
-                }
+                public {{elementType}} Pop() => _inner.Pop();
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public bool TryPop([MaybeNullWhen(false)] out {{elementType}} item)
-                {
-                    if (IsEmpty)
-                    {
-                        item = default!;
-                        return false;
-                    }
-
-                    ref var element = ref SpanBufferHelper.GetItemRef(ref _buffer._item0, --_count);
-                    item = element;
-                    if (RuntimeHelpers.IsReferenceOrContainsReferences<{{elementType}}>())
-                        element = default!;
-
-                    return true;
-                }
+                public bool TryPop([MaybeNullWhen(false)] out {{elementType}} item) => _inner.TryPop(out item);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public void Pop(int count)
-                {
-                    EnsureCountForPop(count);
-
-                    var newCount = _count - count;
-                    _count = newCount;
-
-                    if (!RuntimeHelpers.IsReferenceOrContainsReferences<{{elementType}}>())
-                        return;
-
-                    SpanBufferHelper.AsSpan(ref _buffer._item0, newCount, count).Clear();
-                }
-
-                public void RemoveAt(int index)
-                {
-                    EnsureElementIndex(index);
-
-                    var moveCount = _count - index - 1;
-
-                    if (moveCount > 0)
-                        SpanBufferHelper.AsSpan(ref _buffer._item0, index + 1, moveCount).CopyTo(SpanBufferHelper.AsSpan(ref _buffer._item0, index, moveCount));
-
-                    var newCount = _count - 1;
-                    _count = newCount;
-
-                    if (!RuntimeHelpers.IsReferenceOrContainsReferences<{{elementType}}>())
-                        return;
-
-                    SpanBufferHelper.GetItemRef(ref _buffer._item0, newCount) = default!;
-                }
-
-                public void RemoveRange(int index, int count)
-                {
-                    EnsureRange(index, count);
-
-                    if (count == 0)
-                        return;
-
-                    var moveCount = _count - index - count;
-
-                    if (moveCount > 0)
-                        SpanBufferHelper.AsSpan(ref _buffer._item0, index + count, moveCount).CopyTo(SpanBufferHelper.AsSpan(ref _buffer._item0, index, moveCount));
-
-                    var newCount = _count - count;
-                    _count = newCount;
-
-                    if (!RuntimeHelpers.IsReferenceOrContainsReferences<{{elementType}}>())
-                        return;
-
-                    SpanBufferHelper.AsSpan(ref _buffer._item0, newCount, count).Clear();
-                }
+                public void Pop(int count) => _inner.Pop(count);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {{elementType}} RemoveSwap(int index)
-                {
-                    EnsureElementIndex(index);
-
-                    var newCount = _count - 1;
-                    _count = newCount;
-                    ref var target = ref SpanBufferHelper.GetItemRef(ref _buffer._item0, index);
-                    var removed = target;
-
-                    if (index != newCount)
-                    {
-                        ref var last = ref SpanBufferHelper.GetItemRef(ref _buffer._item0, newCount);
-                        target = last;
-
-                        if (RuntimeHelpers.IsReferenceOrContainsReferences<{{elementType}}>())
-                            last = default!;
-                    }
-                    else if (RuntimeHelpers.IsReferenceOrContainsReferences<{{elementType}}>())
-                    {
-                        target = default!;
-                    }
-
-                    return removed;
-                }
+                public void RemoveAt(int index) => _inner.RemoveAt(index);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public void Clear()
-                {
-                    if (RuntimeHelpers.IsReferenceOrContainsReferences<{{elementType}}>())
-                        AsSpan().Clear();
+                public void RemoveRange(int index, int count) => _inner.RemoveRange(index, count);
 
-                    _count = 0;
-                }
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public {{elementType}} RemoveSwap(int index) => _inner.RemoveSwap(index);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public void Clear() => _inner.Clear();
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public InlineListView<{{elementType}}> AsView() => new(SpanBufferHelper.AsSpan(ref _buffer._item0, {{capacity}}), ref _count);
+                public InlineListView<{{elementType}}> AsView() => _inner.AsView();
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public Span<{{elementType}}> AsSpan() => SpanBufferHelper.AsSpan(ref _buffer._item0, _count);
+                public Span<{{elementType}}> AsSpan() => _inner.AsSpan();
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly ReadOnlySpan<{{elementType}}> AsReadOnlySpan() => SpanBufferHelper.AsReadOnlySpan(in _buffer._item0, _count);
+                public readonly ReadOnlySpan<{{elementType}}> AsReadOnlySpan() => _inner.AsReadOnlySpan();
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly ReadOnlySpan<{{elementType}}> Slice(int start)
-                {
-                    EnsureStartIndex(start);
-                    return SpanBufferHelper.AsReadOnlySpan(in _buffer._item0, start, _count - start);
-                }
+                public readonly ReadOnlySpan<{{elementType}}> Slice(int start) => _inner.Slice(start);
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly ReadOnlySpan<{{elementType}}> Slice(int start, int length)
-                {
-                    EnsureRange(start, length);
-                    return SpanBufferHelper.AsReadOnlySpan(in _buffer._item0, start, length);
-                }
-                """,
-                GetStringViewMembers(context.StringViewKind),
-                $$"""
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly void CopyTo(scoped Span<{{elementType}}> destination) => AsReadOnlySpan().CopyTo(destination);
+                public readonly ReadOnlySpan<{{elementType}}> Slice(int start, int length) => _inner.Slice(start, length);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly bool TryCopyTo(scoped Span<{{elementType}}> destination) => AsReadOnlySpan().TryCopyTo(destination);
+                public readonly void CopyTo(scoped Span<{{elementType}}> destination) => _inner.CopyTo(destination);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly {{elementType}}[] ToArray() => AsReadOnlySpan().ToArray();
+                public readonly bool TryCopyTo(scoped Span<{{elementType}}> destination) => _inner.TryCopyTo(destination);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public readonly {{elementType}}[] ToArray() => _inner.ToArray();
 
                 [UnscopedRef]
                 [EditorBrowsable(EditorBrowsableState.Never)]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly ref readonly {{elementType}} GetPinnableReference() => ref AsReadOnlySpan().GetPinnableReference();
+                public readonly ref readonly {{elementType}} GetPinnableReference() => ref _inner.GetPinnableReference();
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly ReadOnlySpan<{{elementType}}>.Enumerator GetEnumerator() => AsReadOnlySpan().GetEnumerator();
+                public readonly ReadOnlySpan<{{elementType}}>.Enumerator GetEnumerator() => _inner.GetEnumerator();
 
-                public readonly override string ToString() => $"{{target.DisplayName}}[{_count}/{{capacity}}]";
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                private readonly void EnsureNotFull()
-                {
-                    if (IsFull)
-                        ThrowCapacityExceeded();
-                }
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                private readonly void EnsureHasCapacityFor(int additionalCount)
-                {
-                    if ((long)(uint)additionalCount + (uint)_count > {{capacity}})
-                        ThrowCapacityExceeded();
-                }
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                private readonly void EnsureElementIndex(int index)
-                {
-                    if ((uint)index >= (uint)_count)
-                        ThrowIndexOutOfRange();
-                }
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                private readonly void EnsureInsertionIndex(int index)
-                {
-                    if ((uint)index > (uint)_count)
-                        ThrowIndexOutOfRange();
-                }
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                private readonly void EnsureStartIndex(int start)
-                {
-                    if ((uint)start > (uint)_count)
-                        ThrowIndexOutOfRange();
-                }
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                private readonly void EnsureRange(int start, int length)
-                {
-                    if ((ulong)(uint)start + (uint)length > (uint)_count)
-                        ThrowIndexOutOfRange();
-                }
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                private readonly void EnsureNotEmpty()
-                {
-                    if (IsEmpty)
-                        ThrowIndexOutOfRange();
-                }
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                private readonly void EnsureCountForPop(int count)
-                {
-                    if ((uint)count > (uint)_count)
-                        ThrowIndexOutOfRange();
-                }
-
-                [DoesNotReturn]
-                private static void ThrowIndexOutOfRange() => throw new IndexOutOfRangeException("Index was outside the bounds of the {{name}}.");
-
-                [DoesNotReturn]
-                private static void ThrowCapacityExceeded() => throw new InvalidOperationException("Item count exceeds the capacity of {{name}}.");
+                public readonly override string ToString() => $"{{target.DisplayName}}[{_inner.Count}/{{capacity}}]";
 
                 [InlineArray({{capacity}})]
-                private struct __InlineBuffer
+                private struct __InlineBuffer : IInlineBuffer<__InlineBuffer, {{elementType}}>
                 {
-                    public {{elementType}} _item0;
+                    private {{elementType}} _item0;
+
+                    public static int Length
+                    {
+                        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                        get => {{capacity}};
+                    }
                 }
                 """
-            ]);
+            ],
+            trailingDeclaration: hasExtensions ? GetExtensionClass(context.ExtensionAccessibility, rawName) : null);
     }
 
-    private static string GetUsings(InlineStringViewKind viewKind) => viewKind switch
-    {
-        InlineStringViewKind.Utf8 => """
+    private static string GetUsings(bool hasExtensions) => hasExtensions
+        ? """
             using System;
             using System.ComponentModel;
             using System.Diagnostics;
@@ -568,21 +269,10 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
             using System.Runtime.CompilerServices;
             using System.Runtime.InteropServices;
             using SharpFFI.Primitives.Collections;
-            using SharpFFI.Primitives.Helpers;
             using SharpFFI.Primitives.Utf8;
-            """,
-        InlineStringViewKind.Utf16 => """
-            using System;
-            using System.ComponentModel;
-            using System.Diagnostics;
-            using System.Diagnostics.CodeAnalysis;
-            using System.Runtime.CompilerServices;
-            using System.Runtime.InteropServices;
-            using SharpFFI.Primitives.Collections;
-            using SharpFFI.Primitives.Helpers;
             using SharpFFI.Primitives.Utf16;
-            """,
-        _ => """
+            """
+        : """
             using System;
             using System.ComponentModel;
             using System.Diagnostics;
@@ -590,30 +280,19 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
             using System.Runtime.CompilerServices;
             using System.Runtime.InteropServices;
             using SharpFFI.Primitives.Collections;
-            using SharpFFI.Primitives.Helpers;
-            """
-    };
+            """;
 
-    private static string GetStringViewMembers(InlineStringViewKind viewKind) => viewKind switch
-    {
-        InlineStringViewKind.Utf8 => """
-            [UnscopedRef]
+    private static string GetExtensionClass(string accessibility, string rawName) => $$"""
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        {{accessibility}} static class {{rawName}}StringViewExtensions
+        {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public Utf8StringView AsUtf8View() => Utf8StringView.FromUtf8Span(AsSpan());
+            public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly {{rawName}}<byte> list) =>
+                ReadOnlyUtf8StringView.FromUtf8Span(list.AsReadOnlySpan());
 
-            [UnscopedRef]
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public readonly ReadOnlyUtf8StringView AsReadOnlyUtf8View() => ReadOnlyUtf8StringView.FromUtf8Span(AsReadOnlySpan());
-            """,
-        InlineStringViewKind.Utf16 => """
-            [UnscopedRef]
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public Utf16StringView AsUtf16View() => Utf16StringView.FromUtf16Span(AsSpan());
-
-            [UnscopedRef]
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public readonly ReadOnlyUtf16StringView AsReadOnlyUtf16View() => ReadOnlyUtf16StringView.FromUtf16Span(AsReadOnlySpan());
-            """,
-        _ => string.Empty
-    };
+            public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly {{rawName}}<char> list) =>
+                ReadOnlyUtf16StringView.FromUtf16Span(list.AsReadOnlySpan());
+        }
+        """;
 }

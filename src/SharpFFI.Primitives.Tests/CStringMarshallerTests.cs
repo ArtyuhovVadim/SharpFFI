@@ -6,14 +6,15 @@ namespace SharpFFI.Primitives.Tests;
 
 public static unsafe partial class CStringMarshallerTests
 {
-    // Compile-time verification that LibraryImportGenerator accepts all MarshalModes
-    // (In, Ref, Out, Return, and Collection ElementIn/ElementOut) via [NativeMarshalling]
+    // Compile-time verification that LibraryImportGenerator accepts blittable Utf8CString / Utf16CString
+    // directly across value, ref, out, return, and zero-copy Span<T> / ReadOnlySpan<T> signatures.
     [LibraryImport("SharpFFI_MockNative")]
     private static partial Utf8CString MockUtf8Echo(
         ReadOnlyUtf8CString input,
         Utf8CString mutableInput,
         ref Utf8CString byRef,
         out ReadOnlyUtf8CString output,
+        Span<Utf8CString> mutableSpanElements,
         ReadOnlySpan<ReadOnlyUtf8CString> spanElements);
 
     [LibraryImport("SharpFFI_MockNative")]
@@ -22,6 +23,7 @@ public static unsafe partial class CStringMarshallerTests
         Utf16CString mutableInput,
         ref Utf16CString byRef,
         out ReadOnlyUtf16CString output,
+        Span<Utf16CString> mutableSpanElements,
         ReadOnlySpan<ReadOnlyUtf16CString> spanElements);
 
     [LibraryImport("SharpFFI_MockNative")]
@@ -48,60 +50,14 @@ public static unsafe partial class CStringMarshallerTests
     [LibraryImport("ucrtbase", EntryPoint = "wcsstr")]
     private static partial Utf16CString UcrtWcsStrNative(NativeUtf16CString? haystack, NativeUtf16CString? needle);
 
-    [Fact]
-    public static void Utf8CStringMarshaller_RoundtripPointers_PreservesExactAddress()
-    {
-        // Null pointers
-        ((nint)Utf8CStringMarshaller.ConvertToUnmanaged(Utf8CString.Null)).ShouldBe(0);
-        Utf8CStringMarshaller.ConvertToManaged(null).IsNull.ShouldBeTrue();
+    [LibraryImport("ucrtbase", EntryPoint = "strtol")]
+    private static partial int UcrtStrTol(ReadOnlyUtf8CString str, Span<Utf8CString> endPtrSpan, int radix);
 
-        ((nint)Utf8CStringMarshaller.ReadOnly.ConvertToUnmanaged(ReadOnlyUtf8CString.Null)).ShouldBe(0);
-        Utf8CStringMarshaller.ReadOnly.ConvertToManaged(null).IsNull.ShouldBeTrue();
-
-        // Non-null pointers
-        var buffer = "hello\0"u8.ToArray();
-        fixed (byte* ptr = buffer)
-        {
-            var mutable = Utf8CString.FromPointer(ptr);
-            var unmanagedMutable = Utf8CStringMarshaller.ConvertToUnmanaged(mutable);
-            ((nint)unmanagedMutable).ShouldBe((nint)ptr);
-            ((nint)Utf8CStringMarshaller.ConvertToManaged(unmanagedMutable).Pointer).ShouldBe((nint)ptr);
-
-            var readOnly = ReadOnlyUtf8CString.FromPointer(ptr);
-            var unmanagedReadOnly = Utf8CStringMarshaller.ReadOnly.ConvertToUnmanaged(readOnly);
-            ((nint)unmanagedReadOnly).ShouldBe((nint)ptr);
-            ((nint)Utf8CStringMarshaller.ReadOnly.ConvertToManaged(unmanagedReadOnly).Pointer).ShouldBe((nint)ptr);
-        }
-    }
+    [LibraryImport("ucrtbase", EntryPoint = "wcstol")]
+    private static partial int UcrtWcsTol(ReadOnlyUtf16CString str, Span<Utf16CString> endPtrSpan, int radix);
 
     [Fact]
-    public static void Utf16CStringMarshaller_RoundtripPointers_PreservesExactAddress()
-    {
-        // Null pointers
-        ((nint)Utf16CStringMarshaller.ConvertToUnmanaged(Utf16CString.Null)).ShouldBe(0);
-        Utf16CStringMarshaller.ConvertToManaged(null).IsNull.ShouldBeTrue();
-
-        ((nint)Utf16CStringMarshaller.ReadOnly.ConvertToUnmanaged(ReadOnlyUtf16CString.Null)).ShouldBe(0);
-        Utf16CStringMarshaller.ReadOnly.ConvertToManaged(null).IsNull.ShouldBeTrue();
-
-        // Non-null pointers
-        char[] buffer = ['h', 'e', 'l', 'l', 'o', '\0'];
-        fixed (char* ptr = buffer)
-        {
-            var mutable = Utf16CString.FromPointer(ptr);
-            var unmanagedMutable = Utf16CStringMarshaller.ConvertToUnmanaged(mutable);
-            ((nint)unmanagedMutable).ShouldBe((nint)ptr);
-            ((nint)Utf16CStringMarshaller.ConvertToManaged(unmanagedMutable).Pointer).ShouldBe((nint)ptr);
-
-            var readOnly = ReadOnlyUtf16CString.FromPointer(ptr);
-            var unmanagedReadOnly = Utf16CStringMarshaller.ReadOnly.ConvertToUnmanaged(readOnly);
-            ((nint)unmanagedReadOnly).ShouldBe((nint)ptr);
-            ((nint)Utf16CStringMarshaller.ReadOnly.ConvertToManaged(unmanagedReadOnly).Pointer).ShouldBe((nint)ptr);
-        }
-    }
-
-    [Fact]
-    public static void LibraryImport_EndToEndExecution_MarshalsUtf8AndUtf16CStrings()
+    public static void LibraryImport_EndToEndExecution_PassesBlittableCStringsAndMutatesSpansInPlace()
     {
         if (!OperatingSystem.IsWindows())
             return;
@@ -120,7 +76,20 @@ public static unsafe partial class CStringMarshallerTests
         found16.IsNull.ShouldBeFalse();
         found16.ToString().ShouldBe("wide interop");
 
-        // Direct Native*CString input marshalling with GC.KeepAlive protection (including null and disposed instances)
+        // Zero-copy in-place Span<Utf8CString> / Span<Utf16CString> write without [Out] attribute
+        using var numWithTail8 = NativeUtf8CString.FromString("12345_utf8_tail");
+        Span<Utf8CString> endSpan8 = stackalloc Utf8CString[1];
+        UcrtStrTol(numWithTail8, endSpan8, 10).ShouldBe(12345);
+        endSpan8[0].IsNull.ShouldBeFalse();
+        endSpan8[0].ToString().ShouldBe("_utf8_tail");
+
+        using var numWithTail16 = NativeUtf16CString.FromString("67890_utf16_tail");
+        Span<Utf16CString> endSpan16 = stackalloc Utf16CString[1];
+        UcrtWcsTol(numWithTail16, endSpan16, 10).ShouldBe(67890);
+        endSpan16[0].IsNull.ShouldBeFalse();
+        endSpan16[0].ToString().ShouldBe("_utf16_tail");
+
+        // Direct Native*CString input marshalling with GC.KeepAlive protection (including null instances)
         var foundNative8 = UcrtStrStrNative(haystack8, needle8);
         ((nint)foundNative8.Pointer).ShouldBe((nint)(haystack8.Pointer + 9));
 

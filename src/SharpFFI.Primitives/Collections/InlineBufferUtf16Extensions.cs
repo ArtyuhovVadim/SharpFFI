@@ -29,36 +29,4 @@ public static class InlineBufferUtf16Extensions
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyUtf16StringView AsReadOnlyUtf16View<TBuffer>([UnscopedRef] this ref TBuffer buffer) where TBuffer : struct, IInlineBuffer<TBuffer, char> =>
         ReadOnlyUtf16StringView.FromUtf16Span(TBuffer.AsReadOnlySpan(in buffer, TBuffer.Length));
-
-    /// <summary>Projects the elements of <paramref name="buffer"/> as a <see cref="ReadOnlyUtf16StringView"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly InlineBuffer2<char> buffer) => ReadOnlyUtf16StringView.FromUtf16Span(buffer.AsReadOnlySpan());
-
-    /// <summary>Projects the elements of <paramref name="buffer"/> as a <see cref="ReadOnlyUtf16StringView"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly InlineBuffer4<char> buffer) => ReadOnlyUtf16StringView.FromUtf16Span(buffer.AsReadOnlySpan());
-
-    /// <summary>Projects the elements of <paramref name="buffer"/> as a <see cref="ReadOnlyUtf16StringView"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly InlineBuffer8<char> buffer) => ReadOnlyUtf16StringView.FromUtf16Span(buffer.AsReadOnlySpan());
-
-    /// <summary>Projects the elements of <paramref name="buffer"/> as a <see cref="ReadOnlyUtf16StringView"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly InlineBuffer16<char> buffer) => ReadOnlyUtf16StringView.FromUtf16Span(buffer.AsReadOnlySpan());
-
-    /// <summary>Projects the elements of <paramref name="buffer"/> as a <see cref="ReadOnlyUtf16StringView"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly InlineBuffer32<char> buffer) => ReadOnlyUtf16StringView.FromUtf16Span(buffer.AsReadOnlySpan());
-
-    /// <summary>Projects the elements of <paramref name="buffer"/> as a <see cref="ReadOnlyUtf16StringView"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly InlineBuffer64<char> buffer) => ReadOnlyUtf16StringView.FromUtf16Span(buffer.AsReadOnlySpan());
-
-    /// <summary>Projects the elements of <paramref name="buffer"/> as a <see cref="ReadOnlyUtf16StringView"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly InlineBuffer128<char> buffer) => ReadOnlyUtf16StringView.FromUtf16Span(buffer.AsReadOnlySpan());
-
-    /// <summary>Projects the elements of <paramref name="buffer"/> as a <see cref="ReadOnlyUtf16StringView"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly InlineBuffer256<char> buffer) => ReadOnlyUtf16StringView.FromUtf16Span(buffer.AsReadOnlySpan());
 }

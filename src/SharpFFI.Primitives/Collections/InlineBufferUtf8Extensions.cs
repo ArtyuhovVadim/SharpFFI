@@ -29,36 +29,4 @@ public static class InlineBufferUtf8Extensions
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyUtf8StringView AsReadOnlyUtf8View<TBuffer>([UnscopedRef] this ref TBuffer buffer) where TBuffer : struct, IInlineBuffer<TBuffer, byte> =>
         ReadOnlyUtf8StringView.FromUtf8Span(TBuffer.AsReadOnlySpan(in buffer, TBuffer.Length));
-
-    /// <summary>Projects the elements of <paramref name="buffer"/> as a <see cref="ReadOnlyUtf8StringView"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly InlineBuffer2<byte> buffer) => ReadOnlyUtf8StringView.FromUtf8Span(buffer.AsReadOnlySpan());
-
-    /// <summary>Projects the elements of <paramref name="buffer"/> as a <see cref="ReadOnlyUtf8StringView"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly InlineBuffer4<byte> buffer) => ReadOnlyUtf8StringView.FromUtf8Span(buffer.AsReadOnlySpan());
-
-    /// <summary>Projects the elements of <paramref name="buffer"/> as a <see cref="ReadOnlyUtf8StringView"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly InlineBuffer8<byte> buffer) => ReadOnlyUtf8StringView.FromUtf8Span(buffer.AsReadOnlySpan());
-
-    /// <summary>Projects the elements of <paramref name="buffer"/> as a <see cref="ReadOnlyUtf8StringView"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly InlineBuffer16<byte> buffer) => ReadOnlyUtf8StringView.FromUtf8Span(buffer.AsReadOnlySpan());
-
-    /// <summary>Projects the elements of <paramref name="buffer"/> as a <see cref="ReadOnlyUtf8StringView"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly InlineBuffer32<byte> buffer) => ReadOnlyUtf8StringView.FromUtf8Span(buffer.AsReadOnlySpan());
-
-    /// <summary>Projects the elements of <paramref name="buffer"/> as a <see cref="ReadOnlyUtf8StringView"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly InlineBuffer64<byte> buffer) => ReadOnlyUtf8StringView.FromUtf8Span(buffer.AsReadOnlySpan());
-
-    /// <summary>Projects the elements of <paramref name="buffer"/> as a <see cref="ReadOnlyUtf8StringView"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly InlineBuffer128<byte> buffer) => ReadOnlyUtf8StringView.FromUtf8Span(buffer.AsReadOnlySpan());
-
-    /// <summary>Projects the elements of <paramref name="buffer"/> as a <see cref="ReadOnlyUtf8StringView"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly InlineBuffer256<byte> buffer) => ReadOnlyUtf8StringView.FromUtf8Span(buffer.AsReadOnlySpan());
 }

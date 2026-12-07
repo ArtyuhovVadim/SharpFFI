@@ -20,9 +20,6 @@ public readonly partial struct TinyUtf16Tag;
 [InlineUtf16CString(32)]
 public partial struct MutableWideLabel;
 
-[InlineList<char>(32)]
-public partial struct Utf16CharBuilder32;
-
 internal static partial class NativeUtf16CStringInterop
 {
     internal partial struct LogFont
@@ -241,7 +238,7 @@ public class InlineUtf16CStringGeneratedTests
         charList.AsUtf16View().Span[0] = 's';
         charList.AsReadOnlyUtf16View().ToString().ShouldBe("sharpFFI");
 
-        var genBuilder = Utf16CharBuilder32.FromSpan("WideView");
+        var genBuilder = InlineBuilder32<char>.FromSpan("WideView");
         genBuilder.AsUtf16View()[0] = 'w';
         genBuilder.AsReadOnlyUtf16View().ToString().ShouldBe("wideView");
     }

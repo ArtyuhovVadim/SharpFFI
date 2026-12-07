@@ -9,13 +9,14 @@ namespace SharpFFI.Primitives.Tests;
 
 public static unsafe partial class ModernRuntimeFeaturesTests
 {
-    // Compile-time verification that LibraryImportGenerator accepts Bool8 and Bool32
-    // across In, Ref, Out, Return, and Span element marshalling modes via [NativeMarshalling].
+    // Compile-time verification that LibraryImportGenerator accepts blittable Bool8 and Bool32
+    // across In, Ref, Out, Return, and zero-copy Span<T> / ReadOnlySpan<T> signatures.
     [LibraryImport("SharpFFI_MockNative")]
     private static partial Bool8 MockBool8Interop(
         Bool8 input,
         ref Bool8 byRef,
         out Bool8 output,
+        Span<Bool8> mutableElements,
         ReadOnlySpan<Bool8> elements);
 
     [LibraryImport("SharpFFI_MockNative")]
@@ -23,7 +24,14 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         Bool32 input,
         ref Bool32 byRef,
         out Bool32 output,
+        Span<Bool32> mutableElements,
         ReadOnlySpan<Bool32> elements);
+
+    [LibraryImport("ucrtbase", EntryPoint = "memset")]
+    private static partial void* UcrtMemSetBool8(Span<Bool8> dest, int c, nuint count);
+
+    [LibraryImport("ucrtbase", EntryPoint = "memset")]
+    private static partial void* UcrtMemSetBool32(Span<Bool32> dest, int c, nuint count);
 
     private static bool GenericEquals<T>(T left, T right)
         where T : IEquatable<T>, allows ref struct => left.Equals(right);
@@ -56,28 +64,57 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         where T : IUtf8SpanParsable<T> => T.Parse(utf8, null);
 
     [Fact]
-    public static void BoolMarshallers_RoundtripAndNormalizeNonZero()
+    public static void Bool8AndBool32_NormalizedValueRawValueAndInPlaceSpanPinning_WorkCorrectly()
     {
-        Bool8Marshaller.ConvertToUnmanaged(Bool8.False).ShouldBe((byte)0);
-        Bool8Marshaller.ConvertToUnmanaged(Bool8.True).ShouldBe((byte)1);
-        byte dirty8 = 42;
-        Bool8Marshaller.ConvertToUnmanaged(Unsafe.As<byte, Bool8>(ref dirty8)).ShouldBe((byte)1);
-        Bool8Marshaller.ConvertToManaged(0).Value.ShouldBe((byte)0);
-        Bool8Marshaller.ConvertToManaged(1).Value.ShouldBe((byte)1);
-        Bool8Marshaller.ConvertToManaged(255).Value.ShouldBe((byte)1);
+        Unsafe.SizeOf<Bool8>().ShouldBe(1);
+        Unsafe.SizeOf<Bool32>().ShouldBe(4);
 
-        Bool32Marshaller.ConvertToUnmanaged(Bool32.False).ShouldBe(0u);
-        Bool32Marshaller.ConvertToUnmanaged(Bool32.True).ShouldBe(1u);
-        uint dirty32 = 42u;
-        Bool32Marshaller.ConvertToUnmanaged(Unsafe.As<uint, Bool32>(ref dirty32)).ShouldBe(1u);
-        Bool32Marshaller.ConvertToManaged(0u).Value.ShouldBe(0u);
-        Bool32Marshaller.ConvertToManaged(1u).Value.ShouldBe(1u);
-        Bool32Marshaller.ConvertToManaged(0xDEADBEEFu).Value.ShouldBe(1u);
+        Bool8.False.Value.ShouldBe((byte)0);
+        Bool8.False.RawValue.ShouldBe((byte)0);
+        Bool8.True.Value.ShouldBe((byte)1);
+        Bool8.True.RawValue.ShouldBe((byte)1);
+
+        byte dirty8 = 42;
+        var rawBool8 = Unsafe.As<byte, Bool8>(ref dirty8);
+        rawBool8.RawValue.ShouldBe((byte)42);
+        rawBool8.Value.ShouldBe((byte)1);
+        ((bool)rawBool8).ShouldBeTrue();
+        (rawBool8 == Bool8.True).ShouldBeTrue();
+        rawBool8.GetHashCode().ShouldBe(1);
+        new Bool32(rawBool8).RawValue.ShouldBe(1u);
+
+        Bool32.False.Value.ShouldBe(0u);
+        Bool32.False.RawValue.ShouldBe(0u);
+        Bool32.True.Value.ShouldBe(1u);
+        Bool32.True.RawValue.ShouldBe(1u);
+
+        uint dirty32 = 0xDEADBEEFu;
+        var rawBool32 = Unsafe.As<uint, Bool32>(ref dirty32);
+        rawBool32.RawValue.ShouldBe(0xDEADBEEFu);
+        rawBool32.Value.ShouldBe(1u);
+        ((bool)rawBool32).ShouldBeTrue();
+        (rawBool32 == Bool32.True).ShouldBeTrue();
+        rawBool32.GetHashCode().ShouldBe(1);
+        new Bool8(rawBool32).RawValue.ShouldBe((byte)1);
 
         new Bool8((sbyte)-5).ShouldBe(Bool8.True);
         new Bool8((sbyte)0).ShouldBe(Bool8.False);
         new Bool32(-1).ShouldBe(Bool32.True);
         new Bool32(0).ShouldBe(Bool32.False);
+
+        if (OperatingSystem.IsWindows())
+        {
+            Span<Bool8> span8 = stackalloc Bool8[4];
+            UcrtMemSetBool8(span8, 1, 4);
+            span8[0].ShouldBe(Bool8.True);
+            span8[3].RawValue.ShouldBe((byte)1);
+
+            Span<Bool32> span32 = stackalloc Bool32[2];
+            UcrtMemSetBool32(span32, 0x2A, 2 * sizeof(uint));
+            span32[0].Value.ShouldBe(1u);
+            span32[0].RawValue.ShouldBe(0x2A2A2A2Au);
+            span32[1].ShouldBe(Bool32.True);
+        }
     }
 
     [Fact]

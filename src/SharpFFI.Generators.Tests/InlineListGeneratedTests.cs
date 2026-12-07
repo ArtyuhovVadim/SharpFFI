@@ -12,20 +12,20 @@ public partial struct SmallVec8<TElement>;
 [InlineList(4)]
 public partial struct TypeParamBufferCollisionVec<Buffer>;
 
-[InlineList<GlTexture>(4)]
-public partial struct ActiveTextureList;
-
 internal static partial class NativeListInterop
 {
     internal partial struct PacketBatch
     {
-        [InlineList<int>(6)]
-        public partial struct BatchIds;
+        [InlineList(6)]
+        public partial struct BatchIds<T>;
     }
 
-    // Compile-time verification that non-generic [InlineList<T>] structs have zero generic fields and are blittable in [LibraryImport]
+    // Compile-time verification that closed generic [InlineList] facade structs are blittable in [LibraryImport]
     [LibraryImport("SharpFFI_MockNative")]
-    internal static partial void MockSubmitTextures(ActiveTextureList textures, PacketBatch.BatchIds ids);
+    internal static partial void MockSubmitTextures(
+        TypeParamBufferCollisionVec<GlTexture> textures,
+        PacketBatch.BatchIds<int> ids,
+        Span<SmallVec8<int>> batchLists);
 }
 
 public class InlineListGeneratedTests
@@ -93,14 +93,16 @@ public class InlineListGeneratedTests
 
         list.ToString().ShouldBe("SmallVec8<Int32>[5/8]");
 
-        // Generic SmallVec8<byte/char> supports AsUtf8View / AsUtf16View via IInlineList
+        // Generic SmallVec8<byte/char> supports AsUtf8View / AsUtf16View on both mutable and ref readonly receivers
         var utf8Vec = SmallVec8<byte>.FromSpan("Rust"u8);
         utf8Vec.AsUtf8View()[0] = (byte)'D';
-        utf8Vec.AsReadOnlyUtf8View().ToString().ShouldBe("Dust");
+        ref readonly var roUtf8Vec = ref utf8Vec;
+        roUtf8Vec.AsReadOnlyUtf8View().ToString().ShouldBe("Dust");
 
         var utf16Vec = SmallVec8<char>.FromSpan("Wide");
         utf16Vec.AsUtf16View()[0] = 'T';
-        utf16Vec.AsReadOnlyUtf16View().ToString().ShouldBe("Tide");
+        ref readonly var roUtf16Vec = ref utf16Vec;
+        roUtf16Vec.AsReadOnlyUtf16View().ToString().ShouldBe("Tide");
     }
 
     [Fact]
@@ -121,14 +123,14 @@ public class InlineListGeneratedTests
     }
 
     [Fact]
-    public unsafe void ConcreteAndNestedInlineLists_SupportInteropLayoutAndPinning()
+    public unsafe void ClosedGenericAndNestedInlineLists_SupportInteropLayoutAndPinning()
     {
-        Unsafe.SizeOf<ActiveTextureList>().ShouldBe(sizeof(int) + (4 * sizeof(uint)));
+        Unsafe.SizeOf<TypeParamBufferCollisionVec<GlTexture>>().ShouldBe(sizeof(int) + (4 * sizeof(uint)));
 
-        var textures = new ActiveTextureList([new GlTexture(10), new GlTexture(20)]);
+        var textures = new TypeParamBufferCollisionVec<GlTexture>([new GlTexture(10), new GlTexture(20)]);
         textures.Append(new GlTexture(30));
         textures.Count.ShouldBe(3);
-        textures.ToString().ShouldBe("ActiveTextureList[3/4]");
+        textures.ToString().ShouldBe("TypeParamBufferCollisionVec<GlTexture>[3/4]");
 
         fixed (GlTexture* ptr = textures)
         {
@@ -136,10 +138,10 @@ public class InlineListGeneratedTests
             ptr[2].ShouldBe(new GlTexture(30));
         }
 
-        var nested = NativeListInterop.PacketBatch.BatchIds.FromSpan([5, 6, 7]);
+        var nested = NativeListInterop.PacketBatch.BatchIds<int>.FromSpan([5, 6, 7]);
         nested.AppendUninitialized(2).Fill(9);
         nested.ToArray().ShouldBe([5, 6, 7, 9, 9]);
-        nested.ToString().ShouldBe("BatchIds[5/6]");
+        nested.ToString().ShouldBe("BatchIds<Int32>[5/6]");
 
         // Runtime InlineList<TItem, TBuffer> FromSpan & ToArray parity check
         var runtimeA = InlineList<int, InlineBuffer8<int>>.FromSpan([1, 2, 3, 4]);

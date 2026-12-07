@@ -18,13 +18,10 @@ public class InlineBufferAnalyzerTests
 
             [InlineBuffer(8)]
             public partial struct TooManyTypeParamsBuffer<T1, T2>;
-
-            [InlineBuffer<byte>(8)]
-            public partial struct UnexpectedGenericConcreteBuffer<T>;
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
-        diagnostics.Length.ShouldBe(3);
+        diagnostics.Length.ShouldBe(2);
         diagnostics.ShouldAllBe(static d => d.Id == "FFI0006");
 
         RunGenerators(source, new InlineBufferGenerator()).GeneratedTrees.ShouldBeEmpty();
@@ -38,8 +35,8 @@ public class InlineBufferAnalyzerTests
 
             namespace TestNs;
 
-            [InlineBuffer<byte>(16)]
-            public readonly partial struct ReadOnlyPadding;
+            [InlineBuffer(16)]
+            public readonly partial struct ReadOnlyBuffer<T>;
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
@@ -48,7 +45,7 @@ public class InlineBufferAnalyzerTests
         diag.GetMessage().ShouldContain("readonly");
 
         var fixedSource = await ApplyCodeFixAsync(source, diag);
-        fixedSource.ShouldContain("public partial struct ReadOnlyPadding;");
+        fixedSource.ShouldContain("public partial struct ReadOnlyBuffer<T>;");
 
         const string refSource = """
             using SharpFFI.Annotations;
@@ -69,18 +66,18 @@ public class InlineBufferAnalyzerTests
     }
 
     [Fact]
-    public async Task GenericInlineBufferZeroOrNegativeLength_ReportsFFI0001()
+    public async Task InlineBufferZeroOrNegativeLength_ReportsFFI0001()
     {
         const string source = """
             using SharpFFI.Annotations;
 
             namespace TestNs;
 
-            [InlineBuffer<byte>(0)]
-            public partial struct ZeroByteBuffer;
+            [InlineBuffer(0)]
+            public partial struct ZeroBuffer<T>;
 
-            [InlineBuffer<int>(-3)]
-            public partial struct NegativeIntBuffer;
+            [InlineBuffer(-3)]
+            public partial struct NegativeBuffer<T>;
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
@@ -98,8 +95,8 @@ public class InlineBufferAnalyzerTests
 
             internal static partial class Packet
             {
-                [InlineBuffer<byte>(12)]
-                public partial struct HeaderPadding;
+                [InlineBuffer(12)]
+                public partial struct HeaderPadding<T>;
             }
 
             public static class Unrelated
@@ -115,8 +112,8 @@ public class InlineBufferAnalyzerTests
 
             internal static partial class Packet
             {
-                [InlineBuffer<byte>(12)]
-                public partial struct HeaderPadding;
+                [InlineBuffer(12)]
+                public partial struct HeaderPadding<T>;
             }
 
             public static class Unrelated

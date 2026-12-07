@@ -228,7 +228,7 @@ public unsafe class MarshallersBenchmarks
     {
         Span<byte> buffer = stackalloc byte[256];
         using var scoped = Utf8ScopedCString.FromString(_str16, buffer);
-        return ConsumeUtf8(Utf8CStringMarshaller.ReadOnly.ConvertToUnmanaged(scoped));
+        return ConsumeUtf8(scoped.Pointer);
     }
 
 #pragma warning disable CS9080
@@ -256,7 +256,7 @@ public unsafe class MarshallersBenchmarks
     {
         Span<byte> buffer = stackalloc byte[256];
         using var scoped = Utf8ScopedCString.FromString(_str95, buffer);
-        return ConsumeUtf8(Utf8CStringMarshaller.ReadOnly.ConvertToUnmanaged(scoped));
+        return ConsumeUtf8(scoped.Pointer);
     }
 
 #pragma warning disable CS9080
@@ -284,7 +284,7 @@ public unsafe class MarshallersBenchmarks
     {
         Span<byte> buffer = stackalloc byte[256];
         using var scoped = Utf8ScopedCString.FromString(_str120MultibyteOverflow, buffer);
-        return ConsumeUtf8(Utf8CStringMarshaller.ReadOnly.ConvertToUnmanaged(scoped));
+        return ConsumeUtf8(scoped.Pointer);
     }
 
 #pragma warning disable CS9080
@@ -312,7 +312,7 @@ public unsafe class MarshallersBenchmarks
     {
         Span<byte> buffer = stackalloc byte[256];
         using var scoped = Utf8ScopedCString.FromString(_str257, buffer);
-        return ConsumeUtf8(Utf8CStringMarshaller.ReadOnly.ConvertToUnmanaged(scoped));
+        return ConsumeUtf8(scoped.Pointer);
     }
 
     [Benchmark(OperationsPerInvoke = BatchSize)]
@@ -325,7 +325,7 @@ public unsafe class MarshallersBenchmarks
         for (int i = 0; i < batch.Length; i++)
         {
             using var scoped = Utf8ScopedCString.FromString(batch[i], buffer);
-            acc += ConsumeUtf8(Utf8CStringMarshaller.ReadOnly.ConvertToUnmanaged(scoped));
+            acc += ConsumeUtf8(scoped.Pointer);
         }
 
         return acc;
@@ -348,7 +348,7 @@ public unsafe class MarshallersBenchmarks
 
     [Benchmark]
     public Utf8String SharpUtf8String_FromReturnedCString_16()
-        => Utf8CStringMarshaller.ReadOnly.ConvertToManaged(_nativeUtf8Ptr16).ToUtf8String();
+        => ReadOnlyUtf8CString.FromPointer(_nativeUtf8Ptr16).ToUtf8String();
 
     [Benchmark]
     public string? BclUtf8StringMarshaller_ConvertToManaged_16()
@@ -356,26 +356,13 @@ public unsafe class MarshallersBenchmarks
 
     [Benchmark]
     public Utf8String SharpUtf8String_FromReturnedCString_257()
-        => Utf8CStringMarshaller.ReadOnly.ConvertToManaged(_nativeUtf8Ptr257).ToUtf8String();
+        => ReadOnlyUtf8CString.FromPointer(_nativeUtf8Ptr257).ToUtf8String();
 
     [Benchmark]
     public string? BclUtf8StringMarshaller_ConvertToManaged_257()
         => BclUtf8StringMarshaller.ConvertToManaged(_nativeUtf8Ptr257);
 
-    // 4. Stateless CString pass-through marshallers & stateful/ElementIn Native*CString marshallers
-    [Benchmark]
-    public nint Utf8CStringMarshaller_RoundTrip()
-    {
-        byte* raw = Utf8CStringMarshaller.ConvertToUnmanaged(_utf8CString16);
-        return (nint)Utf8CStringMarshaller.ConvertToManaged(raw).Pointer;
-    }
-
-    [Benchmark]
-    public nint Utf16CStringMarshaller_RoundTrip()
-    {
-        char* raw = Utf16CStringMarshaller.ConvertToUnmanaged(_utf16CString16);
-        return (nint)Utf16CStringMarshaller.ConvertToManaged(raw).Pointer;
-    }
+    // 4. Stateful/ElementIn Native*CString marshallers
 
     [Benchmark]
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -430,7 +417,7 @@ public unsafe class MarshallersBenchmarks
     {
         Span<char> buffer = stackalloc char[256];
         using var scoped = Utf16ScopedCString.FromUtf8Span(_utf8Bytes95, buffer);
-        return ConsumeUtf16(Utf16CStringMarshaller.ReadOnly.ConvertToUnmanaged(scoped));
+        return ConsumeUtf16(scoped.Pointer);
     }
 
     [Benchmark]

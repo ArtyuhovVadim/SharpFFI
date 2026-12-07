@@ -20,8 +20,8 @@ public readonly partial struct TinyUtf8Tag;
 [InlineUtf8CString(32)]
 public partial struct MutablePlayerName;
 
-[InlineList<byte>(32)]
-public partial struct Utf8ByteBuilder32;
+[InlineList(32)]
+public partial struct InlineBuilder32<T>;
 
 internal static partial class NativeUtf8CStringInterop
 {
@@ -206,7 +206,7 @@ public class InlineUtf8CStringGeneratedTests
         byteList.AsUtf8View().Span[0] = (byte)'s';
         byteList.AsReadOnlyUtf8View().ToString().ShouldBe("sharpFFI");
 
-        var genBuilder = Utf8ByteBuilder32.FromSpan("ViewTest"u8);
+        var genBuilder = InlineBuilder32<byte>.FromSpan("ViewTest"u8);
         genBuilder.AsUtf8View()[0] = (byte)'v';
         genBuilder.AsReadOnlyUtf8View().ToString().ShouldBe("viewTest");
     }

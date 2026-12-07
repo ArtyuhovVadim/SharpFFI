@@ -160,34 +160,34 @@ public unsafe class BooleanAndFormattingBenchmarks
     }
 
     // =========================================================================
-    // 1. Bool8 & Bool32 Normalization, Marshallers & Unpredictable Batch ALU
+    // 1. Bool8 & Bool32 Raw Memory Normalization & Unpredictable Batch ALU
     // =========================================================================
 
     [Benchmark]
-    public byte Bool8_MarshalRoundtrip_Single()
-        => Bool8Marshaller.ConvertToUnmanaged(Bool8Marshaller.ConvertToManaged(_rawByteDirty));
+    public byte Bool8_NormalizedValue_Single()
+        => Unsafe.As<byte, Bool8>(ref _rawByteDirty).Value;
 
     [Benchmark]
-    public int Bool8_MarshalRoundtrip_HeterogeneousBatch64()
+    public int Bool8_NormalizedValue_HeterogeneousBatch64()
     {
-        ReadOnlySpan<byte> src = _rawBytesBatch64;
+        ReadOnlySpan<Bool8> src = MemoryMarshal.Cast<byte, Bool8>(_rawBytesBatch64.AsSpan());
         int sum = 0;
         for (int i = 0; i < src.Length; i++)
         {
-            sum += Bool8Marshaller.ConvertToUnmanaged(Bool8Marshaller.ConvertToManaged(src[i]));
+            sum += src[i].Value;
         }
 
         return sum;
     }
 
     [Benchmark]
-    public uint Bool32_MarshalRoundtrip_HeterogeneousBatch64()
+    public uint Bool32_NormalizedValue_HeterogeneousBatch64()
     {
-        ReadOnlySpan<uint> src = _rawUIntsBatch64;
+        ReadOnlySpan<Bool32> src = MemoryMarshal.Cast<uint, Bool32>(_rawUIntsBatch64.AsSpan());
         uint sum = 0;
         for (int i = 0; i < src.Length; i++)
         {
-            sum += Bool32Marshaller.ConvertToUnmanaged(Bool32Marshaller.ConvertToManaged(src[i]));
+            sum += src[i].Value;
         }
 
         return sum;

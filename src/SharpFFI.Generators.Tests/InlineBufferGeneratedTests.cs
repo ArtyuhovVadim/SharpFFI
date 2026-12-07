@@ -8,29 +8,27 @@ namespace SharpFFI.Generators.Tests;
 [InlineBuffer(12)]
 public partial struct CustomBuffer12<TItem>;
 
-[InlineBuffer<byte>(12)]
-public partial struct Padding12;
+[InlineBuffer(4)]
+public partial struct CustomBuffer4<TItem>;
 
-[InlineBuffer<char>(12)]
-public partial struct WidePadding12;
-
-[InlineBuffer<GlTexture>(4)]
-public partial struct TextureSlots;
-
-[InlineBuffer<string>(3)]
-public partial struct NonNullStringSlots;
+[InlineBuffer(3)]
+public partial struct CustomBuffer3<TItem>;
 
 internal static partial class NativeBufferInterop
 {
     internal partial struct VertexPacket
     {
-        [InlineBuffer<float>(3)]
-        public partial struct Position3;
+        [InlineBuffer(3)]
+        public partial struct Position3<T>;
     }
 
-    // Compile-time verification that non-generic [InlineBuffer<T>] structs are blittable in [LibraryImport]
+    // Compile-time verification that closed generic [InlineBuffer] structs are blittable in [LibraryImport]
     [LibraryImport("SharpFFI_MockNative")]
-    internal static partial void MockBindTextures(TextureSlots slots, Padding12 padding, VertexPacket.Position3 position);
+    internal static partial void MockBindTextures(
+        CustomBuffer4<GlTexture> slots,
+        CustomBuffer12<byte> padding,
+        VertexPacket.Position3<float> position,
+        Span<CustomBuffer4<GlTexture>> batchSlots);
 }
 
 public class InlineBufferGeneratedTests
@@ -75,10 +73,11 @@ public class InlineBufferGeneratedTests
         builtIn.AsReadOnlySpan().ToArray().ShouldBe([10, 20, 30, 40]);
         builtIn.ToString().ShouldBe("InlineBuffer4<Int32>[4]");
 
-        // UTF-8 & UTF-16 view extensions on generic and built-in InlineBuffers
+        // UTF-8 & UTF-16 view extensions on both mutable and ref readonly generic and built-in InlineBuffers
         var byteBuf = CustomBuffer12<byte>.FromSpan("Hello"u8);
         byteBuf.AsUtf8View()[0] = (byte)'h';
-        byteBuf.AsReadOnlyUtf8View().Slice(0, 5).ToString().ShouldBe("hello");
+        ref readonly var roCustomByteBuf = ref byteBuf;
+        roCustomByteBuf.AsReadOnlyUtf8View().Slice(0, 5).ToString().ShouldBe("hello");
 
         var tmpByteBuf = InlineBuffer8<byte>.FromSpan("Vulkan"u8);
         ref readonly var roByteBuf = ref tmpByteBuf;
@@ -86,7 +85,8 @@ public class InlineBufferGeneratedTests
 
         var charBuf = CustomBuffer12<char>.FromSpan("World");
         charBuf.AsUtf16View()[0] = 'w';
-        charBuf.AsReadOnlyUtf16View().Slice(0, 5).ToString().ShouldBe("world");
+        ref readonly var roCustomCharBuf = ref charBuf;
+        roCustomCharBuf.AsReadOnlyUtf16View().Slice(0, 5).ToString().ShouldBe("world");
 
         var tmpCharBuf = InlineBuffer8<char>.FromSpan("Direct");
         ref readonly var roCharBuf = ref tmpCharBuf;
@@ -101,22 +101,12 @@ public class InlineBufferGeneratedTests
     }
 
     [Fact]
-    public unsafe void ConcreteElementInlineBuffer_SupportsCollectionLiteralsPinningAndHandles()
+    public unsafe void ClosedGenericInlineBuffer_SupportsCollectionLiteralsPinningAndHandles()
     {
-        Padding12.Length.ShouldBe(12);
-        Unsafe.SizeOf<Padding12>().ShouldBe(12);
-        var pad = Padding12.FromSpan([1, 2, 3, 4]);
+        var pad = CustomBuffer12<byte>.FromSpan([1, 2, 3, 4]);
         pad[0].ShouldBe((byte)1);
         pad[3].ShouldBe((byte)4);
         pad[4].ShouldBe((byte)0);
-        pad.ToString().ShouldBe("Padding12[12]");
-        pad.AsUtf8View()[0] = (byte)'A';
-        pad.AsReadOnlyUtf8View()[0].ShouldBe((byte)'A');
-        pad[0] = 1;
-
-        var widePad = WidePadding12.FromSpan("Test");
-        widePad.AsUtf16View()[0] = 'B';
-        widePad.AsReadOnlyUtf16View().Slice(0, 4).ToString().ShouldBe("Best");
 
         fixed (byte* ptr = pad)
         {
@@ -124,27 +114,27 @@ public class InlineBufferGeneratedTests
             ptr[3].ShouldBe((byte)4);
         }
 
-        // Span constructor and FromSpan on [InlineBuffer<GlTexture>(4)]
-        TextureSlots slots = new([new GlTexture(1), new GlTexture(2), new GlTexture(3), new GlTexture(4)]);
-        Unsafe.SizeOf<TextureSlots>().ShouldBe(4 * sizeof(uint));
+        // Span constructor and FromSpan on CustomBuffer4<GlTexture>
+        CustomBuffer4<GlTexture> slots = new([new GlTexture(1), new GlTexture(2), new GlTexture(3), new GlTexture(4)]);
+        Unsafe.SizeOf<CustomBuffer4<GlTexture>>().ShouldBe(4 * sizeof(uint));
         slots[2].ShouldBe(new GlTexture(3));
-        slots.ToString().ShouldBe("TextureSlots[4]");
+        slots.ToString().ShouldBe("CustomBuffer4<GlTexture>[4]");
 
-        var slotsCopy = TextureSlots.FromSpan([new GlTexture(1), new GlTexture(2), new GlTexture(3), new GlTexture(4)]);
+        var slotsCopy = CustomBuffer4<GlTexture>.FromSpan([new GlTexture(1), new GlTexture(2), new GlTexture(3), new GlTexture(4)]);
         slots.AsReadOnlySpan().SequenceEqual(slotsCopy.AsReadOnlySpan()).ShouldBeTrue();
 
-        // Works with InlineList<GlTexture, TextureSlots>
-        var texList = new InlineList<GlTexture, TextureSlots>();
+        // Works with InlineList<GlTexture, CustomBuffer4<GlTexture>>
+        var texList = new InlineList<GlTexture, CustomBuffer4<GlTexture>>();
         texList.Append(new GlTexture(42));
         texList[0].ShouldBe(new GlTexture(42));
 
-        // Nested buffer
-        NativeBufferInterop.VertexPacket.Position3 pos = new([1.5f, 2.5f, -3.0f]);
+        // Nested generic buffer
+        NativeBufferInterop.VertexPacket.Position3<float> pos = new([1.5f, 2.5f, -3.0f]);
         pos[1].ShouldBe(2.5f);
-        pos.ToString().ShouldBe("Position3[3]");
+        pos.ToString().ShouldBe("Position3<Single>[3]");
 
         // Reference-type buffers clear unused slots cleanly
-        var strSlots = NonNullStringSlots.FromSpan(["hello"]);
+        var strSlots = CustomBuffer3<string>.FromSpan(["hello"]);
         strSlots[0].ShouldBe("hello");
         strSlots[1].ShouldBeNull();
 
@@ -160,7 +150,7 @@ public class InlineBufferGeneratedTests
         Should.Throw<ArgumentException>(() =>
         {
             ReadOnlySpan<byte> tooLong = stackalloc byte[13];
-            _ = Padding12.FromSpan(tooLong);
+            _ = CustomBuffer12<byte>.FromSpan(tooLong);
         });
     }
 }

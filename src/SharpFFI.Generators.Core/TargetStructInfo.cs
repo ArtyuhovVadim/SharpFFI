@@ -46,7 +46,7 @@ public readonly record struct TargetStructInfo(
         return sb.ToString();
     }
 
-    public string FormatSourceFile(string usings, string typeHeader, string[] members, string? extraDirectives = null)
+    public string FormatSourceFile(string usings, string typeHeader, string[] members, string? extraDirectives = null, string? trailingDeclaration = null)
     {
         var sb = new StringBuilder(1024);
         AppendFilePreamble(sb, usings, extraDirectives);
@@ -72,6 +72,12 @@ public readonly record struct TargetStructInfo(
 
         sb.Append(' ', depth * 4).AppendLine("}");
         AppendClosingScopes(sb, depth);
+
+        if (!string.IsNullOrWhiteSpace(trailingDeclaration))
+        {
+            sb.AppendLine();
+            AppendIndentedLines(sb, trailingDeclaration!, 0);
+        }
 
         return sb.ToString();
     }
