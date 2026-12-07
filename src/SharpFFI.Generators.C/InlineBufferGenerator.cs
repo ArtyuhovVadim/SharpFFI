@@ -80,6 +80,12 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
 
         return target.FormatSourceFile(
             usings: GetUsings(hasExtensions),
+            docComment: $"""
+                /// <remarks>
+                /// <b>Memory layout (<see cref="InlineArrayAttribute"/>, blittable when <typeparamref name="{elementType}"/> is blittable):</b>
+                /// <c>sizeof == {length} * sizeof({elementType})</c>, <c>alignof == alignof({elementType})</c>, contiguous storage <c>[0..{length} * sizeof({elementType})): {elementType}[{length}]</c> (C ABI equivalent: <c>{elementType} items[{length}]</c>).
+                /// </remarks>
+                """,
             attributes:
             [
                 """[DebuggerDisplay("{ToString(),raw}")]""",

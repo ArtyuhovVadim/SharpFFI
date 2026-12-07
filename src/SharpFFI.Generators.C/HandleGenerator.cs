@@ -124,6 +124,12 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
                 using System.Runtime.InteropServices;
                 using System.Text.Unicode;
                 """,
+            docComment: $"""
+                /// <remarks>
+                /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable):</b>
+                /// <c>sizeof == sizeof({underlyingType})</c>, <c>alignof == alignof({underlyingType})</c>, single field <c>[0..sizeof({underlyingType})): {underlyingType} Handle</c>.
+                /// </remarks>
+                """,
             attributes:
             [
                 """[DebuggerDisplay("{ToString(),raw}")]""",
@@ -236,6 +242,12 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
                 using System.Runtime.CompilerServices;
                 using System.Runtime.InteropServices;
                 using System.Text.Unicode;
+                """,
+            docComment: $"""
+                /// <remarks>
+                /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, stack-only <see langword="ref struct"/>):</b>
+                /// <c>sizeof == sizeof({underlyingType})</c>, <c>alignof == alignof({underlyingType})</c>, single field <c>[0..sizeof({underlyingType})): {underlyingType} Handle</c>.
+                /// </remarks>
                 """,
             attributes:
             [

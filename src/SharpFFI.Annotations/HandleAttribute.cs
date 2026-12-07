@@ -24,6 +24,9 @@ public enum DefaultHandleCtor
 /// <summary>
 /// Generates a strongly-typed opaque handle struct backed by <see cref="nint"/>.
 /// </summary>
+/// <remarks>
+/// Generated binary layout: <c>[StructLayout(LayoutKind.Sequential)]</c>, <c>sizeof == sizeof(nint)</c> (<c>8</c> bytes on 64-bit, <c>4</c> bytes on 32-bit), single field <c>[0..sizeof(nint)): nint Handle</c> (blittable, C ABI equivalent: <c>void*</c> / <c>intptr_t</c>).
+/// </remarks>
 [Conditional("SHARPFFI_COMPILE_TIME")]
 [AttributeUsage(AttributeTargets.Struct)]
 public sealed class HandleAttribute : TypeGeneratorAttribute
@@ -38,6 +41,9 @@ public sealed class HandleAttribute : TypeGeneratorAttribute
 /// Generates a strongly-typed opaque handle struct backed by the primitive integer type <typeparamref name="T"/>.
 /// </summary>
 /// <typeparam name="T">The underlying unmanaged integer type (<see cref="nint"/>, <see cref="nuint"/>, <see cref="byte"/>, <see cref="sbyte"/>, <see cref="short"/>, <see cref="ushort"/>, <see cref="int"/>, <see cref="uint"/>, <see cref="long"/>, or <see cref="ulong"/>).</typeparam>
+/// <remarks>
+/// Generated binary layout: <c>[StructLayout(LayoutKind.Sequential)]</c>, <c>sizeof == sizeof(T)</c>, <c>alignof == alignof(T)</c>, single field <c>[0..sizeof(T)): T Handle</c> (blittable).
+/// </remarks>
 [Conditional("SHARPFFI_COMPILE_TIME")]
 [AttributeUsage(AttributeTargets.Struct)]
 public sealed class HandleAttribute<T> : TypeGeneratorAttribute where T : unmanaged, IBinaryInteger<T>

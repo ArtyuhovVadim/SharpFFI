@@ -290,6 +290,10 @@ public class HandleAnalyzerAndCodeFixTests
         Assert.Contains("""
             namespace TestNs;
 
+            /// <remarks>
+            /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable):</b>
+            /// <c>sizeof == sizeof(uint)</c>, <c>alignof == alignof(uint)</c>, single field <c>[0..sizeof(uint)): uint Handle</c>.
+            /// </remarks>
             [DebuggerDisplay("{ToString(),raw}")]
             [StructLayout(LayoutKind.Sequential)]
             [SkipLocalsInit]

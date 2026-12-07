@@ -6,6 +6,9 @@ namespace SharpFFI.Annotations;
 /// Generates a null-terminated inline UTF-16 C-string struct of fixed <paramref name="capacity"/> characters (including the trailing null terminator).
 /// </summary>
 /// <param name="capacity">The total inline UTF-16 character capacity, including the null terminator (must be greater than zero).</param>
+/// <remarks>
+/// Generated binary layout: <c>[StructLayout(LayoutKind.Sequential)]</c> + <c>[InlineArray(capacity)]</c> over blittable <c>ushort</c> code units, <c>sizeof == capacity * 2</c> bytes, <c>alignof == 2</c> bytes, storage <c>[0..capacity * 2): ushort[capacity]</c> (<c>MaxCharLength == capacity - 1</c> + trailing <c>'\0'</c>, blittable, C ABI equivalent: <c>char16_t value[capacity]</c> / Windows <c>WCHAR value[capacity]</c>).
+/// </remarks>
 [Conditional("SHARPFFI_COMPILE_TIME")]
 [AttributeUsage(AttributeTargets.Struct)]
 public sealed class InlineUtf16CStringAttribute(int capacity) : TypeGeneratorAttribute

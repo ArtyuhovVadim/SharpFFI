@@ -12,7 +12,8 @@ public readonly record struct TargetStructInfo(
     string HintName,
     bool IsReadOnly,
     bool IsRefLike,
-    bool AllowUnsafe)
+    bool AllowUnsafe,
+    bool HasUserRemarks)
 {
     private static readonly SymbolDisplayFormat HintNameFormat = new(
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
@@ -30,7 +31,8 @@ public readonly record struct TargetStructInfo(
             HintName: BuildHintName(symbol),
             IsReadOnly: symbol.IsReadOnly,
             IsRefLike: symbol.IsRefLikeType,
-            AllowUnsafe: allowUnsafe);
+            AllowUnsafe: allowUnsafe,
+            HasUserRemarks: ContainsUserRemarks(symbol));
 
     public string FormatSourceFile(string usings, string typeDeclaration, string? extraDirectives = null)
     {
@@ -55,6 +57,7 @@ public readonly record struct TargetStructInfo(
         string[] attributes,
         string typeHeader,
         string[] members,
+        string? docComment = null,
         string? extraDirectives = null,
         string? trailingDeclaration = null)
     {
@@ -62,6 +65,9 @@ public readonly record struct TargetStructInfo(
         AppendFilePreamble(sb, usings, extraDirectives);
 
         var depth = AppendOpeningScopes(sb);
+
+        if (!HasUserRemarks && !string.IsNullOrWhiteSpace(docComment))
+            AppendIndentedLines(sb, docComment!, depth);
 
         foreach (var attribute in attributes)
         {
@@ -197,5 +203,17 @@ public readonly record struct TargetStructInfo(
             .Replace(" ", "");
 
         return $"{typePath}.g.cs";
+    }
+
+    private static bool ContainsUserRemarks(INamedTypeSymbol symbol)
+    {
+        foreach (var syntaxRef in symbol.DeclaringSyntaxReferences)
+        {
+            var leading = syntaxRef.GetSyntax().GetLeadingTrivia().ToFullString();
+            if (leading.IndexOf("<remarks", StringComparison.Ordinal) >= 0)
+                return true;
+        }
+
+        return false;
     }
 }

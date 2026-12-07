@@ -16,13 +16,16 @@ namespace SharpFFI.Primitives.Utf8;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Internally wraps a single <see cref="byte"/> array of length <c>Length + 1</c> whose final element is always a null terminator (<c>0</c>),
-/// keeping the struct size equal to a single managed reference while providing <c>O(1)</c> length lookup, zero-cost conversion to
-/// <see cref="ReadOnlyUtf8StringView"/>, and zero-copy input pinning for synchronous C interop via <see langword="fixed"/> or <see cref="LibraryImportAttribute"/>
-/// (<see cref="Utf8StringMarshaller"/>). For unmanaged strings returned from native functions, marshal as <see cref="ReadOnlyUtf8CString"/> or <see cref="Utf8CString"/>
-/// and call <see cref="ReadOnlyUtf8CString.ToUtf8String"/> when a managed copy is needed.
+/// <b>Memory layout (managed reference wrapper, non-blittable):</b>
+/// <list type="bullet">
+/// <item><description><b>Struct Size / Alignment:</b> <c>sizeof(nint)</c> (<c>8</c> bytes on 64-bit, <c>4</c> bytes on 32-bit) — wraps a single managed <c>byte[]?</c> reference.</description></item>
+/// <item><description><b>Backing Buffer:</b> GC-allocated <c>byte[Length + 1]</c> where <c>[0..Length)</c> holds UTF-8 payload bytes and <c>[Length]</c> is always <c>0</c> (<c>'\0'</c>).</description></item>
+/// <item><description><b>Native Marshalling (<see cref="Utf8StringMarshaller"/>):</b> Marshals to <c>const char*</c> on input via zero-copy <c>fixed</c> pinning (<c>O(1)</c>, <c>0 B</c> GC).</description></item>
+/// </list>
 /// </para>
 /// <para>
+/// For unmanaged strings returned from native functions, marshal as <see cref="ReadOnlyUtf8CString"/> or <see cref="Utf8CString"/>
+/// and call <see cref="ReadOnlyUtf8CString.ToUtf8String"/> when a managed copy is needed.
 /// A <see langword="default"/> instance behaves identically to <see cref="Empty"/>.
 /// </para>
 /// </remarks>

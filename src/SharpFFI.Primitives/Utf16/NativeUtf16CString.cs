@@ -15,8 +15,13 @@ namespace SharpFFI.Primitives.Utf16;
 /// Owns the underlying native memory and frees it when disposed or finalized.
 /// </summary>
 /// <remarks>
-/// Can be passed directly to <see cref="LibraryImportAttribute"/> input parameters and read-only input spans/collections via <see cref="NativeUtf16CStringMarshaller"/>,
-/// which forwards the unmanaged pointer with zero copying and keeps direct input arguments alive for the duration of the native call.
+/// <para>
+/// <b>Memory layout (managed owner class + unmanaged <see cref="NativeMemory"/> buffer):</b>
+/// <list type="bullet">
+/// <item><description><b>Unmanaged Buffer:</b> <c>(Length + 1) * sizeof(char)</c> contiguous bytes allocated via <see cref="NativeMemory.Alloc(nuint)"/>: <c>[0..Length)</c> UTF-16 code units followed by <c>[Length] == '\0'</c>.</description></item>
+/// <item><description><b>Native Marshalling (<see cref="NativeUtf16CStringMarshaller"/>):</b> Forwards <see cref="Pointer"/> (<c>const char16_t*</c> / Windows <c>LPCWSTR</c>) to <see cref="LibraryImportAttribute"/> input parameters and read-only spans with zero copying and <see cref="GC.KeepAlive"/> lifetime protection.</description></item>
+/// </list>
+/// </para>
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [NativeMarshalling(typeof(NativeUtf16CStringMarshaller))]

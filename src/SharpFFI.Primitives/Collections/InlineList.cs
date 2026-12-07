@@ -13,8 +13,15 @@ namespace SharpFFI.Primitives.Collections;
 /// <typeparam name="TItem">The element type.</typeparam>
 /// <typeparam name="TBuffer">The inline buffer struct implementing <see cref="IInlineBuffer{TSelf, TItem}"/>.</typeparam>
 /// <remarks>
+/// <para>
+/// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable when <typeparamref name="TItem"/> is blittable):</b>
 /// <list type="bullet">
-/// <item><description><b>Sequential layout:</b> Stores <c>int Count</c> at offset <c>0</c> followed immediately by the inline <typeparamref name="TBuffer"/> elements, matching <c>[InlineList]</c> and C <c>struct { int count; T items[N]; }</c> layouts while keeping <c>Count</c> and initial elements in the same cache line.</description></item>
+/// <item><description><b>Size / Alignment:</b> <c>align_up(4 + pad + Capacity * sizeof(TItem), max(4, alignof(TItem)))</c> / <c>max(4, alignof(TItem))</c> (where <c>pad</c> aligns offset <c>4</c> to <c>alignof(TItem)</c>).</description></item>
+/// <item><description><b>Fields:</b> <c>[0..4)</c> — <c>int _count</c>; <c>[align_up(4, alignof(TItem))..)</c> — inline <typeparamref name="TBuffer"/> (<c>TItem[Capacity]</c>).</description></item>
+/// <item><description><b>C / C++ ABI equivalent:</b> <c>struct { int32_t count; T items[Capacity]; }</c>.</description></item>
+/// </list>
+/// </para>
+/// <list type="bullet">
 /// <item><description><b>Pass by reference:</b> Embeds the entire <typeparamref name="TBuffer"/> inline; pass by <c>in</c> or <c>ref</c> on hot paths, or project via <see cref="AsView"/> to erase <typeparamref name="TBuffer"/> and avoid copying the buffer.</description></item>
 /// <item><description><b>Read-only by default:</b> Non-mutating members are <c>readonly</c> (no defensive copies), and <c>this[int]</c> returns <c>ref readonly</c> — use <see cref="GetMutRef"/> or <see cref="AsSpan"/> to mutate elements in place.</description></item>
 /// <item><description><b>Span queries &amp; lifetime:</b> Use <see cref="AsReadOnlySpan"/> with <see cref="MemoryExtensions"/> for search/equality (<c>Contains</c>, <c>IndexOf</c>, <c>SequenceEqual</c>). Returned <c>ref</c>s, views, and spans point into this variable's inline storage, must not outlive it, and are not thread-safe.</description></item>

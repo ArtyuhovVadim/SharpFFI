@@ -13,9 +13,16 @@ namespace SharpFFI.Primitives.Utf8;
 /// Represents a mutable, stack-only view over a UTF-8 byte buffer.
 /// </summary>
 /// <remarks>
-/// This view does not own or manage the lifetime of the underlying memory.
-/// If initialized from a raw pointer pointing to memory on the managed GC heap, the target object must remain pinned for the entire lifetime of this view.
-/// If the target memory is relocated by the garbage collector or deallocated, accessing this view causes undefined behavior or memory corruption.
+/// <para>
+/// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, stack-only <see langword="ref struct"/>):</b>
+/// <list type="bullet">
+/// <item><description><b>Fields:</b> wraps a single <see cref="Span{T}"/> (<c>ref byte</c> interior pointer + <c>int Length</c>; <c>16</c> bytes on 64-bit).</description></item>
+/// <item><description><b>Interop note:</b> Not blittable across P/Invoke boundaries as a struct field; pin via <see langword="fixed"/> or pass <see cref="Span"/> directly to <see cref="LibraryImportAttribute"/>.</description></item>
+/// </list>
+/// </para>
+/// <para>
+/// Non-owning view; if initialized from a raw pointer into the managed GC heap, the target object must remain pinned for the entire lifetime of this view.
+/// </para>
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [StructLayout(LayoutKind.Sequential)]

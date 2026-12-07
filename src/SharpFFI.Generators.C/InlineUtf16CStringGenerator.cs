@@ -69,6 +69,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
 
         return target.FormatSourceFile(
             usings: CommonUsings,
+            docComment: GetLayoutDocComment(capacity),
             attributes:
             [
                 """[DebuggerDisplay("{ToString(),raw}")]""",
@@ -102,6 +103,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
 
         return target.FormatSourceFile(
             usings: CommonUsings,
+            docComment: GetLayoutDocComment(capacity),
             attributes:
             [
                 """[DebuggerDisplay("{ToString(),raw}")]""",
@@ -130,6 +132,13 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 GetInlineBufferDefinition(capacity)
             ]);
     }
+
+    private static string GetLayoutDocComment(int capacity) => $"""
+        /// <remarks>
+        /// <b>Memory layout (<see cref="LayoutKind.Sequential"/> + <see cref="InlineArrayAttribute"/>, blittable):</b>
+        /// <c>sizeof == {capacity * 2}</c> bytes, <c>alignof == 2</c> bytes, storage <c>[0..{capacity * 2}): ushort[{capacity}]</c> (<c>MaxCharLength == {capacity - 1}</c> + trailing <c>'\0'</c>, C ABI equivalent: <c>char16_t value[{capacity}]</c> / Windows <c>WCHAR value[{capacity}]</c>).
+        /// </remarks>
+        """;
 
     private static string GetStaticAndFactoryMembers(string name, int capacity)
     {

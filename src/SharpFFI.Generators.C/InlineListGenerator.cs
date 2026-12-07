@@ -80,6 +80,12 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
 
         return target.FormatSourceFile(
             usings: GetUsings(hasExtensions),
+            docComment: $$"""
+                /// <remarks>
+                /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable when <typeparamref name="{{elementType}}"/> is blittable):</b>
+                /// <c>[0..4): int _count</c> followed at <c>align_up(4, alignof({{elementType}}))</c> by <c>{{elementType}}[{{capacity}}]</c> (C ABI equivalent: <c>struct { int32_t count; {{elementType}} items[{{capacity}}]; }</c>).
+                /// </remarks>
+                """,
             attributes:
             [
                 """[DebuggerDisplay("{ToString(),raw}")]""",

@@ -11,8 +11,18 @@ namespace SharpFFI.Primitives;
 /// Represents an 8-bit boolean value compatible with C99 <c>_Bool</c> and C++ <c>bool</c> ABIs.
 /// </summary>
 /// <remarks>
-/// Occupies 1 byte in memory (<see cref="LayoutKind.Sequential"/>) and is passed directly without custom marshalling in <see cref="LibraryImportAttribute"/> declarations (with <see cref="DisableRuntimeMarshallingAttribute"/> enabled on the consuming assembly), enabling zero-copy <c>fixed</c> pinning of <see cref="Span{T}"/>.
-/// All managed constructors normalize non-zero inputs to <c>1</c> (<see cref="Value"/> is always <c>0</c> or <c>1</c>). Note that C99 <c>_Bool</c> and C++ <c>bool</c> psABI rules require strict <c>{0, 1}</c> byte representations when passing values into native code; raw unnormalized memory (<c>2..255</c>) can be inspected via <see cref="RawValue"/>.
+/// <para>
+/// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable):</b>
+/// <list type="bullet">
+/// <item><description><b>Size / Alignment:</b> <c>1</c> byte / <c>1</c> byte (<c>sizeof(Bool8) == 1</c>).</description></item>
+/// <item><description><b>Fields:</b> <c>[0..1)</c> — <c>byte _value</c> (<c>0</c> = <see langword="false"/>, non-zero = <see langword="true"/>).</description></item>
+/// <item><description><b>C / C++ ABI equivalent:</b> C99 <c>_Bool</c>, C++ <c>bool</c>, <c>uint8_t</c>.</description></item>
+/// </list>
+/// </para>
+/// <para>
+/// Passed directly by value, by reference, and via zero-copy <c>fixed</c> pinning of <see cref="Span{T}"/> in <see cref="LibraryImportAttribute"/> declarations (requires <see cref="DisableRuntimeMarshallingAttribute"/> on the consuming assembly).
+/// All managed constructors normalize non-zero inputs to <c>1</c> (<see cref="Value"/> is always <c>0</c> or <c>1</c>, satisfying C99 <c>_Bool</c> / C++ <c>bool</c> psABI rules); raw unnormalized memory (<c>2..255</c>) written by native code can be inspected via <see cref="RawValue"/>.
+/// </para>
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [StructLayout(LayoutKind.Sequential)]
