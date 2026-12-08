@@ -110,4 +110,52 @@ public static unsafe class PtrExtensions
     /// <returns>A <see cref="ReadOnlyUtf16StringView"/> over <c>[pointer .. pointer + length)</c>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyUtf16StringView AsReadOnlyUtf16View(this ReadOnlyPtr<char> pointer, int length) => ReadOnlyUtf16StringView.FromUtf16Span(pointer.AsReadOnlySpan(length));
+
+    /// <summary>
+    /// Projects <paramref name="span"/> as a mutable <see cref="Utf8StringView"/>.
+    /// </summary>
+    /// <param name="span">The mutable UTF-8 byte pointer span.</param>
+    /// <returns>A mutable <see cref="Utf8StringView"/> over the span bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Utf8StringView AsUtf8View(this PtrSpan<byte> span) => Utf8StringView.FromUtf8Span(span.AsSpan());
+
+    /// <summary>
+    /// Projects <paramref name="span"/> as a <see cref="ReadOnlyUtf8StringView"/>.
+    /// </summary>
+    /// <param name="span">The UTF-8 byte pointer span.</param>
+    /// <returns>A <see cref="ReadOnlyUtf8StringView"/> over the span bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyUtf8StringView AsReadOnlyUtf8View(this PtrSpan<byte> span) => ReadOnlyUtf8StringView.FromUtf8Span(span.AsReadOnlySpan());
+
+    /// <summary>
+    /// Projects <paramref name="span"/> as a <see cref="ReadOnlyUtf8StringView"/>.
+    /// </summary>
+    /// <param name="span">The read-only UTF-8 byte pointer span.</param>
+    /// <returns>A <see cref="ReadOnlyUtf8StringView"/> over the span bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyUtf8StringView AsReadOnlyUtf8View(this ReadOnlyPtrSpan<byte> span) => ReadOnlyUtf8StringView.FromUtf8Span(span.AsReadOnlySpan());
+
+    /// <summary>
+    /// Projects <paramref name="span"/> as a mutable <see cref="Utf16StringView"/>.
+    /// </summary>
+    /// <param name="span">The mutable UTF-16 character pointer span.</param>
+    /// <returns>A mutable <see cref="Utf16StringView"/> over the span characters.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Utf16StringView AsUtf16View(this PtrSpan<char> span) => Utf16StringView.FromUtf16Span(span.AsSpan());
+
+    /// <summary>
+    /// Projects <paramref name="span"/> as a <see cref="ReadOnlyUtf16StringView"/>.
+    /// </summary>
+    /// <param name="span">The UTF-16 character pointer span.</param>
+    /// <returns>A <see cref="ReadOnlyUtf16StringView"/> over the span characters.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyUtf16StringView AsReadOnlyUtf16View(this PtrSpan<char> span) => ReadOnlyUtf16StringView.FromUtf16Span(span.AsReadOnlySpan());
+
+    /// <summary>
+    /// Projects <paramref name="span"/> as a <see cref="ReadOnlyUtf16StringView"/>.
+    /// </summary>
+    /// <param name="span">The read-only UTF-16 character pointer span.</param>
+    /// <returns>A <see cref="ReadOnlyUtf16StringView"/> over the span characters.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyUtf16StringView AsReadOnlyUtf16View(this ReadOnlyPtrSpan<char> span) => ReadOnlyUtf16StringView.FromUtf16Span(span.AsReadOnlySpan());
 }

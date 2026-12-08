@@ -274,6 +274,34 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
     public readonly ReadOnlySpan<T> AsReadOnlySpan(int start, int length) => ReadOnlySpan.Slice(start, length);
 
     /// <summary>
+    /// Projects this buffer as a non-owning mutable <see cref="PtrSpan{T}"/> valid until this <see cref="ScopedBuffer{T}"/> is disposed.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly PtrSpan<T> AsPtrSpan() => new(new Ptr<T>(_pointer), (nuint)_length, true);
+
+    /// <summary>
+    /// Projects a sub-range of this buffer as a non-owning mutable <see cref="PtrSpan{T}"/> valid until this <see cref="ScopedBuffer{T}"/> is disposed.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <param name="length">The number of elements in the slice.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly PtrSpan<T> AsPtrSpan(int start, int length) => AsPtrSpan().Slice(start, length);
+
+    /// <summary>
+    /// Projects this buffer as a non-owning <see cref="ReadOnlyPtrSpan{T}"/> valid until this <see cref="ScopedBuffer{T}"/> is disposed.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan() => new(new ReadOnlyPtr<T>(_pointer), (nuint)_length, true);
+
+    /// <summary>
+    /// Projects a sub-range of this buffer as a non-owning <see cref="ReadOnlyPtrSpan{T}"/> valid until this <see cref="ScopedBuffer{T}"/> is disposed.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <param name="length">The number of elements in the slice.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(int start, int length) => AsReadOnlyPtrSpan().Slice(start, length);
+
+    /// <summary>
     /// Zeroes all elements in the buffer.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

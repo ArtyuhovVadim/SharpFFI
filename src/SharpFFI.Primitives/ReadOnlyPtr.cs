@@ -166,6 +166,22 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     public ReadOnlySpan<T> AsReadOnlySpan(int length) => new(Pointer, length);
 
     /// <summary>
+    /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a blittable <see cref="ReadOnlyPtrSpan{T}"/>.
+    /// </summary>
+    /// <param name="length">The number of <typeparamref name="T"/> elements in the pointer span.</param>
+    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[Pointer .. Pointer + length)</c>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(nuint length) => new(this, length);
+
+    /// <summary>
+    /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a blittable <see cref="ReadOnlyPtrSpan{T}"/>.
+    /// </summary>
+    /// <param name="length">The non-negative number of <typeparamref name="T"/> elements in the pointer span.</param>
+    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[Pointer .. Pointer + length)</c>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(int length) => new(this, length);
+
+    /// <summary>
     /// Returns a new <see cref="ReadOnlyPtr{T}"/> offset by <paramref name="byteOffset"/> raw bytes (rather than <c>sizeof(T)</c> elements).
     /// </summary>
     /// <param name="byteOffset">The signed byte offset to add to <see cref="Pointer"/>.</param>

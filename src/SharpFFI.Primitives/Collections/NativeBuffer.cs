@@ -246,6 +246,34 @@ public sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
     public ReadOnlySpan<T> AsReadOnlySpan(int start, int length) => ReadOnlySpan.Slice(start, length);
 
     /// <summary>
+    /// Projects this buffer as a non-owning mutable <see cref="PtrSpan{T}"/> valid until the next <see cref="Resize"/> or <see cref="Dispose"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public PtrSpan<T> AsPtrSpan() => new(new Ptr<T>(_pointer), (nuint)_length, true);
+
+    /// <summary>
+    /// Projects a sub-range of this buffer as a non-owning mutable <see cref="PtrSpan{T}"/> valid until the next <see cref="Resize"/> or <see cref="Dispose"/>.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <param name="length">The number of elements in the slice.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public PtrSpan<T> AsPtrSpan(int start, int length) => AsPtrSpan().Slice(start, length);
+
+    /// <summary>
+    /// Projects this buffer as a non-owning <see cref="ReadOnlyPtrSpan{T}"/> valid until the next <see cref="Resize"/> or <see cref="Dispose"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan() => new(new ReadOnlyPtr<T>(_pointer), (nuint)_length, true);
+
+    /// <summary>
+    /// Projects a sub-range of this buffer as a non-owning <see cref="ReadOnlyPtrSpan{T}"/> valid until the next <see cref="Resize"/> or <see cref="Dispose"/>.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <param name="length">The number of elements in the slice.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(int start, int length) => AsReadOnlyPtrSpan().Slice(start, length);
+
+    /// <summary>
     /// Zeroes all bytes in the buffer.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

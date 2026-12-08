@@ -24,7 +24,7 @@
      - `NativeUtf8CString` / `NativeUtf16CString`: строки в `NativeMemory` (`IDisposable`, `ISpanParsable<T>`, `IUtf8SpanParsable<T>`) с фабриками из спанов, указателей и C-строк обеих кодировок и входными маршаллерами `Native*CStringMarshaller`.
      - `Utf8ScopedCString` / `Utf16ScopedCString`: стековый маршалинг на базе `ScopedBuffer<T>` (включая перекрёстное транскодирование `FromUtf16CString` / `FromUtf8CString`) через `stackalloc` с fallback на `NativeMemory`.
      - `Utf8RuneEnumerator` / `Utf16RuneEnumerator`, `Utf8CharEnumerator` / `Utf16CharEnumerator`, `Utf8LineEnumerator`: безаллокационные перечислители для `foreach`.
-   * **Указатели**: blittable-указатели `Ptr<T>` (`T*`) и `ReadOnlyPtr<T>` (`const T*`) с работой в generic-контейнерах и safe-коде, адресной арифметикой и проекциями `PtrExtensions`.
+   * **Указатели и спаны указателей**: blittable-указатели `Ptr<T>` (`T*`) и `ReadOnlyPtr<T>` (`const T*`) и не-`ref` спаны `PtrSpan<T>` / `ReadOnlyPtrSpan<T>` (`{ Pointer, size_t Length }` для полей FFI-структур и `iovec`) с работой в generic-контейнерах и safe-коде, адресной арифметикой и строковыми проекциями `PtrExtensions`.
    * **Булевы типы**: blittable-структуры `Bool8` (`1 B`) и `Bool32` (`4 B`) с нормализованным свойством `Value` (`0`/`1`), диагностическим `RawValue`, форматированием и парсингом.
    * **Инлайн-коллекции (`SharpFFI.Primitives.Collections`)**:
      - `IInlineBuffer<TSelf, TItem>` и `IInlineList<TSelf, TItem>` (`static abstract` контракты с передачей `in` / `ref` без копирования инлайн-буферов по значению) и буферы `InlineBuffer2<T>`–`InlineBuffer256<T>` с расширениями `AsUtf8View` / `AsUtf16View` для `byte` и `char`.

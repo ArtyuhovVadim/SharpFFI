@@ -335,6 +335,18 @@ public sealed unsafe class NativeUtf8CString :
     public ReadOnlySpan<byte> AsReadOnlySpan() => Span;
 
     /// <summary>
+    /// Returns this string's underlying address as a <see cref="ReadOnlyPtr{T}"/> of <see cref="byte"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtr<byte> AsReadOnlyPtr() => new(_pointer);
+
+    /// <summary>
+    /// Projects the UTF-8 payload bytes (excluding the null terminator) as a blittable <see cref="ReadOnlyPtrSpan{T}"/> valid while this instance remains alive and undisposed.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtrSpan<byte> AsReadOnlyPtrSpan() => new(new ReadOnlyPtr<byte>(_pointer), (nuint)_length, true);
+
+    /// <summary>
     /// Returns a <see cref="ReadOnlyUtf8StringView"/> representing the content of this string (excluding the null terminator).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

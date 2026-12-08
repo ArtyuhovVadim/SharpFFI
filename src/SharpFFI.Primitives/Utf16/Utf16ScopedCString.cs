@@ -233,6 +233,12 @@ public unsafe ref struct Utf16ScopedCString :
     public readonly ReadOnlyPtr<char> AsReadOnlyPtr() => _buffer.ReadOnlyPointer;
 
     /// <summary>
+    /// Projects the UTF-16 payload characters (excluding the null terminator) as a blittable <see cref="ReadOnlyPtrSpan{T}"/> valid until this instance is disposed.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly ReadOnlyPtrSpan<char> AsReadOnlyPtrSpan() => new(_buffer.ReadOnlyPointer, (nuint)Length, true);
+
+    /// <summary>
     /// Returns a <see cref="ReadOnlyUtf16StringView"/> representing the content of this string (excluding the null terminator).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
