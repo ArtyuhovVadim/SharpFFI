@@ -18,6 +18,49 @@ public static unsafe class Ptr
     /// <returns>A <see cref="Ptr{T}"/> wrapping <paramref name="pointer"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Ptr<T> FromPointer<T>(T* pointer) where T : unmanaged => new(pointer);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int GetNullTerminatedLength<T>(T* pointer) where T : unmanaged
+    {
+        if (pointer is null)
+            return 0;
+
+        if (sizeof(T) == sizeof(byte))
+            return MemoryMarshal.CreateReadOnlySpanFromNullTerminated((byte*)pointer).Length;
+
+        if (sizeof(T) == sizeof(char))
+            return MemoryMarshal.CreateReadOnlySpanFromNullTerminated((char*)pointer).Length;
+
+        nuint count = 0;
+        if (sizeof(T) == sizeof(uint))
+        {
+            var p = (uint*)pointer;
+            while (p[count] != 0)
+                count++;
+        }
+        else if (sizeof(T) == sizeof(ulong))
+        {
+            var p = (ulong*)pointer;
+            while (p[count] != 0)
+                count++;
+        }
+        else
+        {
+            while (!IsZero(in pointer[count]))
+                count++;
+        }
+
+        return checked((int)count);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsZero<T>(in T value) where T : unmanaged
+    {
+        if (sizeof(T) == 16)
+            return Unsafe.As<T, UInt128>(ref Unsafe.AsRef(in value)) == default;
+
+        return !MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<T, byte>(ref Unsafe.AsRef(in value)), sizeof(T)).ContainsAnyExcept((byte)0);
+    }
 }
 
 /// <summary>
@@ -191,6 +234,14 @@ public readonly unsafe struct Ptr<T> :
     /// <returns>A <see cref="ReadOnlySpan{T}"/> over <c>[Pointer .. Pointer + length)</c>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ReadOnlySpan<T> AsReadOnlySpan(int length) => new(Pointer, length);
+
+    /// <summary>
+    /// Scans from <see cref="Pointer"/> up to the first zero-initialized (<see langword="default"/>) sentinel element and returns a mutable <see cref="Span{T}"/> over the preceding elements (or <see cref="Span{T}.Empty"/> if <see cref="IsNull"/>).
+    /// </summary>
+    /// <returns>A mutable <see cref="Span{T}"/> excluding the terminating zero element.</returns>
+    /// <exception cref="OverflowException">The number of elements before the terminator exceeds <see cref="int.MaxValue"/>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Span<T> AsNullTerminatedSpan() => new(Pointer, Ptr.GetNullTerminatedLength(Pointer));
 
     /// <summary>
     /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a blittable mutable <see cref="PtrSpan{T}"/>.

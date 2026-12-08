@@ -178,6 +178,14 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     public ReadOnlySpan<T> AsReadOnlySpan(int length) => new(Pointer, length);
 
     /// <summary>
+    /// Scans from <see cref="Pointer"/> up to the first zero-initialized (<see langword="default"/>) sentinel element and returns a <see cref="ReadOnlySpan{T}"/> over the preceding elements (or <see cref="ReadOnlySpan{T}.Empty"/> if <see cref="IsNull"/>).
+    /// </summary>
+    /// <returns>A <see cref="ReadOnlySpan{T}"/> excluding the terminating zero element.</returns>
+    /// <exception cref="OverflowException">The number of elements before the terminator exceeds <see cref="int.MaxValue"/>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySpan<T> AsNullTerminatedSpan() => new(Pointer, Ptr.GetNullTerminatedLength(Pointer));
+
+    /// <summary>
     /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a blittable <see cref="ReadOnlyPtrSpan{T}"/>.
     /// </summary>
     /// <param name="length">The non-negative number of <typeparamref name="T"/> elements in the pointer span.</param>

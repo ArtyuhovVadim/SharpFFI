@@ -318,4 +318,83 @@ public static partial class PtrTests
         Assert.False(end16[0].IsNull);
         Assert.Equal("_wide", end16[0].AsReadOnlyUtf16CString().ToString());
     }
+
+    private struct Reg16
+    {
+        public ReadOnlyUtf8CString Name;
+        public nint Callback;
+    }
+
+    private struct Entry24
+    {
+        public long A;
+        public long B;
+        public long C;
+    }
+
+    [Fact]
+    public static unsafe void AsNullTerminatedSpan_HandlesNullBytesCharsPointersAndStructSentinels()
+    {
+        Assert.True(Ptr<byte>.Null.AsNullTerminatedSpan().IsEmpty);
+        Assert.True(ReadOnlyPtr<byte>.Null.AsNullTerminatedSpan().IsEmpty);
+        Assert.True(Ptr<ReadOnlyUtf8CString>.Null.AsNullTerminatedSpan().IsEmpty);
+        Assert.True(ReadOnlyPtr<ReadOnlyUtf8CString>.Null.AsNullTerminatedSpan().IsEmpty);
+
+        // 1-byte (byte) and 2-byte (char) SIMD paths
+        using var s8 = NativeUtf8CString.FromString("vulkan");
+        using var s16 = NativeUtf16CString.FromString("direct3d");
+        Assert.True(Utf8CString.FromPointer(s8.Pointer).AsPtr().AsNullTerminatedSpan().SequenceEqual("vulkan"u8));
+        Assert.True(s8.AsReadOnlyPtr().AsNullTerminatedSpan().SequenceEqual("vulkan"u8));
+        Assert.True(Utf16CString.FromPointer(s16.Pointer).AsPtr().AsNullTerminatedSpan().SequenceEqual("direct3d"));
+        Assert.True(s16.AsReadOnlyPtr().AsNullTerminatedSpan().SequenceEqual("direct3d"));
+
+        // 4-byte sentinel (uint)
+        Span<uint> attrs = [0x10, 0x20, 0x30, 0, 0x99];
+        fixed (uint* pAttrs = attrs)
+        {
+            Ptr<uint> mutAttrs = pAttrs;
+            ReadOnlyPtr<uint> roAttrs = pAttrs;
+            Assert.Equal([0x10u, 0x20u, 0x30u], mutAttrs.AsNullTerminatedSpan().ToArray());
+            Assert.Equal([0x10u, 0x20u, 0x30u], roAttrs.AsNullTerminatedSpan().ToArray());
+        }
+
+        // Pointer-sized (argv / environ const char* const*)
+        using var arg0 = NativeUtf8CString.FromString("--headless");
+        using var arg1 = NativeUtf8CString.FromString("--threads=8");
+        Span<ReadOnlyUtf8CString> argv = [arg0, arg1, ReadOnlyUtf8CString.Null, arg0];
+        fixed (ReadOnlyUtf8CString* pArgv = argv)
+        {
+            ReadOnlyPtr<ReadOnlyUtf8CString> roArgv = pArgv;
+            var parsed = roArgv.AsNullTerminatedSpan();
+            Assert.Equal(2, parsed.Length);
+            Assert.Equal("--headless", parsed[0].ToString());
+            Assert.Equal("--threads=8", parsed[1].ToString());
+        }
+
+        // 16-byte C registration table sentinel ({ NULL, NULL }) and 24-byte struct sentinel
+        Span<Reg16> regs =
+        [
+            new Reg16 { Name = arg0, Callback = 1 },
+            new Reg16 { Name = arg1, Callback = 2 },
+            default,
+            new Reg16 { Name = arg0, Callback = 3 }
+        ];
+        fixed (Reg16* pRegs = regs)
+        {
+            ReadOnlyPtr<Reg16> roRegs = pRegs;
+            Assert.Equal(2, roRegs.AsNullTerminatedSpan().Length);
+        }
+
+        Span<Entry24> entries24 =
+        [
+            new Entry24 { A = 1, B = 2 },
+            new Entry24 { C = 5 },
+            default
+        ];
+        fixed (Entry24* pEntries = entries24)
+        {
+            Ptr<Entry24> mutEntries = pEntries;
+            Assert.Equal(2, mutEntries.AsNullTerminatedSpan().Length);
+        }
+    }
 }

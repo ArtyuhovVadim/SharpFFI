@@ -132,7 +132,7 @@ if (tex)
 
 ### 5. Примитивы и `[LibraryImport]` в `SharpFFI.Primitives`
 
-* **`Ptr<T>` и `ReadOnlyPtr<T>` (`where T : unmanaged`)**: blittable-обёртки над `T*` и `const T*` для generic-контейнеров, `Span<Ptr<T>>` и safe-кода (`AsRef()`, индексаторы, адресная арифметика, `AsSpan` и композиция `Ptr<WindowHandle>` для `T**`).
+* **`Ptr<T>` и `ReadOnlyPtr<T>` (`where T : unmanaged`)**: blittable-обёртки над `T*` и `const T*` для generic-контейнеров, `Span<Ptr<T>>` и safe-кода (`AsRef()`, индексаторы, адресная арифметика, `AsSpan`, `AsNullTerminatedSpan` для `argv`/таблиц и композиция `Ptr<WindowHandle>` для `T**`).
 * **`Utf8String`**: неизменяемая нуль-терминированная UTF-8 строка в куче GC размером в одну ссылку (`byte[Length + 1]`). Передаётся во входные параметры `[LibraryImport]` через zero-copy пиннинг без копирования и без `Dispose()`, поддерживает `.ToUtf8String()` со всех UTF-8 и UTF-16 примитивов.
 * **`Utf8StringView` / `Utf16StringView` (+ `ReadOnly*`)**: `ref struct` представления с полным набором методов `MemoryExtensions` (`IndexOf*`, `Contains*`, `StartsWith` / `EndsWith`, `Trim*`, `Split*`, `EnumerateLines`, `ToUpper*` / `ToLower*`, `Replace*`, `TryWrite`).
 * **`Utf8CString` / `ReadOnlyUtf8CString` и `Utf16CString` / `ReadOnlyUtf16CString`**: blittable невладеющие обёртки над `char*` / `wchar_t*` для прямой передачи, возврата и in-place пиннинга `Span<T>` в `[LibraryImport]`.
@@ -140,6 +140,7 @@ if (tex)
 * **`Utf8ScopedCString` / `Utf16ScopedCString`**: одноразовый маршалинг (включая перекрёстное транскодирование `char*` ↔ `wchar_t*`) в буфер `stackalloc` с автоматическим fallback в `NativeMemory` при переполнении.
 * **`PtrSpan<T>` и `ReadOnlyPtrSpan<T>` (`where T : unmanaged`)**: не-`ref` blittable-спаны `{ Ptr<T> Pointer; nuint Length; }` для полей FFI-структур (`iovec`, `WGPUStringView`, C++20 `std::span<T>`) с проекциями в `Span<T>` и `Utf8StringView` / `Utf16StringView`.
 * **`ScopedBuffer<T>` и `NativeBuffer<T>` (`where T : unmanaged`)**: динамические буферы со стабильным `Ptr<T>` — короткоживущий `ref struct` (`stackalloc` + fallback в `NativeMemory` с `0 B` GC для двухшаговых C API) и долгоживущий владелец `NativeMemory` с SIMD-выравниванием `AlignedAlloc` (`16 / 32 / 64 B`) и `Resize`.
+* **`ScopedArena`**: страничный bump-pointer аллокатор (`ref struct` поверх `stackalloc` с неперемещаемыми страницами `NativeMemory.AlignedAlloc` и `Reset()`) для сборки сложных графов FFI-структур (`pNext`), подмассивов и таблиц C-строк `const char* const*` (`AllocUtf8Strings` / `AllocUtf16Strings`) с `0 B` GC.
 * **`InlineList<T, TBuffer>` и `InlineListView<T>`**: безаллокационный список с раскладкой `{ int _count; TBuffer _buffer; }` и универсальная `ref struct` вьюшка поверх `InlineList`, `NativeBuffer`, `stackalloc`, массивов и C/C++ структур (`Span<T>` + `ref int` / `ref uint`):
 
 ```csharp
