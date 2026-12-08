@@ -550,7 +550,7 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         Assert.False(scopedNull16 == scopedEmpty16);
         Assert.True(scopedNull16 < scopedEmpty16);
 
-        // 2. Native*CString.Pointer and IsDisposed
+        // 2. Native*CString.Value and IsDisposed
         var native8 = NativeUtf8CString.FromString("test");
         Assert.False(native8.IsDisposed);
         Assert.NotEqual(0, (nint)native8.Pointer);

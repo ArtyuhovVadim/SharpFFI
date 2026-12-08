@@ -19,8 +19,6 @@ public readonly record struct TargetStructInfo(
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
         genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters);
 
-    public string SkipLocalsInitAttribute => AllowUnsafe ? "[SkipLocalsInit]" : string.Empty;
-
     public static TargetStructInfo From(INamedTypeSymbol symbol, bool allowUnsafe = false, CancellationToken cancellationToken = default) =>
         new(
             Namespace: symbol.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() : string.Empty,
@@ -33,6 +31,83 @@ public readonly record struct TargetStructInfo(
             IsRefLike: symbol.IsRefLikeType,
             AllowUnsafe: allowUnsafe,
             HasUserRemarks: ContainsUserRemarks(symbol, cancellationToken));
+
+    public string SkipLocalsInitAttribute => AllowUnsafe ? "[SkipLocalsInit]" : string.Empty;
+
+    private static void AppendIndentedLines(StringBuilder sb, string text, int depth)
+    {
+        using var reader = new StringReader(text);
+        while (reader.ReadLine() is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+                sb.AppendLine();
+            else
+                sb.Append(' ', depth * 4).AppendLine(line);
+        }
+    }
+
+    private static void AppendClosingScopes(StringBuilder sb, int depth)
+    {
+        while (depth > 0)
+        {
+            depth--;
+            sb.Append(' ', depth * 4).AppendLine("}");
+        }
+    }
+
+    private static string BuildEnclosingScopes(INamedTypeSymbol symbol)
+    {
+        if (symbol.ContainingType is null)
+            return string.Empty;
+
+        var scopes = new Stack<string>();
+
+        for (var parent = symbol.ContainingType; parent is not null; parent = parent.ContainingType)
+        {
+            var kind = parent switch
+            {
+                { IsRecord: true, IsValueType: true } => "record struct",
+                { IsRecord: true } => "record class",
+                { IsValueType: true } => "struct",
+                { TypeKind: TypeKind.Interface } => "interface",
+                _ => "class"
+            };
+
+            scopes.Push($"partial {kind} {parent.GetShortName()}");
+        }
+
+        return string.Join("\n", scopes);
+    }
+
+    private static string BuildInterpolatedDisplayName(INamedTypeSymbol symbol) =>
+        symbol.TypeParameters.IsEmpty
+            ? symbol.Name
+            : $"{symbol.Name}<{string.Join(", ", symbol.TypeParameters.Select(static p => $"{{typeof({p.Name}).Name}}"))}>";
+
+    private static string BuildHintName(INamedTypeSymbol symbol)
+    {
+        var typePath = symbol.ToDisplayString(HintNameFormat)
+            .Replace('<', '{')
+            .Replace('>', '}')
+            .Replace(" ", "");
+
+        return $"{typePath}.g.cs";
+    }
+
+    private static bool ContainsUserRemarks(INamedTypeSymbol symbol, CancellationToken cancellationToken)
+    {
+        foreach (var syntaxRef in symbol.DeclaringSyntaxReferences)
+        {
+            var leading = syntaxRef.GetSyntax(cancellationToken).GetLeadingTrivia().ToFullString();
+            if (leading.IndexOf("<remarks", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                leading.IndexOf("<inheritdoc", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public string FormatSourceFile(
         string usings,
@@ -125,80 +200,5 @@ public readonly record struct TargetStructInfo(
         }
 
         return depth;
-    }
-
-    private static void AppendIndentedLines(StringBuilder sb, string text, int depth)
-    {
-        using var reader = new StringReader(text);
-        while (reader.ReadLine() is { } line)
-        {
-            if (string.IsNullOrWhiteSpace(line))
-                sb.AppendLine();
-            else
-                sb.Append(' ', depth * 4).AppendLine(line);
-        }
-    }
-
-    private static void AppendClosingScopes(StringBuilder sb, int depth)
-    {
-        while (depth > 0)
-        {
-            depth--;
-            sb.Append(' ', depth * 4).AppendLine("}");
-        }
-    }
-
-    private static string BuildEnclosingScopes(INamedTypeSymbol symbol)
-    {
-        if (symbol.ContainingType is null)
-            return string.Empty;
-
-        var scopes = new Stack<string>();
-
-        for (var parent = symbol.ContainingType; parent is not null; parent = parent.ContainingType)
-        {
-            var kind = parent switch
-            {
-                { IsRecord: true, IsValueType: true } => "record struct",
-                { IsRecord: true } => "record class",
-                { IsValueType: true } => "struct",
-                { TypeKind: TypeKind.Interface } => "interface",
-                _ => "class"
-            };
-
-            scopes.Push($"partial {kind} {parent.GetShortName()}");
-        }
-
-        return string.Join("\n", scopes);
-    }
-
-    private static string BuildInterpolatedDisplayName(INamedTypeSymbol symbol) =>
-        symbol.TypeParameters.IsEmpty
-            ? symbol.Name
-            : $"{symbol.Name}<{string.Join(", ", symbol.TypeParameters.Select(static p => $"{{typeof({p.Name}).Name}}"))}>";
-
-    private static string BuildHintName(INamedTypeSymbol symbol)
-    {
-        var typePath = symbol.ToDisplayString(HintNameFormat)
-            .Replace('<', '{')
-            .Replace('>', '}')
-            .Replace(" ", "");
-
-        return $"{typePath}.g.cs";
-    }
-
-    private static bool ContainsUserRemarks(INamedTypeSymbol symbol, CancellationToken cancellationToken)
-    {
-        foreach (var syntaxRef in symbol.DeclaringSyntaxReferences)
-        {
-            var leading = syntaxRef.GetSyntax(cancellationToken).GetLeadingTrivia().ToFullString();
-            if (leading.IndexOf("<remarks", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                leading.IndexOf("<inheritdoc", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

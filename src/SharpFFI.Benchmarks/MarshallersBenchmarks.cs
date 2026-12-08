@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using BenchmarkDotNet.Attributes;
+using SharpFFI.Primitives;
 using SharpFFI.Primitives.Utf16;
 using SharpFFI.Primitives.Utf8;
 using BclUtf8StringMarshaller = System.Runtime.InteropServices.Marshalling.Utf8StringMarshaller;
@@ -176,10 +177,10 @@ public unsafe class MarshallersBenchmarks
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static byte ConsumeUtf8(byte* ptr) => *ptr;
+    private static byte ConsumeUtf8(ReadOnlyPtr<byte> ptr) => *ptr.Pointer;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static char ConsumeUtf16(char* ptr) => *ptr;
+    private static char ConsumeUtf16(ReadOnlyPtr<char> ptr) => *ptr.Pointer;
 
     // 1. SharpFFI Utf8StringMarshaller pinning fast-path (zero-copy, zero-alloc, O(1))
     [Benchmark]

@@ -2,23 +2,9 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using SharpFFI.Primitives.Helpers;
 
 namespace SharpFFI.Primitives;
-
-/// <summary>
-/// Provides factory methods with generic type inference for creating <see cref="ReadOnlyPtr{T}"/> instances.
-/// </summary>
-public static unsafe class ReadOnlyPtr
-{
-    /// <summary>
-    /// Wraps a raw unmanaged pointer in a read-only typed <see cref="ReadOnlyPtr{T}"/>.
-    /// </summary>
-    /// <typeparam name="T">The pointed-to unmanaged element type.</typeparam>
-    /// <param name="pointer">The raw pointer to wrap.</param>
-    /// <returns>A <see cref="ReadOnlyPtr{T}"/> wrapping <paramref name="pointer"/>.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyPtr<T> FromPointer<T>(T* pointer) where T : unmanaged => new(pointer);
-}
 
 /// <summary>
 /// Represents a non-owning, blittable read-only typed pointer (<c>const T*</c>) usable in generic types, spans, and safe code.
@@ -26,7 +12,7 @@ public static unsafe class ReadOnlyPtr
 /// <typeparam name="T">The pointed-to unmanaged element type.</typeparam>
 /// <remarks>
 /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable):</b>
-/// <c>sizeof == sizeof(nint)</c>, <c>alignof == sizeof(nint)</c>, single field <c>[0..sizeof(nint)): T* Pointer</c> (C / C++ ABI equivalent: <c>const T*</c>).
+/// <c>sizeof == sizeof(nint)</c>, <c>alignof == sizeof(nint)</c>, single field <c>[0..sizeof(nint)): T* Value</c> (C / C++ ABI equivalent: <c>const T*</c>).
 /// If pointing into the managed GC heap, the target object must remain pinned for the entire lifetime of this instance.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
@@ -43,21 +29,14 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     where T : unmanaged
 {
     /// <summary>
-    /// Gets a <see cref="ReadOnlyPtr{T}"/> whose underlying address is <see langword="null"/> (<c>0</c>).
-    /// </summary>
-    public static ReadOnlyPtr<T> Null => default;
-
-    /// <summary>
     /// The underlying raw typed pointer.
     /// </summary>
     public readonly T* Pointer;
 
     /// <summary>
-    /// Initializes a new <see cref="ReadOnlyPtr{T}"/> wrapping the specified raw pointer.
+    /// Gets a <see cref="ReadOnlyPtr{T}"/> whose underlying address is <see langword="null"/> (<c>0</c>).
     /// </summary>
-    /// <param name="pointer">The raw pointer to wrap.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyPtr(T* pointer) => Pointer = pointer;
+    public static ReadOnlyPtr<T> Null => default;
 
     /// <summary>
     /// Creates a <see cref="ReadOnlyPtr{T}"/> from a raw typed pointer.
@@ -76,12 +55,27 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     public static ReadOnlyPtr<T> FromPointer(void* pointer) => new((T*)pointer);
 
     /// <summary>
-    /// Creates a <see cref="ReadOnlyPtr{T}"/> from a native integer address.
+    /// Creates a <see cref="ReadOnlyPtr{T}"/> from a signed native integer address.
     /// </summary>
     /// <param name="address">The native memory address.</param>
     /// <returns>A <see cref="ReadOnlyPtr{T}"/> pointing to <paramref name="address"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyPtr<T> FromPointer(nint address) => new((T*)address);
+
+    /// <summary>
+    /// Creates a <see cref="ReadOnlyPtr{T}"/> from an unsigned native integer address.
+    /// </summary>
+    /// <param name="address">The unsigned native memory address.</param>
+    /// <returns>A <see cref="ReadOnlyPtr{T}"/> pointing to <paramref name="address"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyPtr<T> FromPointer(nuint address) => new((T*)address);
+
+    /// <summary>
+    /// Initializes a new <see cref="ReadOnlyPtr{T}"/> wrapping the specified raw pointer.
+    /// </summary>
+    /// <param name="pointer">The raw pointer to wrap.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtr(T* pointer) => Pointer = pointer;
 
     /// <summary>
     /// Gets a value indicating whether the pointer is <see langword="null"/> (<c>0</c>).
@@ -137,7 +131,7 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     /// <summary>
     /// Dereferences the pointer and returns a read-only reference to the value at <see cref="Pointer"/>.
     /// </summary>
-    /// <returns>A read-only reference to <c>*Pointer</c>.</returns>
+    /// <returns>A read-only reference to <c>*Value</c>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref readonly T AsRef()
     {
@@ -173,7 +167,7 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a <see cref="ReadOnlySpan{T}"/>.
     /// </summary>
     /// <param name="length">The number of <typeparamref name="T"/> elements in the span.</param>
-    /// <returns>A <see cref="ReadOnlySpan{T}"/> over <c>[Pointer .. Pointer + length)</c>.</returns>
+    /// <returns>A <see cref="ReadOnlySpan{T}"/> over <c>[Value .. Value + length)</c>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ReadOnlySpan<T> AsReadOnlySpan(int length) => new(Pointer, length);
 
@@ -183,13 +177,13 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     /// <returns>A <see cref="ReadOnlySpan{T}"/> excluding the terminating zero element.</returns>
     /// <exception cref="OverflowException">The number of elements before the terminator exceeds <see cref="int.MaxValue"/>.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlySpan<T> AsNullTerminatedSpan() => new(Pointer, Ptr.GetNullTerminatedLength(Pointer));
+    public ReadOnlySpan<T> AsNullTerminatedSpan() => new(Pointer, PtrHelper.GetNullTerminatedLength(Pointer));
 
     /// <summary>
     /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a blittable <see cref="ReadOnlyPtrSpan{T}"/>.
     /// </summary>
     /// <param name="length">The non-negative number of <typeparamref name="T"/> elements in the pointer span.</param>
-    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[Pointer .. Pointer + length)</c>.</returns>
+    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[Value .. Value + length)</c>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(int length) => new(this, length);
 
@@ -197,7 +191,7 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a blittable <see cref="ReadOnlyPtrSpan{T}"/>.
     /// </summary>
     /// <param name="length">The number of <typeparamref name="T"/> elements in the pointer span.</param>
-    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[Pointer .. Pointer + length)</c>.</returns>
+    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[Value .. Value + length)</c>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(nuint length) => new(this, length);
 
@@ -215,13 +209,13 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     /// <param name="other">The mutable pointer to compare with this instance.</param>
     /// <returns><see langword="true"/> if both pointers hold the same address; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(Ptr<T> other) => Pointer == other.Pointer;
+    public bool Equals(Ptr<T> other) => Pointer == other.Value;
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public override bool Equals(object? obj) =>
         (obj is ReadOnlyPtr<T> other && Pointer == other.Pointer) ||
-        (obj is Ptr<T> mutOther && Pointer == mutOther.Pointer);
+        (obj is Ptr<T> mutOther && Pointer == mutOther.Value);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -241,7 +235,7 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     /// <param name="other">The mutable pointer to compare with this instance.</param>
     /// <returns>A signed integer indicating the relative order of the memory addresses.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int CompareTo(Ptr<T> other) => (Pointer > other.Pointer ? 1 : 0) - (Pointer < other.Pointer ? 1 : 0);
+    public int CompareTo(Ptr<T> other) => (Pointer > other.Value ? 1 : 0) - (Pointer < other.Value ? 1 : 0);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -415,7 +409,7 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     /// Computes the signed element distance (<c>ptrdiff_t</c>) between a <see cref="ReadOnlyPtr{T}"/> and a <see cref="Ptr{T}"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static nint operator -(ReadOnlyPtr<T> left, Ptr<T> right) => (nint)(left.Pointer - right.Pointer);
+    public static nint operator -(ReadOnlyPtr<T> left, Ptr<T> right) => (nint)(left.Pointer - right.Value);
 
     /// <summary>
     /// Determines whether two <see cref="ReadOnlyPtr{T}"/> instances hold the same memory address.
@@ -433,13 +427,13 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     /// Determines whether a <see cref="ReadOnlyPtr{T}"/> and a <see cref="Ptr{T}"/> hold the same memory address.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator ==(ReadOnlyPtr<T> left, Ptr<T> right) => left.Pointer == right.Pointer;
+    public static bool operator ==(ReadOnlyPtr<T> left, Ptr<T> right) => left.Pointer == right.Value;
 
     /// <summary>
     /// Determines whether a <see cref="ReadOnlyPtr{T}"/> and a <see cref="Ptr{T}"/> hold different memory addresses.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator !=(ReadOnlyPtr<T> left, Ptr<T> right) => left.Pointer != right.Pointer;
+    public static bool operator !=(ReadOnlyPtr<T> left, Ptr<T> right) => left.Pointer != right.Value;
 
     /// <summary>
     /// Determines whether a <see cref="ReadOnlyPtr{T}"/> and a raw <c>T*</c> pointer hold the same memory address.
@@ -498,6 +492,30 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     public static bool operator >=(ReadOnlyPtr<T> left, ReadOnlyPtr<T> right) => left.Pointer >= right.Pointer;
 
     /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is less than <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <(ReadOnlyPtr<T> left, Ptr<T> right) => left.Pointer < right.Value;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is greater than <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >(ReadOnlyPtr<T> left, Ptr<T> right) => left.Pointer > right.Value;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is less than or equal to <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <=(ReadOnlyPtr<T> left, Ptr<T> right) => left.Pointer <= right.Value;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is greater than or equal to <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >=(ReadOnlyPtr<T> left, Ptr<T> right) => left.Pointer >= right.Value;
+
+    /// <summary>
     /// Implicitly wraps a raw <c>T*</c> pointer in a <see cref="ReadOnlyPtr{T}"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -514,4 +532,19 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static explicit operator nuint(ReadOnlyPtr<T> pointer) => (nuint)pointer.Pointer;
+}
+
+/// <summary>
+/// Provides factory methods with generic type inference for creating <see cref="ReadOnlyPtr{T}"/> instances.
+/// </summary>
+public static unsafe class ReadOnlyPtr
+{
+    /// <summary>
+    /// Wraps a raw unmanaged pointer in a read-only typed <see cref="ReadOnlyPtr{T}"/>.
+    /// </summary>
+    /// <typeparam name="T">The pointed-to unmanaged element type.</typeparam>
+    /// <param name="pointer">The raw pointer to wrap.</param>
+    /// <returns>A <see cref="ReadOnlyPtr{T}"/> wrapping <paramref name="pointer"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyPtr<T> FromPointer<T>(T* pointer) where T : unmanaged => new(pointer);
 }

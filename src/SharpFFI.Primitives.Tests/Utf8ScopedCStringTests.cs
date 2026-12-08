@@ -1,4 +1,6 @@
 using System.Text;
+using SharpFFI.Primitives.Collections;
+using SharpFFI.Primitives.Utf16;
 using SharpFFI.Primitives.Utf8;
 
 #pragma warning disable CS0809
@@ -358,5 +360,79 @@ public unsafe class Utf8ScopedCStringTests
         Assert.Equal(1024, len1024);
         Assert.Equal(320, lenCyr);
         Assert.Equal(0, allocAfter - allocBefore);
+    }
+
+    [Fact]
+    public void PointerAndCStringFactories_PreserveNullTruncateEmbeddedNullsAndTranscodeUtf16()
+    {
+        Assert.True(Utf8ScopedCString.Null.IsNull);
+        Assert.True(Utf8ScopedCString.Null.IsEmpty);
+        Assert.True(Utf8ScopedCString.Null.Pointer.IsNull);
+
+        // Null preservation on FromPointer, FromUtf8CString, FromUtf16Pointer, FromUtf16CString
+        Assert.True(Utf8ScopedCString.FromPointer(ReadOnlyPtr<byte>.Null, stackalloc byte[8]).IsNull);
+        Assert.True(Utf8ScopedCString.FromPointer(0, stackalloc byte[8]).IsNull);
+        Assert.True(Utf8ScopedCString.FromUtf8CString(Utf8CString.Null, stackalloc byte[8]).IsNull);
+        Assert.True(Utf8ScopedCString.FromUtf8CString(ReadOnlyUtf8CString.Null, stackalloc byte[8]).IsNull);
+        Assert.True(Utf8ScopedCString.FromUtf16Pointer(ReadOnlyPtr<char>.Null, stackalloc byte[8]).IsNull);
+        Assert.True(Utf8ScopedCString.FromUtf16Pointer(0, stackalloc byte[8]).IsNull);
+        Assert.True(Utf8ScopedCString.FromUtf16CString(Utf16CString.Null, stackalloc byte[8]).IsNull);
+        Assert.True(Utf8ScopedCString.FromUtf16CString(ReadOnlyUtf16CString.Null, stackalloc byte[8]).IsNull);
+
+        // Zero-length FromPointerLength / FromUtf16PointerLength with null pointer produces non-null empty null-terminated string
+        using (var empty8 = Utf8ScopedCString.FromPointerLength(ReadOnlyPtr<byte>.Null, 0, stackalloc byte[4]))
+        using (var empty16 = Utf8ScopedCString.FromUtf16PointerLength(ReadOnlyPtr<char>.Null, 0, stackalloc byte[4]))
+        {
+            Assert.False(empty8.IsNull);
+            Assert.True(empty8.IsEmpty);
+            Assert.False(empty16.IsNull);
+            Assert.True(empty16.IsEmpty);
+        }
+
+        // Validation errors on FromPointerLength / FromUtf16PointerLength
+        Assert.Throws<ArgumentOutOfRangeException>(() => Utf8ScopedCString.FromPointerLength(ReadOnlyPtr<byte>.Null, -1));
+        Assert.Throws<ArgumentNullException>(() => Utf8ScopedCString.FromPointerLength(ReadOnlyPtr<byte>.Null, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Utf8ScopedCString.FromUtf16PointerLength(ReadOnlyPtr<char>.Null, -1));
+        Assert.Throws<ArgumentNullException>(() => Utf8ScopedCString.FromUtf16PointerLength(ReadOnlyPtr<char>.Null, 1));
+
+        // UTF-8 pointer & CString round-trips (stack fit + heap fallback + embedded null in FromPointerLength)
+        using var mut8Buf = ScopedBuffer.FromSpan("alpha\0tail\0"u8, stackalloc byte[16]);
+        var mut8 = Utf8CString.FromPointer(mut8Buf.Pointer);
+        ReadOnlyUtf8CString ro8 = mut8;
+
+        using (var fromPtr = Utf8ScopedCString.FromPointer(ro8.Pointer, stackalloc byte[16]))
+        using (var fromNint = Utf8ScopedCString.FromPointer((nint)ro8.Pointer, stackalloc byte[3]))
+        using (var fromMutC = Utf8ScopedCString.FromUtf8CString(mut8, stackalloc byte[16]))
+        using (var fromRoC = Utf8ScopedCString.FromUtf8CString(ro8, stackalloc byte[16]))
+        using (var fromLen = Utf8ScopedCString.FromPointerLength(ro8.Pointer, 10, stackalloc byte[16]))
+        using (var fromNintLen = Utf8ScopedCString.FromPointerLength((nint)ro8.Pointer, 3, stackalloc byte[16]))
+        {
+            Assert.Equal("alpha", fromPtr.ToString());
+            Assert.Equal("alpha", fromNint.ToString());
+            Assert.Equal("alpha", fromMutC.ToString());
+            Assert.Equal("alpha", fromRoC.ToString());
+            Assert.Equal("alpha", fromLen.ToString());
+            Assert.Equal("alp", fromNintLen.ToString());
+        }
+
+        // Cross-encoding UTF-16 pointer & CString factories into UTF-8
+        using var mut16Buf = ScopedBuffer.FromSpan("Мир!\0extra\0", stackalloc char[16]);
+        var mut16 = Utf16CString.FromPointer(mut16Buf.Pointer);
+        ReadOnlyUtf16CString ro16 = mut16;
+
+        using (var fromWPtr = Utf8ScopedCString.FromUtf16Pointer(ro16.Pointer, stackalloc byte[16]))
+        using (var fromWNint = Utf8ScopedCString.FromUtf16Pointer((nint)ro16.Pointer, stackalloc byte[4]))
+        using (var fromWMutC = Utf8ScopedCString.FromUtf16CString(mut16, stackalloc byte[16]))
+        using (var fromWRoC = Utf8ScopedCString.FromUtf16CString(ro16, stackalloc byte[16]))
+        using (var fromWLen = Utf8ScopedCString.FromUtf16PointerLength(ro16.Pointer, 10, stackalloc byte[16]))
+        using (var fromWNintLen = Utf8ScopedCString.FromUtf16PointerLength((nint)ro16.Pointer, 3, stackalloc byte[16]))
+        {
+            Assert.Equal("Мир!", fromWPtr.ToString());
+            Assert.Equal("Мир!", fromWNint.ToString());
+            Assert.Equal("Мир!", fromWMutC.ToString());
+            Assert.Equal("Мир!", fromWRoC.ToString());
+            Assert.Equal("Мир!", fromWLen.ToString());
+            Assert.Equal("Мир", fromWNintLen.ToString());
+        }
     }
 }

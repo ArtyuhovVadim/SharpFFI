@@ -33,8 +33,8 @@ public ref struct InlineUtf8InterpolatedStringHandler<TBuffer> where TBuffer : s
     private readonly Span<byte> _buffer;
     private readonly Span<byte> _destination;
     private readonly IFormatProvider? _provider;
-    private int _pos;
     private readonly bool _hasCustomFormatter;
+    private int _pos;
     private bool _failed;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

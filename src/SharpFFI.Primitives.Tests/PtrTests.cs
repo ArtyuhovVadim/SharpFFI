@@ -89,7 +89,7 @@ public static partial class PtrTests
 
             Vec3* unwrapped = basePtr;
             Assert.True(unwrapped == rawBase);
-            Assert.True(basePtr.Pointer == rawBase);
+            Assert.True(basePtr.Value == rawBase);
             Assert.True(inferredRo.Pointer == rawBase);
 
             // Safe code helper consumes Ptr<T> and ReadOnlyPtr<T> inside generic InlineList & Dictionary without unsafe
@@ -200,15 +200,28 @@ public static partial class PtrTests
     public static void UnsignedAddressComparisonAndFormatting_HandleHighBitAddressesWithZeroAllocations()
     {
         // High-bit address has negative signed nint representation, but must sort AFTER low positive address
-        var low = Ptr<byte>.FromPointer(0x0000_1000);
+        var low = Ptr<byte>.FromPointer((nuint)0x0000_1000);
         var high = Ptr<byte>.FromPointer(unchecked((nint)0xFFFF_0000_0000_0000UL));
-        ReadOnlyPtr<byte> roLow = low;
-        ReadOnlyPtr<byte> roHigh = high;
+        var roLow = ReadOnlyPtr<byte>.FromPointer((nuint)0x0000_1000);
+        var roHigh = ReadOnlyPtr<byte>.FromPointer(unchecked((nuint)0xFFFF_0000_0000_0000UL));
+
+        Assert.Equal(low, Ptr<byte>.FromPointer(0x0000_1000));
+        Assert.True(low == roLow);
+        Assert.True(high == roHigh);
 
         Assert.True(low < high);
         Assert.True(high > low);
+        Assert.True(low < roHigh);
+        Assert.True(roLow < high);
+        Assert.True(high > roLow);
+        Assert.True(roHigh > low);
         Assert.True(low <= roLow);
+        Assert.True(roLow <= low);
+        Assert.True(low <= roHigh);
+        Assert.True(roLow <= high);
         Assert.True(high >= roLow);
+        Assert.True(roHigh >= low);
+        Assert.True(roLow >= low);
         Assert.True(roLow < roHigh);
         Assert.True(roHigh > roLow);
         Assert.True(low.CompareTo(high) < 0);
@@ -271,27 +284,29 @@ public static partial class PtrTests
     [Fact]
     public static unsafe void StringBridgesAndLibraryImport_RoundtripAndMutatePtrSpansInPlace()
     {
+        using var mutBuf8 = ScopedBuffer.FromSpan("4567_tail\0"u8, stackalloc byte[16]);
+        using var mutBuf16 = ScopedBuffer.FromSpan("8910_wide\0", stackalloc char[16]);
         using var native8 = NativeUtf8CString.FromString("4567_tail");
         using var native16 = NativeUtf16CString.FromString("8910_wide");
 
         // CString <-> Ptr<byte> / Ptr<char> bridges
-        Utf8CString mut8 = Utf8CString.FromPointer(native8.Pointer);
+        Utf8CString mut8 = Utf8CString.FromPointer(mutBuf8.Pointer);
         ReadOnlyUtf8CString ro8 = native8;
-        Assert.Equal("4567_tail", mut8.AsPtr().AsUtf8CString().ToString());
-        Assert.Equal("4567_tail", mut8.AsPtr().AsReadOnlyUtf8CString().ToString());
-        Assert.Equal("4567_tail", ro8.AsReadOnlyPtr().AsReadOnlyUtf8CString().ToString());
-        Assert.Equal("4567", mut8.AsPtr().AsUtf8View(4).ToString());
-        Assert.Equal("4567", mut8.AsPtr().AsReadOnlyUtf8View(4).ToString());
-        Assert.Equal("4567", ro8.AsReadOnlyPtr().AsReadOnlyUtf8View(4).ToString());
+        Assert.Equal("4567_tail", mut8.Pointer.AsUtf8CString().ToString());
+        Assert.Equal("4567_tail", mut8.Pointer.AsReadOnlyUtf8CString().ToString());
+        Assert.Equal("4567_tail", ro8.Pointer.AsReadOnlyUtf8CString().ToString());
+        Assert.Equal("4567", mut8.Pointer.AsUtf8View(4).ToString());
+        Assert.Equal("4567", mut8.Pointer.AsReadOnlyUtf8View(4).ToString());
+        Assert.Equal("4567", ro8.Pointer.AsReadOnlyUtf8View(4).ToString());
 
-        Utf16CString mut16 = Utf16CString.FromPointer(native16.Pointer);
+        Utf16CString mut16 = Utf16CString.FromPointer(mutBuf16.Pointer);
         ReadOnlyUtf16CString ro16 = native16;
-        Assert.Equal("8910_wide", mut16.AsPtr().AsUtf16CString().ToString());
-        Assert.Equal("8910_wide", mut16.AsPtr().AsReadOnlyUtf16CString().ToString());
-        Assert.Equal("8910_wide", ro16.AsReadOnlyPtr().AsReadOnlyUtf16CString().ToString());
-        Assert.Equal("8910", mut16.AsPtr().AsUtf16View(4).ToString());
-        Assert.Equal("8910", mut16.AsPtr().AsReadOnlyUtf16View(4).ToString());
-        Assert.Equal("8910", ro16.AsReadOnlyPtr().AsReadOnlyUtf16View(4).ToString());
+        Assert.Equal("8910_wide", mut16.Pointer.AsUtf16CString().ToString());
+        Assert.Equal("8910_wide", mut16.Pointer.AsReadOnlyUtf16CString().ToString());
+        Assert.Equal("8910_wide", ro16.Pointer.AsReadOnlyUtf16CString().ToString());
+        Assert.Equal("8910", mut16.Pointer.AsUtf16View(4).ToString());
+        Assert.Equal("8910", mut16.Pointer.AsReadOnlyUtf16View(4).ToString());
+        Assert.Equal("8910", ro16.Pointer.AsReadOnlyUtf16View(4).ToString());
 
         if (!OperatingSystem.IsWindows())
             return;
@@ -309,12 +324,12 @@ public static partial class PtrTests
 
         // Zero-copy in-place Span<Ptr<byte>> and Span<Ptr<char>> mutation across [LibraryImport]
         Span<Ptr<byte>> end8 = stackalloc Ptr<byte>[1];
-        Assert.Equal(4567, UcrtStrTol(ro8.AsReadOnlyPtr(), end8, 10));
+        Assert.Equal(4567, UcrtStrTol(ro8.Pointer, end8, 10));
         Assert.False(end8[0].IsNull);
         Assert.Equal("_tail", end8[0].AsReadOnlyUtf8CString().ToString());
 
         Span<Ptr<char>> end16 = stackalloc Ptr<char>[1];
-        Assert.Equal(8910, UcrtWcsTol(ro16.AsReadOnlyPtr(), end16, 10));
+        Assert.Equal(8910, UcrtWcsTol(ro16.Pointer, end16, 10));
         Assert.False(end16[0].IsNull);
         Assert.Equal("_wide", end16[0].AsReadOnlyUtf16CString().ToString());
     }
@@ -341,12 +356,14 @@ public static partial class PtrTests
         Assert.True(ReadOnlyPtr<ReadOnlyUtf8CString>.Null.AsNullTerminatedSpan().IsEmpty);
 
         // 1-byte (byte) and 2-byte (char) SIMD paths
+        using var mut8Buf = ScopedBuffer.FromSpan("vulkan\0"u8, stackalloc byte[8]);
+        using var mut16Buf = ScopedBuffer.FromSpan("direct3d\0", stackalloc char[16]);
         using var s8 = NativeUtf8CString.FromString("vulkan");
         using var s16 = NativeUtf16CString.FromString("direct3d");
-        Assert.True(Utf8CString.FromPointer(s8.Pointer).AsPtr().AsNullTerminatedSpan().SequenceEqual("vulkan"u8));
-        Assert.True(s8.AsReadOnlyPtr().AsNullTerminatedSpan().SequenceEqual("vulkan"u8));
-        Assert.True(Utf16CString.FromPointer(s16.Pointer).AsPtr().AsNullTerminatedSpan().SequenceEqual("direct3d"));
-        Assert.True(s16.AsReadOnlyPtr().AsNullTerminatedSpan().SequenceEqual("direct3d"));
+        Assert.True(Utf8CString.FromPointer(mut8Buf.Pointer).Pointer.AsNullTerminatedSpan().SequenceEqual("vulkan"u8));
+        Assert.True(s8.Pointer.AsNullTerminatedSpan().SequenceEqual("vulkan"u8));
+        Assert.True(Utf16CString.FromPointer(mut16Buf.Pointer).Pointer.AsNullTerminatedSpan().SequenceEqual("direct3d"));
+        Assert.True(s16.Pointer.AsNullTerminatedSpan().SequenceEqual("direct3d"));
 
         // 4-byte sentinel (uint)
         Span<uint> attrs = [0x10, 0x20, 0x30, 0, 0x99];
@@ -358,7 +375,7 @@ public static partial class PtrTests
             Assert.Equal([0x10u, 0x20u, 0x30u], roAttrs.AsNullTerminatedSpan().ToArray());
         }
 
-        // Pointer-sized (argv / environ const char* const*)
+        // Value-sized (argv / environ const char* const*)
         using var arg0 = NativeUtf8CString.FromString("--headless");
         using var arg1 = NativeUtf8CString.FromString("--threads=8");
         Span<ReadOnlyUtf8CString> argv = [arg0, arg1, ReadOnlyUtf8CString.Null, arg0];

@@ -53,15 +53,11 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
         using System.Runtime.CompilerServices;
         using System.Runtime.InteropServices;
         using System.Text;
+        using SharpFFI.Primitives;
         using SharpFFI.Primitives.Helpers;
         using SharpFFI.Primitives.Utf16;
         using SharpFFI.Primitives.Utf8;
         """;
-
-    protected override string GenerateSource(InlineUtf16CStringContext context) =>
-        context.Target.IsReadOnly
-            ? GenerateReadOnlySourceCode(context.Target, context.Capacity)
-            : GenerateMutableSourceCode(context.Target, context.Capacity);
 
     private static string GenerateReadOnlySourceCode(TargetStructInfo target, int capacity)
     {
@@ -77,7 +73,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 target.SkipLocalsInitAttribute
             ],
             typeHeader: $$"""
-                readonly unsafe partial struct {{name}} :
+                readonly partial struct {{name}} :
                     IEquatable<{{name}}>,
                     IComparable<{{name}}>,
                     IComparable,
@@ -90,9 +86,11 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
             members:
             [
                 "private readonly __InlineBuffer _buffer;",
-                GetStaticAndFactoryMembers(name, capacity),
-                GetInstanceMembers(capacity, isReadOnly: true),
-                GetComparisonMembers(target.RawName, name, isReadOnly: true),
+                GetPredefinedInstancesAndFactories(name),
+                GetPropertiesAndIndexer(capacity, isReadOnly: true),
+                GetStaticMethods(name, capacity),
+                GetInstanceMethods(target.RawName, name, capacity, isReadOnly: true),
+                GetOperatorMembers(name),
                 GetInlineBufferDefinition(capacity)
             ]);
     }
@@ -111,7 +109,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 target.SkipLocalsInitAttribute
             ],
             typeHeader: $$"""
-                unsafe partial struct {{name}} :
+                partial struct {{name}} :
                     IInlineUtf16Buffer,
                     IEquatable<{{name}}>,
                     IComparable<{{name}}>,
@@ -125,10 +123,11 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
             members:
             [
                 "private __InlineBuffer _buffer;",
-                GetStaticAndFactoryMembers(name, capacity),
-                GetInstanceMembers(capacity, isReadOnly: false),
-                GetMutableMembers(capacity),
-                GetComparisonMembers(target.RawName, name, isReadOnly: false),
+                GetPredefinedInstancesAndFactories(name),
+                GetPropertiesAndIndexer(capacity, isReadOnly: false),
+                GetStaticMethods(name, capacity),
+                GetInstanceMethods(target.RawName, name, capacity, isReadOnly: false),
+                GetOperatorMembers(name),
                 GetInlineBufferDefinition(capacity)
             ]);
     }
@@ -140,23 +139,8 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
         /// </remarks>
         """;
 
-    private static string GetStaticAndFactoryMembers(string name, int capacity)
-    {
-        var maxCharLength = capacity - 1;
-
-        return $$"""
-                public static int Capacity
-                {
-                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    get => {{capacity}};
-                }
-
-                public static int MaxCharLength
-                {
-                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    get => {{maxCharLength}};
-                }
-
+    private static string GetPredefinedInstancesAndFactories(string name) =>
+        $$"""
                 public static {{name}} Empty
                 {
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -188,7 +172,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static {{name}} FromPointer(char* pointer)
+                public static {{name}} FromPointer(ReadOnlyPtr<char> pointer)
                 {
                     Unsafe.SkipInit(out {{name}} result);
                     InlineCStringHelper.WriteUtf16FromPointer(pointer, GetWritableBuffer(ref result));
@@ -196,10 +180,10 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static {{name}} FromPointer(nint pointer) => FromPointer((char*)pointer);
+                public static {{name}} FromPointer(nint pointer) => FromPointer(ReadOnlyPtr<char>.FromPointer(pointer));
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static {{name}} FromPointerLength(char* pointer, int length)
+                public static {{name}} FromPointerLength(ReadOnlyPtr<char> pointer, int length)
                 {
                     Unsafe.SkipInit(out {{name}} result);
                     InlineCStringHelper.WriteUtf16FromPointerLength(pointer, length, GetWritableBuffer(ref result));
@@ -207,7 +191,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static {{name}} FromPointerLength(nint pointer, int length) => FromPointerLength((char*)pointer, length);
+                public static {{name}} FromPointerLength(nint pointer, int length) => FromPointerLength(ReadOnlyPtr<char>.FromPointer(pointer), length);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromUtf16CString(Utf16CString value) => FromPointer(value.Pointer);
@@ -289,7 +273,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static {{name}} FromPointerTruncated(char* pointer)
+                public static {{name}} FromPointerTruncated(ReadOnlyPtr<char> pointer)
                 {
                     Unsafe.SkipInit(out {{name}} result);
                     InlineCStringHelper.WriteUtf16FromPointerTruncated(pointer, GetWritableBuffer(ref result));
@@ -297,10 +281,10 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static {{name}} FromPointerTruncated(nint pointer) => FromPointerTruncated((char*)pointer);
+                public static {{name}} FromPointerTruncated(nint pointer) => FromPointerTruncated(ReadOnlyPtr<char>.FromPointer(pointer));
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static {{name}} FromPointerLengthTruncated(char* pointer, int length)
+                public static {{name}} FromPointerLengthTruncated(ReadOnlyPtr<char> pointer, int length)
                 {
                     Unsafe.SkipInit(out {{name}} result);
                     InlineCStringHelper.WriteUtf16FromPointerLengthTruncated(pointer, length, GetWritableBuffer(ref result));
@@ -308,7 +292,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static {{name}} FromPointerLengthTruncated(nint pointer, int length) => FromPointerLengthTruncated((char*)pointer, length);
+                public static {{name}} FromPointerLengthTruncated(nint pointer, int length) => FromPointerLengthTruncated(ReadOnlyPtr<char>.FromPointer(pointer), length);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromUtf16CStringTruncated(Utf16CString value) => FromPointerTruncated(value.Pointer);
@@ -331,32 +315,9 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                     InlineCStringHelper.WriteUtf16FromUtf8PointerTruncated(value.Pointer, GetWritableBuffer(ref result));
                     return result;
                 }
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                private static Span<char> GetWritableBuffer(ref {{name}} target) =>
-                    SpanBufferHelper.AsSpan(ref Unsafe.As<ushort, char>(ref Unsafe.AsRef(in target._buffer._item0)), {{capacity}});
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                static {{name}} IParsable<{{name}}>.Parse(string s, IFormatProvider? provider) => FromString(s);
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                static bool IParsable<{{name}}>.TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out {{name}} result) => TryFromString(s, out result);
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                static {{name}} ISpanParsable<{{name}}>.Parse(ReadOnlySpan<char> s, IFormatProvider? provider) => FromUtf16Span(s);
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                static bool ISpanParsable<{{name}}>.TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out {{name}} result) => TryFromUtf16Span(s, out result);
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                static {{name}} IUtf8SpanParsable<{{name}}>.Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => FromUtf8Span(utf8Text);
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                static bool IUtf8SpanParsable<{{name}}>.TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out {{name}} result) => TryFromUtf8Span(utf8Text, out result);
                 """;
-    }
 
-    private static string GetInstanceMembers(int capacity, bool isReadOnly)
+    private static string GetPropertiesAndIndexer(int capacity, bool isReadOnly)
     {
         var maxCharLength = capacity - 1;
         var ro = isReadOnly ? string.Empty : "readonly ";
@@ -379,7 +340,17 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 """;
 
         return $$"""
-                {{indexer}}
+                public static int Capacity
+                {
+                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                    get => {{capacity}};
+                }
+
+                public static int MaxCharLength
+                {
+                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                    get => {{maxCharLength}};
+                }
 
                 public {{ro}}int Length
                 {
@@ -405,12 +376,106 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                     get => AsReadOnlyView().IsValidUtf16;
                 }
 
+                {{indexer}}
+                """;
+    }
+
+    private static string GetStaticMethods(string name, int capacity) =>
+        $$"""
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                static {{name}} IParsable<{{name}}>.Parse(string s, IFormatProvider? provider) => FromString(s);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                static bool IParsable<{{name}}>.TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out {{name}} result) => TryFromString(s, out result);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                static {{name}} ISpanParsable<{{name}}>.Parse(ReadOnlySpan<char> s, IFormatProvider? provider) => FromUtf16Span(s);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                static bool ISpanParsable<{{name}}>.TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out {{name}} result) => TryFromUtf16Span(s, out result);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                static {{name}} IUtf8SpanParsable<{{name}}>.Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => FromUtf8Span(utf8Text);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                static bool IUtf8SpanParsable<{{name}}>.TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out {{name}} result) => TryFromUtf8Span(utf8Text, out result);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                private static Span<char> GetWritableBuffer(ref {{name}} target) =>
+                    SpanBufferHelper.AsSpan(ref Unsafe.As<ushort, char>(ref Unsafe.AsRef(in target._buffer._item0)), {{capacity}});
+                """;
+
+    private static string GetInstanceMethods(string rawName, string name, int capacity, bool isReadOnly)
+    {
+        var ro = isReadOnly ? string.Empty : "readonly ";
+
+        var mutationBlock = isReadOnly
+            ? string.Empty
+            : """
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public void Clear() => AsBufferSpan().Clear();
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public void SetString(string value) => InlineCStringHelper.WriteUtf16FromString(value, AsBufferSpan());
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public void SetUtf16Span(scoped ReadOnlySpan<char> value) => InlineCStringHelper.WriteUtf16(value, AsBufferSpan());
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public void SetUtf8Span(scoped ReadOnlySpan<byte> utf8Value) => InlineCStringHelper.OverwriteUtf16FromUtf8(utf8Value, AsBufferSpan());
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public bool TrySetString([NotNullWhen(true)] string? value) => InlineCStringHelper.TryWriteUtf16FromString(value, AsBufferSpan());
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public bool TrySetUtf16Span(scoped ReadOnlySpan<char> value) => InlineCStringHelper.TryWriteUtf16(value, AsBufferSpan());
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public bool TrySetUtf8Span(scoped ReadOnlySpan<byte> utf8Value) => InlineCStringHelper.TryOverwriteUtf16FromUtf8(utf8Value, AsBufferSpan());
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public void SetStringTruncated(string value) => InlineCStringHelper.WriteUtf16FromStringTruncated(value, AsBufferSpan());
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public void SetUtf16SpanTruncated(scoped ReadOnlySpan<char> value) => InlineCStringHelper.WriteUtf16Truncated(value, AsBufferSpan());
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public void SetUtf8SpanTruncated(scoped ReadOnlySpan<byte> utf8Value) => InlineCStringHelper.WriteUtf16FromUtf8Truncated(utf8Value, AsBufferSpan());
+
+
+                """;
+
+        var mutableSpanProjections = isReadOnly
+            ? string.Empty
+            : $$"""
                 [UnscopedRef]
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public Span<char> AsSpan() => SpanBufferHelper.AsSpan(ref Unsafe.As<ushort, char>(ref _buffer._item0), Length);
+
+                [UnscopedRef]
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public Span<char> AsBufferSpan() => SpanBufferHelper.AsSpan(ref Unsafe.As<ushort, char>(ref _buffer._item0), {{capacity}});
+
+
+                """;
+
+        var mutableViewProjection = isReadOnly
+            ? string.Empty
+            : """
+                [UnscopedRef]
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public Utf16StringView AsView() => Utf16StringView.FromUtf16Span(AsSpan());
+
+
+                """;
+
+        return $$"""
+                {{mutationBlock}}{{mutableSpanProjections}}[UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public {{ro}}ReadOnlySpan<char> AsReadOnlySpan() =>
                     SpanBufferHelper.AsReadOnlySpan(in Unsafe.As<ushort, char>(ref Unsafe.AsRef(in _buffer._item0)), Length);
 
-                [UnscopedRef]
+                {{mutableViewProjection}}[UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public {{ro}}ReadOnlyUtf16StringView AsReadOnlyView() => ReadOnlyUtf16StringView.FromUtf16Span(AsReadOnlySpan());
 
@@ -459,161 +524,112 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public {{ro}}SpanLineEnumerator EnumerateLines() => AsReadOnlySpan().EnumerateLines();
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public {{ro}}bool Equals(in {{name}} other) =>
+                    _buffer._item0 == other._buffer._item0 && AsReadOnlyView().Equals(other.AsReadOnlyView());
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public {{ro}}bool Equals(ReadOnlyUtf16StringView other) => AsReadOnlySpan().SequenceEqual(other.Span);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public {{ro}}bool Equals(scoped ReadOnlySpan<char> other, StringComparison comparisonType) => AsReadOnlyView().Equals(other, comparisonType);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public {{ro}}override bool Equals(object? obj) => obj is {{name}} other && Equals(in other);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public {{ro}}override int GetHashCode() => Utf16StringView.GetHashCode(AsReadOnlySpan());
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public {{ro}}int CompareTo(in {{name}} other)
+                {
+                    var diff = _buffer._item0 - other._buffer._item0;
+                    return diff != 0 ? diff : AsReadOnlyView().CompareTo(other.AsReadOnlyView());
+                }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public {{ro}}int CompareTo(ReadOnlyUtf16StringView other) => AsReadOnlySpan().SequenceCompareTo(other.Span);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public {{ro}}int CompareTo(scoped ReadOnlySpan<char> other, StringComparison comparisonType) => AsReadOnlyView().CompareTo(other, comparisonType);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public {{ro}}int CompareTo(object? obj)
+                {
+                    if (obj is null)
+                        return 1;
+
+                    return obj is {{name}} other
+                        ? CompareTo(in other)
+                        : throw new ArgumentException("Object must be of type {{rawName}}", nameof(obj));
+                }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public {{ro}}Utf8String ToUtf8String() => Utf8String.FromUtf16Span(AsReadOnlySpan());
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public {{ro}}override string ToString() => AsReadOnlyView().ToString();
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                {{ro}}string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public {{ro}}bool TryFormat(Span<char> destination, out int charsWritten) => AsReadOnlyView().TryFormat(destination, out charsWritten);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                {{ro}}bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(destination, out charsWritten);
+                public {{ro}}bool TryFormat(Span<byte> utf8Destination, out int bytesWritten) => AsReadOnlyView().TryFormat(utf8Destination, out bytesWritten);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {{ro}}bool TryFormat(Span<byte> utf8Destination, out int bytesWritten) => AsReadOnlyView().TryFormat(utf8Destination, out bytesWritten);
+                {{ro}}bool IEquatable<{{name}}>.Equals({{name}} other) => Equals(in other);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                {{ro}}int IComparable<{{name}}>.CompareTo({{name}} other) => CompareTo(in other);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                {{ro}}string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                {{ro}}bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(destination, out charsWritten);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 {{ro}}bool IUtf8SpanFormattable.TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(utf8Destination, out bytesWritten);
                 """;
     }
 
-    private static string GetMutableMembers(int capacity) =>
+    private static string GetOperatorMembers(string name) =>
         $$"""
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public void Clear() => AsBufferSpan().Clear();
-
-            [UnscopedRef]
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public Span<char> AsSpan() => SpanBufferHelper.AsSpan(ref Unsafe.As<ushort, char>(ref _buffer._item0), Length);
-
-            [UnscopedRef]
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public Span<char> AsBufferSpan() => SpanBufferHelper.AsSpan(ref Unsafe.As<ushort, char>(ref _buffer._item0), {{capacity}});
-
-            [UnscopedRef]
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public Utf16StringView AsView() => Utf16StringView.FromUtf16Span(AsSpan());
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public void SetString(string value) => InlineCStringHelper.WriteUtf16FromString(value, AsBufferSpan());
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public void SetUtf16Span(scoped ReadOnlySpan<char> value) => InlineCStringHelper.WriteUtf16(value, AsBufferSpan());
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public void SetUtf8Span(scoped ReadOnlySpan<byte> utf8Value) => InlineCStringHelper.OverwriteUtf16FromUtf8(utf8Value, AsBufferSpan());
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public bool TrySetString([NotNullWhen(true)] string? value) => InlineCStringHelper.TryWriteUtf16FromString(value, AsBufferSpan());
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public bool TrySetUtf16Span(scoped ReadOnlySpan<char> value) => InlineCStringHelper.TryWriteUtf16(value, AsBufferSpan());
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public bool TrySetUtf8Span(scoped ReadOnlySpan<byte> utf8Value) => InlineCStringHelper.TryOverwriteUtf16FromUtf8(utf8Value, AsBufferSpan());
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public void SetStringTruncated(string value) => InlineCStringHelper.WriteUtf16FromStringTruncated(value, AsBufferSpan());
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public void SetUtf16SpanTruncated(scoped ReadOnlySpan<char> value) => InlineCStringHelper.WriteUtf16Truncated(value, AsBufferSpan());
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public void SetUtf8SpanTruncated(scoped ReadOnlySpan<byte> utf8Value) => InlineCStringHelper.WriteUtf16FromUtf8Truncated(utf8Value, AsBufferSpan());
-            """;
-
-    private static string GetComparisonMembers(string rawName, string name, bool isReadOnly)
-    {
-        var ro = isReadOnly ? string.Empty : "readonly ";
-
-        return $$"""
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public {{ro}}bool Equals(in {{name}} other) =>
-                _buffer._item0 == other._buffer._item0 && AsReadOnlyView().Equals(other.AsReadOnlyView());
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            {{ro}}bool IEquatable<{{name}}>.Equals({{name}} other) => Equals(in other);
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public {{ro}}bool Equals(ReadOnlyUtf16StringView other) => AsReadOnlySpan().SequenceEqual(other.Span);
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public {{ro}}bool Equals(scoped ReadOnlySpan<char> other, StringComparison comparisonType) => AsReadOnlyView().Equals(other, comparisonType);
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public {{ro}}override bool Equals(object? obj) => obj is {{name}} other && Equals(in other);
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public {{ro}}override int GetHashCode() => Utf16StringView.GetHashCode(AsReadOnlySpan());
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public {{ro}}int CompareTo(in {{name}} other)
-            {
-                var diff = _buffer._item0 - other._buffer._item0;
-                return diff != 0 ? diff : AsReadOnlyView().CompareTo(other.AsReadOnlyView());
-            }
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            {{ro}}int IComparable<{{name}}>.CompareTo({{name}} other) => CompareTo(in other);
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public {{ro}}int CompareTo(ReadOnlyUtf16StringView other) => AsReadOnlySpan().SequenceCompareTo(other.Span);
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public {{ro}}int CompareTo(scoped ReadOnlySpan<char> other, StringComparison comparisonType) => AsReadOnlyView().CompareTo(other, comparisonType);
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public {{ro}}int CompareTo(object? obj)
-            {
-                if (obj is null)
-                    return 1;
-
-                return obj is {{name}} other
-                    ? CompareTo(in other)
-                    : throw new ArgumentException("Object must be of type {{rawName}}", nameof(obj));
-            }
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static bool operator ==(in {{name}} left, in {{name}} right) => left.Equals(in right);
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            static bool IEqualityOperators<{{name}}, {{name}}, bool>.operator ==({{name}} left, {{name}} right) => left.Equals(in right);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static bool operator !=(in {{name}} left, in {{name}} right) => !left.Equals(in right);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            static bool IEqualityOperators<{{name}}, {{name}}, bool>.operator !=({{name}} left, {{name}} right) => !left.Equals(in right);
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static bool operator <(in {{name}} left, in {{name}} right) => left.CompareTo(in right) < 0;
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            static bool IComparisonOperators<{{name}}, {{name}}, bool>.operator <({{name}} left, {{name}} right) => left.CompareTo(in right) < 0;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static bool operator >(in {{name}} left, in {{name}} right) => left.CompareTo(in right) > 0;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            static bool IComparisonOperators<{{name}}, {{name}}, bool>.operator >({{name}} left, {{name}} right) => left.CompareTo(in right) > 0;
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static bool operator <=(in {{name}} left, in {{name}} right) => left.CompareTo(in right) <= 0;
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            static bool IComparisonOperators<{{name}}, {{name}}, bool>.operator <=({{name}} left, {{name}} right) => left.CompareTo(in right) <= 0;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static bool operator >=(in {{name}} left, in {{name}} right) => left.CompareTo(in right) >= 0;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            static bool IEqualityOperators<{{name}}, {{name}}, bool>.operator ==({{name}} left, {{name}} right) => left.Equals(in right);
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            static bool IEqualityOperators<{{name}}, {{name}}, bool>.operator !=({{name}} left, {{name}} right) => !left.Equals(in right);
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            static bool IComparisonOperators<{{name}}, {{name}}, bool>.operator <({{name}} left, {{name}} right) => left.CompareTo(in right) < 0;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            static bool IComparisonOperators<{{name}}, {{name}}, bool>.operator >({{name}} left, {{name}} right) => left.CompareTo(in right) > 0;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            static bool IComparisonOperators<{{name}}, {{name}}, bool>.operator <=({{name}} left, {{name}} right) => left.CompareTo(in right) <= 0;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             static bool IComparisonOperators<{{name}}, {{name}}, bool>.operator >=({{name}} left, {{name}} right) => left.CompareTo(in right) >= 0;
             """;
-    }
 
     private static string GetInlineBufferDefinition(int capacity) =>
         $$"""
@@ -623,4 +639,9 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public ushort _item0;
             }
             """;
+
+    protected override string GenerateSource(InlineUtf16CStringContext context) =>
+        context.Target.IsReadOnly
+            ? GenerateReadOnlySourceCode(context.Target, context.Capacity)
+            : GenerateMutableSourceCode(context.Target, context.Capacity);
 }

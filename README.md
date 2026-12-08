@@ -44,7 +44,7 @@ SharpFFI/
 
 ### 1. Инлайн C-строки фиксированной ёмкости (`[InlineUtf8CString]` и `[InlineUtf16CString]`)
 
-Генерируют нуль-терминированные UTF-8 (`char[N]`) и UTF-16 (`wchar_t[N]` / `char16_t[N]`) строки на базе `[InlineArray]` со строгими, `Try*` и усекающими по границе руны/суррогата фабриками (`From*`, `TryFrom*`, `From*Truncated`), операторами сравнения (`==`, `!=`, `<`, `>`), хешированием, парсингом и форматированием. Мутабельные структуры дополнительно поддерживают перезапись `Set*` / `TrySet*` и безаллокационный `TryWrite`:
+Генерируют нуль-терминированные UTF-8 (`char[N]`) и UTF-16 (`wchar_t[N]` / `char16_t[N]`) строки на базе `[InlineArray]` со строгими, `Try*` и усекающими по границе руны/суррогата фабриками (`From*`, `TryFrom*`, `From*Truncated`, включая `ReadOnlyPtr<byte>` / `ReadOnlyPtr<char>` без требования `<AllowUnsafeBlocks>` в проекте потребителя), операторами сравнения (`==`, `!=`, `<`, `>`), хешированием, парсингом и форматированием. Мутабельные структуры дополнительно поддерживают перезапись `Set*` / `TrySet*` и безаллокационный `TryWrite`:
 
 ```csharp
 using SharpFFI.Annotations;
@@ -132,14 +132,14 @@ if (tex)
 
 ### 5. Примитивы и `[LibraryImport]` в `SharpFFI.Primitives`
 
-* **`Ptr<T>` и `ReadOnlyPtr<T>` (`where T : unmanaged`)**: blittable-обёртки над `T*` и `const T*` для generic-контейнеров, `Span<Ptr<T>>` и safe-кода (`AsRef()`, индексаторы, адресная арифметика, `AsSpan`, `AsNullTerminatedSpan` для `argv`/таблиц и композиция `Ptr<WindowHandle>` для `T**`).
+* **`Ptr<T>` и `ReadOnlyPtr<T>` (`where T : unmanaged`)**: единый стандарт типизированных blittable-указателей (`T*` и `const T*`) во всём публичном API `SharpFFI` для generic-контейнеров, `Span<Ptr<T>>` и safe-кода (`FromPointer(nint / nuint)`, `AsRef()`, индексаторы, адресная арифметика, кросс-типовое сравнение `Ptr<T> <-> ReadOnlyPtr<T>`, `AsSpan`, `AsNullTerminatedSpan` для `argv`/таблиц и композиция `Ptr<WindowHandle>` для `T**`).
 * **`Utf8String`**: неизменяемая нуль-терминированная UTF-8 строка в куче GC размером в одну ссылку (`byte[Length + 1]`). Передаётся во входные параметры `[LibraryImport]` через zero-copy пиннинг без копирования и без `Dispose()`, поддерживает `.ToUtf8String()` со всех UTF-8 и UTF-16 примитивов.
 * **`Utf8StringView` / `Utf16StringView` (+ `ReadOnly*`)**: `ref struct` представления с полным набором методов `MemoryExtensions` (`IndexOf*`, `Contains*`, `StartsWith` / `EndsWith`, `Trim*`, `Split*`, `EnumerateLines`, `ToUpper*` / `ToLower*`, `Replace*`, `TryWrite`).
-* **`Utf8CString` / `ReadOnlyUtf8CString` и `Utf16CString` / `ReadOnlyUtf16CString`**: blittable невладеющие обёртки над `char*` / `wchar_t*` для прямой передачи, возврата и in-place пиннинга `Span<T>` в `[LibraryImport]`.
-* **`NativeUtf8CString` / `NativeUtf16CString`**: строки со стабильным адресом в `NativeMemory` (`IDisposable`) для долгоживущих структур и асинхронного FFI, умеющие создаваться из спанов, указателей и C-строк обеих кодировок.
-* **`Utf8ScopedCString` / `Utf16ScopedCString`**: одноразовый маршалинг (включая перекрёстное транскодирование `char*` ↔ `wchar_t*`) в буфер `stackalloc` с автоматическим fallback в `NativeMemory` при переполнении.
+* **`Utf8CString` / `ReadOnlyUtf8CString` и `Utf16CString` / `ReadOnlyUtf16CString`**: blittable невладеющие обёртки над `Ptr<byte>` / `ReadOnlyPtr<byte>` и `Ptr<char>` / `ReadOnlyPtr<char>` (`char*` / `wchar_t*`) для прямой передачи, возврата и in-place пиннинга `Span<T>` в `[LibraryImport]`.
+* **`NativeUtf8CString` / `NativeUtf16CString`**: строки со стабильным адресом в `NativeMemory` (`IDisposable`) для долгоживущих структур и асинхронного FFI, умеющие создаваться из спанов, типизированных указателей и C-строк обеих кодировок.
+* **`Utf8ScopedCString` / `Utf16ScopedCString`**: одноразовый маршалинг без `unsafe` (из строк, спанов, `ReadOnlyPtr<T>` / `nint` и C-строк обеих кодировок с перекрёстным транскодированием `char*` ↔ `wchar_t*`) в буфер `stackalloc` с автоматическим fallback в `NativeMemory` при переполнении.
 * **`PtrSpan<T>` и `ReadOnlyPtrSpan<T>` (`where T : unmanaged`)**: не-`ref` blittable-спаны `{ Ptr<T> Pointer; nuint Length; }` для полей FFI-структур (`iovec`, `WGPUStringView`, C++20 `std::span<T>`) с проекциями в `Span<T>` и `Utf8StringView` / `Utf16StringView`.
-* **`ScopedBuffer<T>` и `NativeBuffer<T>` (`where T : unmanaged`)**: динамические буферы со стабильным `Ptr<T>` — короткоживущий `ref struct` (`stackalloc` + fallback в `NativeMemory` с `0 B` GC для двухшаговых C API) и долгоживущий владелец `NativeMemory` с SIMD-выравниванием `AlignedAlloc` (`16 / 32 / 64 B`) и `Resize`.
+* **`ScopedBuffer<T>` и `NativeBuffer<T>` (`where T : unmanaged`)**: динамические буферы со стабильным `Ptr<T>`, поддержкой срезов `Slice` / `buf[a..b]`, `CopyTo` / `TryCopyTo` / `ToArray` и строковых проекций `AsUtf8View` / `AsUtf16View` — короткоживущий `ref struct` (`stackalloc` + fallback в `NativeMemory` с `0 B` GC для двухшаговых C API) и долгоживущий владелец `NativeMemory` с SIMD-выравниванием `AlignedAlloc` (`16–256 B`) и `Resize`.
 * **`ScopedArena`**: страничный bump-pointer аллокатор (`ref struct` поверх `stackalloc` с неперемещаемыми страницами `NativeMemory.AlignedAlloc` и `Reset()`) для сборки сложных графов FFI-структур (`pNext`), подмассивов и таблиц C-строк `const char* const*` (`AllocUtf8Strings` / `AllocUtf16Strings`) с `0 B` GC.
 * **`InlineList<T, TBuffer>` и `InlineListView<T>`**: безаллокационный список с раскладкой `{ int _count; TBuffer _buffer; }` и универсальная `ref struct` вьюшка поверх `InlineList`, `NativeBuffer`, `stackalloc`, массивов и C/C++ структур (`Span<T>` + `ref int` / `ref uint`):
 
@@ -194,7 +194,7 @@ view.Append(40);
 
 ## Производительность и бенчмарки
 
-* **0 байт скрытых аллокаций (`0 B` GC)** на всех неаллоцирующих путях: `ScopedCString` (включая fallback в `NativeMemory`), инлайн-строки и коллекции, `TryFormat`, `TryWrite`, SIMD-разбиение строк (`Vector512` / `Vector256` / `Vector128`), перечислители `Rune`/`char` и 64-битное хеширование (`SpanHashHelper`).
+* **0 байт скрытых аллокаций (`0 B` GC)** на всех неаллоцирующих путях: `ScopedCString`, `ScopedBuffer<T>` и `ScopedArena` (включая fallback в `NativeMemory`), `Ptr<T>.AsNullTerminatedSpan()`, инлайн-строки и коллекции, `TryFormat`, `TryWrite`, SIMD-разбиение строк (`Vector512` / `Vector256` / `Vector128`), перечислители `Rune`/`char` и 64-битное хеширование (`SpanHashHelper`).
 * **Zero-copy интероп в `[LibraryImport]`**: входной пиннинг `Utf8StringMarshaller` выполняется за `O(1)` (`~0.9 ns`, в **6×–43× быстрее** копирующего `System.Runtime.InteropServices.Marshalling.Utf8StringMarshaller`), а `NativeUtf8CStringMarshaller` / `NativeUtf16CStringMarshaller` передают указатель с защитой от финализации за `~1.0 ns`.
 * Подробные таблицы замеров и команды запуска приведены в [`docs/performance.md`](docs/performance.md).
 

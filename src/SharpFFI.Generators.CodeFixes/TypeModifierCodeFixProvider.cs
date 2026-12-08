@@ -21,6 +21,29 @@ public class TypeModifierCodeFixProvider : CodeFixProvider
         DiagnosticDescriptors.EnclosingTypeMustBePartialError.Id
     ];
 
+    private static async Task<Document> UpdateModifiersAsync(
+        Document document,
+        TypeDeclarationSyntax typeDeclaration,
+        DeclarationModifiers modifier,
+        bool add,
+        CancellationToken cancellationToken)
+    {
+        var editor = await DocumentEditor.CreateAsync(document, cancellationToken).ConfigureAwait(false);
+        var current = editor.Generator.GetModifiers(typeDeclaration);
+        editor.SetModifiers(typeDeclaration, add ? current + modifier : current - modifier);
+        return editor.GetChangedDocument();
+    }
+
+    private static DeclarationModifiers ToDeclarationModifier(string modifierText) => modifierText switch
+    {
+        "partial" => DeclarationModifiers.Partial,
+        "readonly" => DeclarationModifiers.ReadOnly,
+        "ref" => DeclarationModifiers.Ref,
+        "static" => DeclarationModifiers.Static,
+        "unsafe" => DeclarationModifiers.Unsafe,
+        _ => DeclarationModifiers.None
+    };
+
     public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
 
     public override async Task RegisterCodeFixesAsync(CodeFixContext context)
@@ -62,27 +85,4 @@ public class TypeModifierCodeFixProvider : CodeFixProvider
                 diagnostic);
         }
     }
-
-    private static async Task<Document> UpdateModifiersAsync(
-        Document document,
-        TypeDeclarationSyntax typeDeclaration,
-        DeclarationModifiers modifier,
-        bool add,
-        CancellationToken cancellationToken)
-    {
-        var editor = await DocumentEditor.CreateAsync(document, cancellationToken).ConfigureAwait(false);
-        var current = editor.Generator.GetModifiers(typeDeclaration);
-        editor.SetModifiers(typeDeclaration, add ? current + modifier : current - modifier);
-        return editor.GetChangedDocument();
-    }
-
-    private static DeclarationModifiers ToDeclarationModifier(string modifierText) => modifierText switch
-    {
-        "partial" => DeclarationModifiers.Partial,
-        "readonly" => DeclarationModifiers.ReadOnly,
-        "ref" => DeclarationModifiers.Ref,
-        "static" => DeclarationModifiers.Static,
-        "unsafe" => DeclarationModifiers.Unsafe,
-        _ => DeclarationModifiers.None
-    };
 }

@@ -70,6 +70,30 @@ public unsafe ref struct ScopedArena : IDisposable
         get => _headPage is not null;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static nuint ResolveAlignment<T>(nuint alignment) where T : unmanaged
+    {
+        var natural = TypeAlignment<T>.Value;
+        if (alignment == 0)
+            return natural;
+
+        if (!BitOperations.IsPow2(alignment))
+            ThrowInvalidAlignment();
+
+        return alignment > natural ? alignment : natural;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static nuint AlignUp(nuint value, nuint alignment)
+    {
+        var mask = alignment - 1;
+        return checked(value + mask) & ~mask;
+    }
+
+    [DoesNotReturn]
+    private static void ThrowInvalidAlignment() =>
+        throw new ArgumentException("Alignment must be zero or a positive power of two.", "alignment");
+
     /// <summary>
     /// Allocates a single <typeparamref name="T"/> slot in the arena and returns its stable <see cref="Ptr{T}"/>.
     /// </summary>
@@ -203,27 +227,13 @@ public unsafe ref struct ScopedArena : IDisposable
     public PtrSpan<ReadOnlyUtf8CString> AllocUtf8Strings(scoped ReadOnlySpan<string?> values, bool nullTerminatedArray = false)
     {
         var count = values.Length;
-        if (count == 0)
-        {
-            if (!nullTerminatedArray)
-                return default;
-
-            var sentinelOnly = Alloc<ReadOnlyUtf8CString>(clear: true);
-            return new PtrSpan<ReadOnlyUtf8CString>(sentinelOnly, 0, true);
-        }
-
-        var tableSlots = nullTerminatedArray ? checked(count + 1) : count;
-        var table = AllocSpan<ReadOnlyUtf8CString>(tableSlots);
-        var tablePtr = table.Pointer;
+        var tablePtr = AllocStringTable<ReadOnlyUtf8CString>(count, nullTerminatedArray);
 
         for (var i = 0; i < count; i++)
         {
             var item = values[i];
             tablePtr[i] = item is null ? ReadOnlyUtf8CString.Null : AllocUtf8(item.AsSpan());
         }
-
-        if (nullTerminatedArray)
-            tablePtr[count] = ReadOnlyUtf8CString.Null;
 
         return new PtrSpan<ReadOnlyUtf8CString>(tablePtr, (nuint)count, true);
     }
@@ -238,24 +248,10 @@ public unsafe ref struct ScopedArena : IDisposable
     public PtrSpan<ReadOnlyUtf8CString> AllocUtf8Strings(scoped ReadOnlySpan<Utf8String> values, bool nullTerminatedArray = false)
     {
         var count = values.Length;
-        if (count == 0)
-        {
-            if (!nullTerminatedArray)
-                return default;
-
-            var sentinelOnly = Alloc<ReadOnlyUtf8CString>(clear: true);
-            return new PtrSpan<ReadOnlyUtf8CString>(sentinelOnly, 0, true);
-        }
-
-        var tableSlots = nullTerminatedArray ? checked(count + 1) : count;
-        var table = AllocSpan<ReadOnlyUtf8CString>(tableSlots);
-        var tablePtr = table.Pointer;
+        var tablePtr = AllocStringTable<ReadOnlyUtf8CString>(count, nullTerminatedArray);
 
         for (var i = 0; i < count; i++)
             tablePtr[i] = AllocUtf8(values[i].Span);
-
-        if (nullTerminatedArray)
-            tablePtr[count] = ReadOnlyUtf8CString.Null;
 
         return new PtrSpan<ReadOnlyUtf8CString>(tablePtr, (nuint)count, true);
     }
@@ -307,27 +303,13 @@ public unsafe ref struct ScopedArena : IDisposable
     public PtrSpan<ReadOnlyUtf16CString> AllocUtf16Strings(scoped ReadOnlySpan<string?> values, bool nullTerminatedArray = false)
     {
         var count = values.Length;
-        if (count == 0)
-        {
-            if (!nullTerminatedArray)
-                return default;
-
-            var sentinelOnly = Alloc<ReadOnlyUtf16CString>(clear: true);
-            return new PtrSpan<ReadOnlyUtf16CString>(sentinelOnly, 0, true);
-        }
-
-        var tableSlots = nullTerminatedArray ? checked(count + 1) : count;
-        var table = AllocSpan<ReadOnlyUtf16CString>(tableSlots);
-        var tablePtr = table.Pointer;
+        var tablePtr = AllocStringTable<ReadOnlyUtf16CString>(count, nullTerminatedArray);
 
         for (var i = 0; i < count; i++)
         {
             var item = values[i];
             tablePtr[i] = item is null ? ReadOnlyUtf16CString.Null : AllocUtf16(item.AsSpan());
         }
-
-        if (nullTerminatedArray)
-            tablePtr[count] = ReadOnlyUtf16CString.Null;
 
         return new PtrSpan<ReadOnlyUtf16CString>(tablePtr, (nuint)count, true);
     }
@@ -342,27 +324,23 @@ public unsafe ref struct ScopedArena : IDisposable
     public PtrSpan<ReadOnlyUtf16CString> AllocUtf16Strings(scoped ReadOnlySpan<Utf8String> values, bool nullTerminatedArray = false)
     {
         var count = values.Length;
-        if (count == 0)
-        {
-            if (!nullTerminatedArray)
-                return default;
-
-            var sentinelOnly = Alloc<ReadOnlyUtf16CString>(clear: true);
-            return new PtrSpan<ReadOnlyUtf16CString>(sentinelOnly, 0, true);
-        }
-
-        var tableSlots = nullTerminatedArray ? checked(count + 1) : count;
-        var table = AllocSpan<ReadOnlyUtf16CString>(tableSlots);
-        var tablePtr = table.Pointer;
+        var tablePtr = AllocStringTable<ReadOnlyUtf16CString>(count, nullTerminatedArray);
 
         for (var i = 0; i < count; i++)
             tablePtr[i] = AllocUtf16(values[i].Span);
 
-        if (nullTerminatedArray)
-            tablePtr[count] = ReadOnlyUtf16CString.Null;
-
         return new PtrSpan<ReadOnlyUtf16CString>(tablePtr, (nuint)count, true);
     }
+
+    /// <inheritdoc/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [Obsolete("Equals(object) on ref struct is not supported.", true)]
+    public readonly override bool Equals(object? obj) => throw new NotSupportedException();
+
+    /// <inheritdoc/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [Obsolete("GetHashCode() on ref struct is not supported.", true)]
+    public readonly override int GetHashCode() => throw new NotSupportedException();
 
     /// <summary>
     /// Releases all <see cref="NativeMemory"/> overflow pages and rewinds the arena cursor to the start of the initial <c>pinnedBuffer</c>, invalidating all previously returned pointers.
@@ -375,16 +353,6 @@ public unsafe ref struct ScopedArena : IDisposable
         _end = _initialStart + _initialLength;
         _bytesAllocated = 0;
     }
-
-    /// <inheritdoc/>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    [Obsolete("Equals(object) on ref struct is not supported.", true)]
-    public readonly override bool Equals(object? obj) => throw new NotSupportedException();
-
-    /// <inheritdoc/>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    [Obsolete("GetHashCode() on ref struct is not supported.", true)]
-    public readonly override int GetHashCode() => throw new NotSupportedException();
 
     /// <summary>
     /// Releases all <see cref="NativeMemory"/> overflow pages and resets this arena to <see langword="default"/>, invalidating all previously returned pointers.
@@ -469,6 +437,20 @@ public unsafe ref struct ScopedArena : IDisposable
             NativeMemory.AlignedFree(page);
             page = previous;
         }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Ptr<TCString> AllocStringTable<TCString>(int count, bool nullTerminatedArray) where TCString : unmanaged
+    {
+        if (count == 0)
+            return nullTerminatedArray ? Alloc<TCString>(clear: true) : Ptr<TCString>.Null;
+
+        var tableSlots = nullTerminatedArray ? checked(count + 1) : count;
+        var tablePtr = AllocSpan<TCString>(tableSlots).Pointer;
+        if (nullTerminatedArray)
+            tablePtr[count] = default;
+
+        return tablePtr;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -559,30 +541,6 @@ public unsafe ref struct ScopedArena : IDisposable
         destination[charCount] = '\0';
         return Utf16CString.FromPointer(destination);
     }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static nuint ResolveAlignment<T>(nuint alignment) where T : unmanaged
-    {
-        var natural = TypeAlignment<T>.Value;
-        if (alignment == 0)
-            return natural;
-
-        if (!BitOperations.IsPow2(alignment))
-            ThrowInvalidAlignment();
-
-        return alignment > natural ? alignment : natural;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static nuint AlignUp(nuint value, nuint alignment)
-    {
-        var mask = alignment - 1;
-        return checked(value + mask) & ~mask;
-    }
-
-    [DoesNotReturn]
-    private static void ThrowInvalidAlignment() =>
-        throw new ArgumentException("Alignment must be zero or a positive power of two.", "alignment");
 
     [StructLayout(LayoutKind.Sequential)]
     private struct PageHeader

@@ -4,7 +4,10 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Unicode;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using SharpFFI.Annotations;
+using SharpFFI.Generators.C;
 using SharpFFI.Primitives.Collections;
 using SharpFFI.Primitives.Utf16;
 using SharpFFI.Primitives.Utf8;
@@ -97,7 +100,7 @@ public class InlineUtf8CStringGeneratedTests
         Array.Sort(sorted);
         Assert.Equal(["", "Alpha", "Beta", "Vulkan_1.4"], sorted.Select(static x => x.ToString()));
 
-        // Pointer & cross-encoding CString factories
+        // Value & cross-encoding CString factories
         using var nativeUtf8 = NativeUtf8CString.FromString("PtrTag");
         Assert.Equal("PtrTag", DeviceTag.FromPointer(nativeUtf8.Pointer).ToString());
         Assert.Equal("Ptr", DeviceTag.FromPointerLength((nint)nativeUtf8.Pointer, 3).ToString());
@@ -318,4 +321,47 @@ public class InlineUtf8CStringGeneratedTests
 
     private static bool TryParseUtf8Generic<T>(ReadOnlySpan<byte> utf8, out T? result) where T : IUtf8SpanParsable<T> =>
         T.TryParse(utf8, CultureInfo.InvariantCulture, out result);
+
+    [Fact]
+    public void GeneratedCode_CompilesCleanlyWithAllowUnsafeFalse()
+    {
+        const string source = """
+            using SharpFFI.Annotations;
+            using SharpFFI.Primitives;
+            using SharpFFI.Primitives.Utf16;
+            using SharpFFI.Primitives.Utf8;
+
+            namespace SafeConsumer;
+
+            [InlineUtf8CString(16)]
+            public readonly partial struct SafeReadOnlyTag;
+
+            [InlineUtf8CString(24)]
+            public partial struct SafeMutableTag;
+
+            public static class Usage
+            {
+                public static string Exercise()
+                {
+                    var ro = SafeReadOnlyTag.FromString("SafeTag");
+                    _ = SafeReadOnlyTag.FromPointer(ReadOnlyPtr<byte>.Null);
+                    _ = SafeReadOnlyTag.FromUtf8CString(ReadOnlyUtf8CString.Null);
+                    _ = SafeReadOnlyTag.FromUtf16CString(ReadOnlyUtf16CString.Null);
+                    var slice = ro[1..5];
+
+                    var mut = SafeMutableTag.FromString("Init");
+                    mut.SetString("Updated");
+                    _ = mut.TryWrite($"Val:{slice}", out _);
+                    return mut.ToString();
+                }
+            }
+            """;
+
+        var compilation = GeneratorTestHelper.CreateCompilation(source, allowUnsafe: false);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new InlineUtf8CStringGenerator());
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var updatedCompilation, out var generatorDiagnostics, TestContext.Current.CancellationToken);
+
+        Assert.Empty(generatorDiagnostics);
+        Assert.Empty(updatedCompilation.GetDiagnostics(TestContext.Current.CancellationToken));
+    }
 }

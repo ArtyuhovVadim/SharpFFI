@@ -69,128 +69,6 @@ public sealed class InlineBufferSpec : TypeGenerationSpec<InlineBufferContext>
 [Generator(LanguageNames.CSharp)]
 public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>(InlineBufferSpec.Instance)
 {
-    protected override string GenerateSource(InlineBufferContext context)
-    {
-        var target = context.Target;
-        var rawName = target.RawName;
-        var name = target.DeclarationName;
-        var length = context.Length;
-        var elementType = context.ElementTypeName;
-        var hasExtensions = !string.IsNullOrEmpty(context.ExtensionAccessibility);
-
-        return target.FormatSourceFile(
-            usings: GetUsings(hasExtensions),
-            docComment: $"""
-                /// <remarks>
-                /// <b>Memory layout (<see cref="InlineArrayAttribute"/>, blittable when <typeparamref name="{elementType}"/> is blittable):</b>
-                /// <c>sizeof == {length} * sizeof({elementType})</c>, <c>alignof == alignof({elementType})</c>, contiguous storage <c>[0..{length} * sizeof({elementType})): {elementType}[{length}]</c> (C ABI equivalent: <c>{elementType} items[{length}]</c>).
-                /// </remarks>
-                """,
-            attributes:
-            [
-                """[DebuggerDisplay("{ToString(),raw}")]""",
-                $"[InlineArray({length})]",
-                target.SkipLocalsInitAttribute
-            ],
-            typeHeader: $"partial struct {name} : IInlineBuffer<{name}, {elementType}>",
-            members:
-            [
-                $$"""
-                private {{elementType}} _item0;
-
-                public static int Length
-                {
-                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    get => {{length}};
-                }
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {{rawName}}(scoped ReadOnlySpan<{{elementType}}> items)
-                {
-                    var count = items.Length;
-                    if ((uint)count > {{length}}u)
-                        ThrowLengthExceeded();
-
-                    Unsafe.SkipInit(out _item0);
-                    if (count != 0)
-                        items.CopyTo(SpanBufferHelper.AsSpan(ref _item0, count));
-                }
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static {{name}} FromSpan(scoped ReadOnlySpan<{{elementType}}> items)
-                {
-                    var count = items.Length;
-                    if ((uint)count > {{length}}u)
-                        ThrowLengthExceeded();
-
-                    Unsafe.SkipInit(out {{name}} result);
-                    var destination = SpanBufferHelper.AsSpan(ref result._item0, {{length}});
-                    if (count != 0)
-                        items.CopyTo(destination);
-
-                    if (count < {{length}})
-                        destination[count..].Clear();
-
-                    return result;
-                }
-
-                [UnscopedRef]
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public Span<{{elementType}}> AsSpan() => SpanBufferHelper.AsSpan(ref _item0, {{length}});
-
-                [UnscopedRef]
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public Span<{{elementType}}> AsSpan(int start) => AsSpan()[start..];
-
-                [UnscopedRef]
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public Span<{{elementType}}> AsSpan(int start, int length) => AsSpan().Slice(start, length);
-
-                [UnscopedRef]
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly ReadOnlySpan<{{elementType}}> AsReadOnlySpan() => SpanBufferHelper.AsReadOnlySpan(in _item0, {{length}});
-
-                [UnscopedRef]
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly ReadOnlySpan<{{elementType}}> AsReadOnlySpan(int start) => AsReadOnlySpan()[start..];
-
-                [UnscopedRef]
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly ReadOnlySpan<{{elementType}}> AsReadOnlySpan(int start, int length) => AsReadOnlySpan().Slice(start, length);
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public void Clear() => AsSpan().Clear();
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public void Fill({{elementType}} value) => AsSpan().Fill(value);
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly void CopyTo(scoped Span<{{elementType}}> destination) => AsReadOnlySpan().CopyTo(destination);
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly bool TryCopyTo(scoped Span<{{elementType}}> destination) => AsReadOnlySpan().TryCopyTo(destination);
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly {{elementType}}[] ToArray() => AsReadOnlySpan().ToArray();
-
-                [UnscopedRef]
-                [EditorBrowsable(EditorBrowsableState.Never)]
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly ref readonly {{elementType}} GetPinnableReference() => ref _item0;
-
-                [UnscopedRef]
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly ReadOnlySpan<{{elementType}}>.Enumerator GetEnumerator() => AsReadOnlySpan().GetEnumerator();
-
-                public readonly override string ToString() => $"{{target.DisplayName}}[{{length}}]";
-
-                [DoesNotReturn]
-                private static void ThrowLengthExceeded() => throw new ArgumentException("Source span exceeds the inline buffer length ({{length}}).");
-                """
-            ],
-            trailingDeclaration: hasExtensions ? GetExtensionClass(context.ExtensionAccessibility, rawName) : null);
-    }
-
     private static string GetUsings(bool hasExtensions) => hasExtensions
         ? """
             using System;
@@ -226,4 +104,126 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
                 ReadOnlyUtf16StringView.FromUtf16Span(buffer.AsReadOnlySpan());
         }
         """;
+
+    protected override string GenerateSource(InlineBufferContext context)
+    {
+        var target = context.Target;
+        var rawName = target.RawName;
+        var name = target.DeclarationName;
+        var length = context.Length;
+        var elementType = context.ElementTypeName;
+        var hasExtensions = !string.IsNullOrEmpty(context.ExtensionAccessibility);
+
+        return target.FormatSourceFile(
+            usings: GetUsings(hasExtensions),
+            docComment: $"""
+                /// <remarks>
+                /// <b>Memory layout (<see cref="InlineArrayAttribute"/>, blittable when <typeparamref name="{elementType}"/> is blittable):</b>
+                /// <c>sizeof == {length} * sizeof({elementType})</c>, <c>alignof == alignof({elementType})</c>, contiguous storage <c>[0..{length} * sizeof({elementType})): {elementType}[{length}]</c> (C ABI equivalent: <c>{elementType} items[{length}]</c>).
+                /// </remarks>
+                """,
+            attributes:
+            [
+                """[DebuggerDisplay("{ToString(),raw}")]""",
+                $"[InlineArray({length})]",
+                target.SkipLocalsInitAttribute
+            ],
+            typeHeader: $"partial struct {name} : IInlineBuffer<{name}, {elementType}>",
+            members:
+            [
+                $$"""
+                private {{elementType}} _item0;
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static {{name}} FromSpan(scoped ReadOnlySpan<{{elementType}}> items)
+                {
+                    var count = items.Length;
+                    if ((uint)count > {{length}}u)
+                        ThrowLengthExceeded();
+
+                    Unsafe.SkipInit(out {{name}} result);
+                    var destination = SpanBufferHelper.AsSpan(ref result._item0, {{length}});
+                    if (count != 0)
+                        items.CopyTo(destination);
+
+                    if (count < {{length}})
+                        destination[count..].Clear();
+
+                    return result;
+                }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public {{rawName}}(scoped ReadOnlySpan<{{elementType}}> items)
+                {
+                    var count = items.Length;
+                    if ((uint)count > {{length}}u)
+                        ThrowLengthExceeded();
+
+                    Unsafe.SkipInit(out _item0);
+                    if (count != 0)
+                        items.CopyTo(SpanBufferHelper.AsSpan(ref _item0, count));
+                }
+
+                public static int Length
+                {
+                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                    get => {{length}};
+                }
+
+                [DoesNotReturn]
+                private static void ThrowLengthExceeded() => throw new ArgumentException("Source span exceeds the inline buffer length ({{length}}).");
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public void Clear() => AsSpan().Clear();
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public void Fill({{elementType}} value) => AsSpan().Fill(value);
+
+                [UnscopedRef]
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public Span<{{elementType}}> AsSpan() => SpanBufferHelper.AsSpan(ref _item0, {{length}});
+
+                [UnscopedRef]
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public Span<{{elementType}}> AsSpan(int start) => AsSpan()[start..];
+
+                [UnscopedRef]
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public Span<{{elementType}}> AsSpan(int start, int length) => AsSpan().Slice(start, length);
+
+                [UnscopedRef]
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public readonly ReadOnlySpan<{{elementType}}> AsReadOnlySpan() => SpanBufferHelper.AsReadOnlySpan(in _item0, {{length}});
+
+                [UnscopedRef]
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public readonly ReadOnlySpan<{{elementType}}> AsReadOnlySpan(int start) => AsReadOnlySpan()[start..];
+
+                [UnscopedRef]
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public readonly ReadOnlySpan<{{elementType}}> AsReadOnlySpan(int start, int length) => AsReadOnlySpan().Slice(start, length);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public readonly void CopyTo(scoped Span<{{elementType}}> destination) => AsReadOnlySpan().CopyTo(destination);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public readonly bool TryCopyTo(scoped Span<{{elementType}}> destination) => AsReadOnlySpan().TryCopyTo(destination);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public readonly {{elementType}}[] ToArray() => AsReadOnlySpan().ToArray();
+
+                [UnscopedRef]
+                [EditorBrowsable(EditorBrowsableState.Never)]
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public readonly ref readonly {{elementType}} GetPinnableReference() => ref _item0;
+
+                [UnscopedRef]
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public readonly ReadOnlySpan<{{elementType}}>.Enumerator GetEnumerator() => AsReadOnlySpan().GetEnumerator();
+
+                public readonly override string ToString() => $"{{target.DisplayName}}[{{length}}]";
+                """
+            ],
+            trailingDeclaration: hasExtensions ? GetExtensionClass(context.ExtensionAccessibility, rawName) : null);
+    }
 }

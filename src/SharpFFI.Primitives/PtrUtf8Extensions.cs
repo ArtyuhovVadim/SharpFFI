@@ -6,7 +6,7 @@ namespace SharpFFI.Primitives;
 /// <summary>
 /// Provides zero-copy UTF-8 string and string-view projections over byte-backed <see cref="Ptr{T}"/>, <see cref="ReadOnlyPtr{T}"/>, <see cref="PtrSpan{T}"/>, and <see cref="ReadOnlyPtrSpan{T}"/> instances.
 /// </summary>
-public static unsafe class PtrUtf8Extensions
+public static class PtrUtf8Extensions
 {
     /// <summary>
     /// Reinterprets a null-terminated UTF-8 byte pointer as a mutable <see cref="Utf8CString"/>.
@@ -14,7 +14,7 @@ public static unsafe class PtrUtf8Extensions
     /// <param name="pointer">A pointer to a null-terminated UTF-8 buffer, or <see cref="Ptr{T}.Null"/>.</param>
     /// <returns>A <see cref="Utf8CString"/> wrapping the same address.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Utf8CString AsUtf8CString(this Ptr<byte> pointer) => Utf8CString.FromPointer(pointer.Pointer);
+    public static Utf8CString AsUtf8CString(this Ptr<byte> pointer) => Utf8CString.FromPointer(pointer);
 
     /// <summary>
     /// Reinterprets a null-terminated UTF-8 byte pointer as a <see cref="ReadOnlyUtf8CString"/>.
@@ -22,7 +22,7 @@ public static unsafe class PtrUtf8Extensions
     /// <param name="pointer">A pointer to a null-terminated UTF-8 buffer, or <see cref="Ptr{T}.Null"/>.</param>
     /// <returns>A <see cref="ReadOnlyUtf8CString"/> wrapping the same address.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8CString AsReadOnlyUtf8CString(this Ptr<byte> pointer) => ReadOnlyUtf8CString.FromPointer(pointer.Pointer);
+    public static ReadOnlyUtf8CString AsReadOnlyUtf8CString(this Ptr<byte> pointer) => ReadOnlyUtf8CString.FromPointer(pointer);
 
     /// <summary>
     /// Projects <paramref name="length"/> UTF-8 bytes starting at <paramref name="pointer"/> as a mutable <see cref="Utf8StringView"/>.
@@ -48,7 +48,7 @@ public static unsafe class PtrUtf8Extensions
     /// <param name="pointer">A pointer to a null-terminated UTF-8 buffer, or <see cref="ReadOnlyPtr{T}.Null"/>.</param>
     /// <returns>A <see cref="ReadOnlyUtf8CString"/> wrapping the same address.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8CString AsReadOnlyUtf8CString(this ReadOnlyPtr<byte> pointer) => ReadOnlyUtf8CString.FromPointer(pointer.Pointer);
+    public static ReadOnlyUtf8CString AsReadOnlyUtf8CString(this ReadOnlyPtr<byte> pointer) => ReadOnlyUtf8CString.FromPointer(pointer);
 
     /// <summary>
     /// Projects <paramref name="length"/> UTF-8 bytes starting at <paramref name="pointer"/> as a <see cref="ReadOnlyUtf8StringView"/>.

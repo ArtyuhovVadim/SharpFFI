@@ -12,7 +12,7 @@ namespace SharpFFI.Primitives.Utf16;
 /// </summary>
 /// <remarks>
 /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable):</b>
-/// <c>sizeof == sizeof(nint)</c>, <c>alignof == sizeof(nint)</c>, single field <c>[0..sizeof(nint)): char* Pointer</c> (C / C++ ABI equivalent: <c>char16_t*</c>, Windows <c>wchar_t*</c> / <c>LPWSTR</c>).
+/// <c>sizeof == sizeof(nint)</c>, <c>alignof == sizeof(nint)</c>, single field <c>[0..sizeof(nint)): Ptr&lt;char&gt; Value</c> (C / C++ ABI equivalent: <c>char16_t*</c>, Windows <c>wchar_t*</c> / <c>LPWSTR</c>).
 /// If pointing into the managed GC heap, the target object must remain pinned for the entire lifetime of this instance.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
@@ -28,17 +28,17 @@ public readonly unsafe struct Utf16CString :
     IUtf8SpanFormattable
 {
     /// <summary>
-    /// Gets a <see cref="Utf16CString"/> whose pointer is <see langword="null"/>.
+    /// The typed mutable pointer to the null-terminated UTF-16 character buffer.
+    /// </summary>
+    public readonly Ptr<char> Pointer;
+
+    /// <summary>
+    /// Gets a <see cref="Utf16CString"/> whose pointer is <see cref="Ptr{T}.Null"/>.
     /// </summary>
     public static Utf16CString Null => default;
 
     /// <summary>
-    /// The raw pointer to the null-terminated UTF-16 character buffer.
-    /// </summary>
-    public readonly char* Pointer;
-
-    /// <summary>
-    /// Creates a <see cref="Utf16CString"/> from a raw character pointer.
+    /// Creates a <see cref="Utf16CString"/> from a mutable UTF-16 character pointer.
     /// </summary>
     /// <param name="pointer">The pointer to the null-terminated UTF-16 string.</param>
     /// <returns>A new <see cref="Utf16CString"/> instance.</returns>
@@ -46,7 +46,7 @@ public readonly unsafe struct Utf16CString :
     /// The caller is responsible for ensuring that the memory at <paramref name="pointer"/> remains valid, accessible, and pinned (if allocated on the managed GC heap) for the entire lifetime of this instance.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Utf16CString FromPointer(char* pointer) => new(pointer);
+    public static Utf16CString FromPointer(Ptr<char> pointer) => new(pointer);
 
     /// <summary>
     /// Creates a <see cref="Utf16CString"/> from an unmanaged integer pointer.
@@ -57,33 +57,33 @@ public readonly unsafe struct Utf16CString :
     /// The caller is responsible for ensuring that the memory at <paramref name="pointer"/> remains valid, accessible, and pinned (if allocated on the managed GC heap) for the entire lifetime of this instance.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Utf16CString FromPointer(nint pointer) => new((char*)pointer);
+    public static Utf16CString FromPointer(nint pointer) => new(Ptr<char>.FromPointer(pointer));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private Utf16CString(char* pointer) => Pointer = pointer;
+    private Utf16CString(Ptr<char> pointer) => Pointer = pointer;
 
     /// <summary>
-    /// Gets a value indicating whether the pointer is <see langword="null"/>.
+    /// Gets a value indicating whether <see cref="Pointer"/> is null.
     /// </summary>
     public bool IsNull
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => Pointer is null;
+        get => Pointer.IsNull;
     }
 
     /// <summary>
-    /// Gets a value indicating whether the pointer is <see langword="null"/> or points to a null terminator (empty string).
+    /// Gets a value indicating whether <see cref="Pointer"/> is null or points to a null terminator (empty string).
     /// </summary>
     public bool IsEmpty
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => Pointer is null || *Pointer == '\0';
+        get => Pointer.IsNull || *Pointer.Value == '\0';
     }
 
     /// <summary>
     /// Gets a mutable reference to the character at the specified index.
     /// </summary>
-    /// <param name="index">The zero-based offset from the starting pointer.</param>
+    /// <param name="index">The zero-based offset from <see cref="Pointer"/>.</param>
     public ref char this[int index]
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -91,16 +91,16 @@ public readonly unsafe struct Utf16CString :
     }
 
     /// <summary>
-    /// Returns a mutable character span over the string up to the null terminator, or an empty span if <see cref="Pointer"/> is <see langword="null"/>.
+    /// Returns a mutable character span over the string up to the null terminator, or an empty span if <see cref="IsNull"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Span<char> AsSpan() => new(Pointer, Utf16StringView.GetLength(Pointer));
+    public Span<char> AsSpan() => new(Pointer.Value, Utf16StringView.GetLength(Pointer));
 
     /// <summary>
-    /// Returns a read-only character span over the string up to the null terminator, or an empty span if <see cref="Pointer"/> is <see langword="null"/>.
+    /// Returns a read-only character span over the string up to the null terminator, or an empty span if <see cref="IsNull"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlySpan<char> AsReadOnlySpan() => MemoryMarshal.CreateReadOnlySpanFromNullTerminated(Pointer);
+    public ReadOnlySpan<char> AsReadOnlySpan() => MemoryMarshal.CreateReadOnlySpanFromNullTerminated(Pointer.Value);
 
     /// <summary>
     /// Creates a mutable <see cref="Utf16StringView"/> over the string up to the null terminator.
@@ -113,18 +113,6 @@ public readonly unsafe struct Utf16CString :
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ReadOnlyUtf16StringView AsReadOnlyView() => ReadOnlyUtf16StringView.FromPointer(Pointer);
-
-    /// <summary>
-    /// Returns this string's underlying address as a mutable <see cref="Ptr{T}"/> of <see cref="char"/>.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Ptr<char> AsPtr() => new(Pointer);
-
-    /// <summary>
-    /// Returns this string's underlying address as a <see cref="ReadOnlyPtr{T}"/> of <see cref="char"/>.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyPtr<char> AsReadOnlyPtr() => new(Pointer);
 
     /// <summary>
     /// Returns an enumerator that iterates through the Unicode scalar values (<see cref="Rune"/>) decoded from this UTF-16 string.
@@ -163,6 +151,14 @@ public readonly unsafe struct Utf16CString :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Equals(ReadOnlyUtf16CString other) => ((ReadOnlyUtf16CString)this).Equals(other);
 
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public override bool Equals(object? obj) => obj is Utf16CString other && Equals(other);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public override int GetHashCode() => Utf16StringView.GetHashCode(Pointer);
+
     /// <summary>
     /// Compares this instance lexicographically with another <see cref="Utf16CString"/> (<see cref="Null"/> precedes non-null instances).
     /// </summary>
@@ -187,31 +183,19 @@ public readonly unsafe struct Utf16CString :
         return obj is Utf16CString other ? CompareTo(other) : throw new ArgumentException($"Object must be of type {nameof(Utf16CString)}", nameof(obj));
     }
 
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override bool Equals(object? obj) => obj is Utf16CString other && Equals(other);
-
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override int GetHashCode() => Utf16StringView.GetHashCode(Pointer);
-
     /// <summary>
     /// Encodes the null-terminated UTF-16 string into a new managed <see cref="Utf8String"/>.
     /// </summary>
-    /// <returns>A managed <see cref="Utf8String"/> representing the content, or <see cref="Utf8String.Empty"/> if <see cref="Pointer"/> is <see langword="null"/>.</returns>
+    /// <returns>A managed <see cref="Utf8String"/> representing the content, or <see cref="Utf8String.Empty"/> if <see cref="IsNull"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Utf8String ToUtf8String() => Utf8String.FromUtf16Pointer(Pointer);
 
     /// <summary>
     /// Converts the null-terminated UTF-16 string into a managed <see cref="string"/>.
     /// </summary>
-    /// <returns>A managed string representing the content, or an empty string if <see cref="Pointer"/> is <see langword="null"/>.</returns>
+    /// <returns>A managed string representing the content, or an empty string if <see cref="IsNull"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public override string ToString() => IsEmpty ? string.Empty : AsReadOnlyView().ToString();
-
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
 
     /// <summary>
     /// Attempts to copy the UTF-16 characters of this string (excluding the null terminator) into the destination character span.
@@ -222,10 +206,6 @@ public readonly unsafe struct Utf16CString :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryFormat(Span<char> destination, out int charsWritten) => AsReadOnlyView().TryFormat(destination, out charsWritten);
 
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(destination, out charsWritten);
-
     /// <summary>
     /// Attempts to encode and format this UTF-16 string as UTF-8 bytes into the destination byte span.
     /// </summary>
@@ -234,6 +214,14 @@ public readonly unsafe struct Utf16CString :
     /// <returns><see langword="true"/> if the encoded bytes fit into <paramref name="utf8Destination"/>; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten) => AsReadOnlyView().TryFormat(utf8Destination, out bytesWritten);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(destination, out charsWritten);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

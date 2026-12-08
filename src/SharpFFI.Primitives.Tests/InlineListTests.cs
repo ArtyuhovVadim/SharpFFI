@@ -238,7 +238,7 @@ public static unsafe class InlineListTests
         Assert.Equal(3u, batch.Count);
 
         var pBatch = &batch;
-        var ptrView = InlineListView.FromPointers(&pBatch->Items[0], 8, &pBatch->Count);
+        var ptrView = InlineListView.FromPointers<int>(&pBatch->Items[0], 8, &pBatch->Count);
         ptrView.RemoveRange(0, 2);
         Assert.Equal(1u, batch.Count);
         Assert.Equal(9, ptrView[0]);

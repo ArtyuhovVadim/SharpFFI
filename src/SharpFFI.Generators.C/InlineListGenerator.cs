@@ -69,6 +69,42 @@ public sealed class InlineListSpec : TypeGenerationSpec<InlineListContext>
 [Generator(LanguageNames.CSharp)]
 public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(InlineListSpec.Instance)
 {
+    private static string GetUsings(bool hasExtensions) => hasExtensions
+        ? """
+            using System;
+            using System.ComponentModel;
+            using System.Diagnostics;
+            using System.Diagnostics.CodeAnalysis;
+            using System.Runtime.CompilerServices;
+            using System.Runtime.InteropServices;
+            using SharpFFI.Primitives.Collections;
+            using SharpFFI.Primitives.Utf8;
+            using SharpFFI.Primitives.Utf16;
+            """
+        : """
+            using System;
+            using System.ComponentModel;
+            using System.Diagnostics;
+            using System.Diagnostics.CodeAnalysis;
+            using System.Runtime.CompilerServices;
+            using System.Runtime.InteropServices;
+            using SharpFFI.Primitives.Collections;
+            """;
+
+    private static string GetExtensionClass(string accessibility, string rawName) => $$"""
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        {{accessibility}} static class {{rawName}}StringViewExtensions
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly {{rawName}}<byte> list) =>
+                ReadOnlyUtf8StringView.FromUtf8Span(list.AsReadOnlySpan());
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly {{rawName}}<char> list) =>
+                ReadOnlyUtf16StringView.FromUtf16Span(list.AsReadOnlySpan());
+        }
+        """;
+
     protected override string GenerateSource(InlineListContext context)
     {
         var target = context.Target;
@@ -105,21 +141,21 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {{rawName}}(scoped ReadOnlySpan<{{elementType}}> items) => _inner = new(items);
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromSpan(scoped ReadOnlySpan<{{elementType}}> items) => new(items);
 
-                public readonly int Count
-                {
-                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    get => _inner.Count;
-                }
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public {{rawName}}(scoped ReadOnlySpan<{{elementType}}> items) => _inner = new(items);
 
                 public static int Capacity
                 {
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
                     get => {{capacity}};
+                }
+
+                public readonly int Count
+                {
+                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                    get => _inner.Count;
                 }
 
                 public readonly int RemainingCapacity
@@ -146,6 +182,18 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
                     get => ref _inner[index];
                 }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                static int IInlineList<{{name}}, {{elementType}}>.GetCount(in {{name}} self) => self._inner.Count;
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                static Span<{{elementType}}> IInlineList<{{name}}, {{elementType}}>.AsSpan([UnscopedRef] ref {{name}} self) => self._inner.AsSpan();
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                static ReadOnlySpan<{{elementType}}> IInlineList<{{name}}, {{elementType}}>.AsReadOnlySpan([UnscopedRef] ref readonly {{name}} self) => self._inner.AsReadOnlySpan();
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                static InlineListView<{{elementType}}> IInlineList<{{name}}, {{elementType}}>.AsView([UnscopedRef] ref {{name}} self) => self._inner.AsView();
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -252,18 +300,6 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
 
                 public readonly override string ToString() => $"{{target.DisplayName}}[{_inner.Count}/{{capacity}}]";
 
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                static int IInlineList<{{name}}, {{elementType}}>.GetCount(in {{name}} self) => self._inner.Count;
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                static Span<{{elementType}}> IInlineList<{{name}}, {{elementType}}>.AsSpan([UnscopedRef] ref {{name}} self) => self._inner.AsSpan();
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                static ReadOnlySpan<{{elementType}}> IInlineList<{{name}}, {{elementType}}>.AsReadOnlySpan([UnscopedRef] ref readonly {{name}} self) => self._inner.AsReadOnlySpan();
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                static InlineListView<{{elementType}}> IInlineList<{{name}}, {{elementType}}>.AsView([UnscopedRef] ref {{name}} self) => self._inner.AsView();
-
                 [InlineArray({{capacity}})]
                 private struct __InlineBuffer : IInlineBuffer<__InlineBuffer, {{elementType}}>
                 {
@@ -279,40 +315,4 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
             ],
             trailingDeclaration: hasExtensions ? GetExtensionClass(context.ExtensionAccessibility, rawName) : null);
     }
-
-    private static string GetUsings(bool hasExtensions) => hasExtensions
-        ? """
-            using System;
-            using System.ComponentModel;
-            using System.Diagnostics;
-            using System.Diagnostics.CodeAnalysis;
-            using System.Runtime.CompilerServices;
-            using System.Runtime.InteropServices;
-            using SharpFFI.Primitives.Collections;
-            using SharpFFI.Primitives.Utf8;
-            using SharpFFI.Primitives.Utf16;
-            """
-        : """
-            using System;
-            using System.ComponentModel;
-            using System.Diagnostics;
-            using System.Diagnostics.CodeAnalysis;
-            using System.Runtime.CompilerServices;
-            using System.Runtime.InteropServices;
-            using SharpFFI.Primitives.Collections;
-            """;
-
-    private static string GetExtensionClass(string accessibility, string rawName) => $$"""
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        {{accessibility}} static class {{rawName}}StringViewExtensions
-        {
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly {{rawName}}<byte> list) =>
-                ReadOnlyUtf8StringView.FromUtf8Span(list.AsReadOnlySpan());
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly {{rawName}}<char> list) =>
-                ReadOnlyUtf16StringView.FromUtf16Span(list.AsReadOnlySpan());
-        }
-        """;
 }

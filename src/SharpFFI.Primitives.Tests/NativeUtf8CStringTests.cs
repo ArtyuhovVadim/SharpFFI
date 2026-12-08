@@ -59,7 +59,7 @@ public unsafe class NativeUtf8CStringTests
 
             ReadOnlyUtf8CString ro = str;
             Assert.Equal((byte)0, ro.Pointer[str.Length]);
-            Assert.True(new ReadOnlySpan<byte>(ro.Pointer, str.Length).SequenceEqual(expectedUtf8Bytes));
+            Assert.True(ro.Pointer.AsReadOnlySpan(str.Length).SequenceEqual(expectedUtf8Bytes));
         }
     }
 

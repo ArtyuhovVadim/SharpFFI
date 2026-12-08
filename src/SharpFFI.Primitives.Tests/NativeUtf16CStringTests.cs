@@ -53,7 +53,7 @@ public unsafe class NativeUtf16CStringTests
 
             ReadOnlyUtf16CString ro = str;
             Assert.Equal('\0', ro.Pointer[str.Length]);
-            Assert.True(new ReadOnlySpan<char>(ro.Pointer, str.Length).SequenceEqual(input.AsSpan()));
+            Assert.True(ro.Pointer.AsReadOnlySpan(str.Length).SequenceEqual(input.AsSpan()));
         }
     }
 

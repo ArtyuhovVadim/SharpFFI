@@ -6,7 +6,7 @@ namespace SharpFFI.Primitives;
 /// <summary>
 /// Provides zero-copy UTF-16 string and string-view projections over character-backed <see cref="Ptr{T}"/>, <see cref="ReadOnlyPtr{T}"/>, <see cref="PtrSpan{T}"/>, and <see cref="ReadOnlyPtrSpan{T}"/> instances.
 /// </summary>
-public static unsafe class PtrUtf16Extensions
+public static class PtrUtf16Extensions
 {
     /// <summary>
     /// Reinterprets a null-terminated UTF-16 character pointer as a mutable <see cref="Utf16CString"/>.
@@ -14,7 +14,7 @@ public static unsafe class PtrUtf16Extensions
     /// <param name="pointer">A pointer to a null-terminated UTF-16 buffer, or <see cref="Ptr{T}.Null"/>.</param>
     /// <returns>A <see cref="Utf16CString"/> wrapping the same address.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Utf16CString AsUtf16CString(this Ptr<char> pointer) => Utf16CString.FromPointer(pointer.Pointer);
+    public static Utf16CString AsUtf16CString(this Ptr<char> pointer) => Utf16CString.FromPointer(pointer);
 
     /// <summary>
     /// Reinterprets a null-terminated UTF-16 character pointer as a <see cref="ReadOnlyUtf16CString"/>.
@@ -22,7 +22,7 @@ public static unsafe class PtrUtf16Extensions
     /// <param name="pointer">A pointer to a null-terminated UTF-16 buffer, or <see cref="Ptr{T}.Null"/>.</param>
     /// <returns>A <see cref="ReadOnlyUtf16CString"/> wrapping the same address.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf16CString AsReadOnlyUtf16CString(this Ptr<char> pointer) => ReadOnlyUtf16CString.FromPointer(pointer.Pointer);
+    public static ReadOnlyUtf16CString AsReadOnlyUtf16CString(this Ptr<char> pointer) => ReadOnlyUtf16CString.FromPointer(pointer);
 
     /// <summary>
     /// Projects <paramref name="length"/> UTF-16 characters starting at <paramref name="pointer"/> as a mutable <see cref="Utf16StringView"/>.
@@ -48,7 +48,7 @@ public static unsafe class PtrUtf16Extensions
     /// <param name="pointer">A pointer to a null-terminated UTF-16 buffer, or <see cref="ReadOnlyPtr{T}.Null"/>.</param>
     /// <returns>A <see cref="ReadOnlyUtf16CString"/> wrapping the same address.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf16CString AsReadOnlyUtf16CString(this ReadOnlyPtr<char> pointer) => ReadOnlyUtf16CString.FromPointer(pointer.Pointer);
+    public static ReadOnlyUtf16CString AsReadOnlyUtf16CString(this ReadOnlyPtr<char> pointer) => ReadOnlyUtf16CString.FromPointer(pointer);
 
     /// <summary>
     /// Projects <paramref name="length"/> UTF-16 characters starting at <paramref name="pointer"/> as a <see cref="ReadOnlyUtf16StringView"/>.

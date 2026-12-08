@@ -305,18 +305,18 @@ public class HandleAnalyzerAndCodeFixTests
                 ISpanFormattable,
                 IUtf8SpanFormattable
             {
+                public readonly uint Handle;
+
                 public static GlTexture Null => default;
 
-                public readonly uint Handle;
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public GlTexture(uint handle) => Handle = handle;
 
                 public bool IsNull
                 {
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
                     get => Handle == default;
                 }
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public GlTexture(uint handle) => Handle = handle;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public bool Equals(GlTexture other) => Handle == other.Handle;

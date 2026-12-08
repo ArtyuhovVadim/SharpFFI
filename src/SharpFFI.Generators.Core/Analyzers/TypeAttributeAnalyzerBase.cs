@@ -10,33 +10,6 @@ public abstract class TypeAttributeAnalyzerBase(params TypeGenerationSpec[] spec
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => DiagnosticDescriptors.All;
 
-    public override void Initialize(AnalysisContext context)
-    {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-
-        context.RegisterCompilationStartAction(compilationContext =>
-        {
-            if (compilationContext.Compilation.GetTypeByMetadataName(SymbolExtensions.TypeGeneratorBaseMetadataName) is null)
-                return;
-
-            var rulesBySymbol = new Dictionary<INamedTypeSymbol, (TypeGenerationSpec Spec, AttributeRule Rule)>(SymbolEqualityComparer.Default);
-            foreach (var spec in specs)
-            {
-                foreach (var rule in spec.Rules)
-                {
-                    if (compilationContext.Compilation.GetTypeByMetadataName(rule.AttributeFullName) is { } attributeSymbol)
-                        rulesBySymbol[attributeSymbol] = (spec, rule);
-                }
-            }
-
-            if (rulesBySymbol.Count == 0)
-                return;
-
-            compilationContext.RegisterSymbolAction(ctx => Analyze(ctx, rulesBySymbol), SymbolKind.NamedType);
-        });
-    }
-
     private static void Analyze(
         SymbolAnalysisContext context,
         Dictionary<INamedTypeSymbol, (TypeGenerationSpec Spec, AttributeRule Rule)> rulesBySymbol)
@@ -178,4 +151,31 @@ public abstract class TypeAttributeAnalyzerBase(params TypeGenerationSpec[] spec
     private static TypeDeclarationSyntax? GetTargetDeclaration(AttributeData attribute, INamedTypeSymbol symbol, CancellationToken cancellationToken) =>
         attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken)?.FirstAncestorOrSelf<TypeDeclarationSyntax>()
         ?? symbol.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) as TypeDeclarationSyntax;
+
+    public override void Initialize(AnalysisContext context)
+    {
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.EnableConcurrentExecution();
+
+        context.RegisterCompilationStartAction(compilationContext =>
+        {
+            if (compilationContext.Compilation.GetTypeByMetadataName(SymbolExtensions.TypeGeneratorBaseMetadataName) is null)
+                return;
+
+            var rulesBySymbol = new Dictionary<INamedTypeSymbol, (TypeGenerationSpec Spec, AttributeRule Rule)>(SymbolEqualityComparer.Default);
+            foreach (var spec in specs)
+            {
+                foreach (var rule in spec.Rules)
+                {
+                    if (compilationContext.Compilation.GetTypeByMetadataName(rule.AttributeFullName) is { } attributeSymbol)
+                        rulesBySymbol[attributeSymbol] = (spec, rule);
+                }
+            }
+
+            if (rulesBySymbol.Count == 0)
+                return;
+
+            compilationContext.RegisterSymbolAction(ctx => Analyze(ctx, rulesBySymbol), SymbolKind.NamedType);
+        });
+    }
 }

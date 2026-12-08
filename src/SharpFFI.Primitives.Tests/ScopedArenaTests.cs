@@ -82,8 +82,8 @@ public static class ScopedArenaTests
         var ext2 = arena.Alloc(new MockExtensionNode { SType = 1002, PNext = ReadOnlyPtr<byte>.Null, Enabled = true });
         var ext1 = arena.Alloc(new MockExtensionNode { SType = 1001, PNext = ext2.AsReadOnly().Cast<byte>(), Enabled = true });
 
-        ReadOnlySpan<float> q0Prio = [1.0f, 0.5f];
-        ReadOnlySpan<float> q1Prio = [0.75f];
+        ReadOnlySpan<float> q0Prio = stackalloc float[] { 1.0f, 0.5f };
+        ReadOnlySpan<float> q1Prio = stackalloc float[] { 0.75f };
         var queues = arena.AllocSpan<MockQueueCreateInfo>(2);
         queues[0] = new MockQueueCreateInfo { SType = 2, QueueFamilyIndex = 0, Priorities = arena.CopySpan(q0Prio) };
         queues[1] = new MockQueueCreateInfo { SType = 2, QueueFamilyIndex = 2, Priorities = arena.CopySpan(q1Prio) };

@@ -12,18 +12,6 @@ internal static class Utf8CaseHelper
     private const char LowerILetter = 'i';
     private const char UpperILetter = 'I';
 
-    private enum CaseMode : byte
-    {
-        LowerInvariant,
-        UpperInvariant,
-        LowerCulture,
-        UpperCulture,
-#if NET11_0_OR_GREATER
-        LowerOrdinal,
-        UpperOrdinal
-#endif
-    }
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int ToLower(ReadOnlySpan<byte> source, Span<byte> destination, CultureInfo? culture)
     {
@@ -171,4 +159,16 @@ internal static class Utf8CaseHelper
 #endif
             _ => -1
         };
+
+    private enum CaseMode : byte
+    {
+        LowerInvariant,
+        UpperInvariant,
+        LowerCulture,
+        UpperCulture,
+#if NET11_0_OR_GREATER
+        LowerOrdinal,
+        UpperOrdinal
+#endif
+    }
 }

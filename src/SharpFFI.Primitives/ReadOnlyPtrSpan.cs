@@ -7,78 +7,21 @@ using System.Runtime.InteropServices;
 namespace SharpFFI.Primitives;
 
 /// <summary>
-/// Provides factory methods with generic type inference for creating <see cref="ReadOnlyPtrSpan{T}"/> instances.
-/// </summary>
-public static unsafe class ReadOnlyPtrSpan
-{
-    /// <summary>
-    /// Creates a <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at <paramref name="pointer"/>.
-    /// </summary>
-    /// <typeparam name="T">The unmanaged element type.</typeparam>
-    /// <param name="pointer">The starting read-only typed pointer.</param>
-    /// <param name="length">The non-negative number of elements in the span.</param>
-    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[pointer .. pointer + length)</c>.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
-    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null while <paramref name="length"/> is non-zero.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyPtrSpan<T> Create<T>(ReadOnlyPtr<T> pointer, int length) where T : unmanaged => new(pointer, length);
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at <paramref name="pointer"/>.
-    /// </summary>
-    /// <typeparam name="T">The unmanaged element type.</typeparam>
-    /// <param name="pointer">The starting read-only typed pointer.</param>
-    /// <param name="length">The number of elements in the span.</param>
-    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[pointer .. pointer + length)</c>.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null while <paramref name="length"/> is non-zero.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyPtrSpan<T> Create<T>(ReadOnlyPtr<T> pointer, nuint length) where T : unmanaged => new(pointer, length);
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at raw <paramref name="pointer"/>.
-    /// </summary>
-    /// <typeparam name="T">The unmanaged element type.</typeparam>
-    /// <param name="pointer">The starting raw pointer.</param>
-    /// <param name="length">The non-negative number of elements in the span.</param>
-    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[pointer .. pointer + length)</c>.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
-    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is <see langword="null"/> while <paramref name="length"/> is non-zero.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyPtrSpan<T> Create<T>(T* pointer, int length) where T : unmanaged => new(pointer, length);
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at raw <paramref name="pointer"/>.
-    /// </summary>
-    /// <typeparam name="T">The unmanaged element type.</typeparam>
-    /// <param name="pointer">The starting raw pointer.</param>
-    /// <param name="length">The number of elements in the span.</param>
-    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[pointer .. pointer + length)</c>.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is <see langword="null"/> while <paramref name="length"/> is non-zero.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyPtrSpan<T> Create<T>(T* pointer, nuint length) where T : unmanaged => new(pointer, length);
-}
-
-/// <summary>
-/// Represents a non-owning, blittable read-only pointer-backed span (<c>{ const T* Pointer; size_t Length; }</c>) usable in FFI struct fields, collections, and scatter-gather I/O.
+/// Represents a non-owning, blittable read-only pointer-backed span (<c>{ const T* Value; size_t Length; }</c>) usable in FFI struct fields, collections, and scatter-gather I/O.
 /// </summary>
 /// <typeparam name="T">The unmanaged element type.</typeparam>
 /// <remarks>
 /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable):</b>
-/// <c>sizeof == 2 * sizeof(nint)</c> (<c>16</c> bytes on 64-bit, <c>8</c> bytes on 32-bit), <c>alignof == sizeof(nint)</c>, fields <c>[0..sizeof(nint)): ReadOnlyPtr&lt;T&gt; Pointer</c> and <c>[sizeof(nint)..2 * sizeof(nint)): nuint Length</c> (C / C++ ABI equivalent: <c>struct { const T* data; size_t length; }</c>, WebGPU <c>WGPUStringView</c>, C++20 <c>std::span&lt;const T&gt;</c>).
+/// <c>sizeof == 2 * sizeof(nint)</c> (<c>16</c> bytes on 64-bit, <c>8</c> bytes on 32-bit), <c>alignof == sizeof(nint)</c>, fields <c>[0..sizeof(nint)): ReadOnlyPtr&lt;T&gt; Value</c> and <c>[sizeof(nint)..2 * sizeof(nint)): nuint Length</c> (C / C++ ABI equivalent: <c>struct { const T* data; size_t length; }</c>, WebGPU <c>WGPUStringView</c>, C++20 <c>std::span&lt;const T&gt;</c>).
 /// Non-owning view; if pointing into the managed GC heap, the target object must remain pinned for the entire lifetime of this span.
 /// </remarks>
-[DebuggerDisplay("Pointer = {Pointer}, Length = {Length}")]
+[DebuggerDisplay("Value = {Pointer}, Length = {Length}")]
 [StructLayout(LayoutKind.Sequential)]
 public readonly unsafe struct ReadOnlyPtrSpan<T> :
     IEquatable<ReadOnlyPtrSpan<T>>,
     IEquatable<PtrSpan<T>>
     where T : unmanaged
 {
-    /// <summary>
-    /// Gets an empty, null <see cref="ReadOnlyPtrSpan{T}"/> instance.
-    /// </summary>
-    public static ReadOnlyPtrSpan<T> Empty => default;
-
     /// <summary>
     /// The starting read-only typed pointer of the span.
     /// </summary>
@@ -88,6 +31,11 @@ public readonly unsafe struct ReadOnlyPtrSpan<T> :
     /// The number of <typeparamref name="T"/> elements in the span (<c>size_t</c>).
     /// </summary>
     public readonly nuint Length;
+
+    /// <summary>
+    /// Gets an empty, null <see cref="ReadOnlyPtrSpan{T}"/> instance.
+    /// </summary>
+    public static ReadOnlyPtrSpan<T> Empty => default;
 
     /// <summary>
     /// Initializes a new <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at <paramref name="pointer"/>.
@@ -121,29 +69,6 @@ public readonly unsafe struct ReadOnlyPtrSpan<T> :
 
         Pointer = pointer;
         Length = length;
-    }
-
-    /// <summary>
-    /// Initializes a new <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at raw <paramref name="pointer"/>.
-    /// </summary>
-    /// <param name="pointer">The starting raw pointer.</param>
-    /// <param name="length">The non-negative number of elements in the span.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
-    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is <see langword="null"/> while <paramref name="length"/> is non-zero.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyPtrSpan(T* pointer, int length) : this(new ReadOnlyPtr<T>(pointer), length)
-    {
-    }
-
-    /// <summary>
-    /// Initializes a new <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at raw <paramref name="pointer"/>.
-    /// </summary>
-    /// <param name="pointer">The starting raw pointer.</param>
-    /// <param name="length">The number of elements in the span.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is <see langword="null"/> while <paramref name="length"/> is non-zero.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyPtrSpan(T* pointer, nuint length) : this(new ReadOnlyPtr<T>(pointer), length)
-    {
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -205,6 +130,22 @@ public readonly unsafe struct ReadOnlyPtrSpan<T> :
             return ref Pointer[index];
         }
     }
+
+    [DoesNotReturn]
+    private static void ThrowNullPointerNonZeroLength() =>
+        throw new ArgumentNullException("pointer", "Value cannot be null when span length is greater than zero.");
+
+    [DoesNotReturn]
+    private static void ThrowIndexOutOfRange() =>
+        throw new IndexOutOfRangeException("Index was outside the bounds of the pointer span.");
+
+    [DoesNotReturn]
+    private static void ThrowArgumentOutOfRange() =>
+        throw new ArgumentOutOfRangeException("start", "Specified range was outside the bounds of the pointer span.");
+
+    [DoesNotReturn]
+    private static void ThrowDestinationTooShort() =>
+        throw new ArgumentException("Destination span is shorter than the source pointer span.", "destination");
 
     /// <summary>
     /// Projects this pointer span as a stack-only <see cref="ReadOnlySpan{T}"/>.
@@ -394,20 +335,56 @@ public readonly unsafe struct ReadOnlyPtrSpan<T> :
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator !=(ReadOnlyPtrSpan<T> left, PtrSpan<T> right) => !left.Equals(right);
+}
 
-    [DoesNotReturn]
-    private static void ThrowNullPointerNonZeroLength() =>
-        throw new ArgumentNullException("pointer", "Pointer cannot be null when span length is greater than zero.");
+/// <summary>
+/// Provides factory methods with generic type inference for creating <see cref="ReadOnlyPtrSpan{T}"/> instances.
+/// </summary>
+public static unsafe class ReadOnlyPtrSpan
+{
+    /// <summary>
+    /// Creates a <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at <paramref name="pointer"/>.
+    /// </summary>
+    /// <typeparam name="T">The unmanaged element type.</typeparam>
+    /// <param name="pointer">The starting read-only typed pointer.</param>
+    /// <param name="length">The non-negative number of elements in the span.</param>
+    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[pointer .. pointer + length)</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null while <paramref name="length"/> is non-zero.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyPtrSpan<T> Create<T>(ReadOnlyPtr<T> pointer, int length) where T : unmanaged => new(pointer, length);
 
-    [DoesNotReturn]
-    private static void ThrowIndexOutOfRange() =>
-        throw new IndexOutOfRangeException("Index was outside the bounds of the pointer span.");
+    /// <summary>
+    /// Creates a <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at <paramref name="pointer"/>.
+    /// </summary>
+    /// <typeparam name="T">The unmanaged element type.</typeparam>
+    /// <param name="pointer">The starting read-only typed pointer.</param>
+    /// <param name="length">The number of elements in the span.</param>
+    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[pointer .. pointer + length)</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null while <paramref name="length"/> is non-zero.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyPtrSpan<T> Create<T>(ReadOnlyPtr<T> pointer, nuint length) where T : unmanaged => new(pointer, length);
 
-    [DoesNotReturn]
-    private static void ThrowArgumentOutOfRange() =>
-        throw new ArgumentOutOfRangeException("start", "Specified range was outside the bounds of the pointer span.");
+    /// <summary>
+    /// Creates a <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at raw <paramref name="pointer"/>.
+    /// </summary>
+    /// <typeparam name="T">The unmanaged element type.</typeparam>
+    /// <param name="pointer">The starting raw pointer.</param>
+    /// <param name="length">The non-negative number of elements in the span.</param>
+    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[pointer .. pointer + length)</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is <see langword="null"/> while <paramref name="length"/> is non-zero.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyPtrSpan<T> Create<T>(T* pointer, int length) where T : unmanaged => new(pointer, length);
 
-    [DoesNotReturn]
-    private static void ThrowDestinationTooShort() =>
-        throw new ArgumentException("Destination span is shorter than the source pointer span.", "destination");
+    /// <summary>
+    /// Creates a <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at raw <paramref name="pointer"/>.
+    /// </summary>
+    /// <typeparam name="T">The unmanaged element type.</typeparam>
+    /// <param name="pointer">The starting raw pointer.</param>
+    /// <param name="length">The number of elements in the span.</param>
+    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[pointer .. pointer + length)</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is <see langword="null"/> while <paramref name="length"/> is non-zero.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyPtrSpan<T> Create<T>(T* pointer, nuint length) where T : unmanaged => new(pointer, length);
 }

@@ -44,6 +44,18 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     }
 
     /// <summary>
+    /// Creates a new <see cref="InlineList{TItem, TBuffer}"/> by copying elements from <paramref name="items"/>.
+    /// </summary>
+    /// <param name="items">The initial elements to copy into the list.</param>
+    /// <returns>A new <see cref="InlineList{TItem, TBuffer}"/> containing the copied elements.</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="items"/> exceeds <see cref="Capacity"/>.</exception>
+    /// <remarks>
+    /// For large inline buffers (<c>&gt; 64</c> bytes) on hot paths, prefer the constructor <see cref="InlineList(ReadOnlySpan{TItem})"/> (<c>new(items)</c>) to initialize the target variable in place without return-buffer struct copying.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static InlineList<TItem, TBuffer> FromSpan(scoped ReadOnlySpan<TItem> items) => new(items);
+
+    /// <summary>
     /// Initializes a list by copying elements from <paramref name="items"/>.
     /// </summary>
     /// <param name="items">The initial elements to copy into the list.</param>
@@ -68,16 +80,13 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     }
 
     /// <summary>
-    /// Creates a new <see cref="InlineList{TItem, TBuffer}"/> by copying elements from <paramref name="items"/>.
+    /// Gets the maximum number of elements the list can hold.
     /// </summary>
-    /// <param name="items">The initial elements to copy into the list.</param>
-    /// <returns>A new <see cref="InlineList{TItem, TBuffer}"/> containing the copied elements.</returns>
-    /// <exception cref="InvalidOperationException"><paramref name="items"/> exceeds <see cref="Capacity"/>.</exception>
-    /// <remarks>
-    /// For large inline buffers (<c>&gt; 64</c> bytes) on hot paths, prefer the constructor <see cref="InlineList(ReadOnlySpan{TItem})"/> (<c>new(items)</c>) to initialize the target variable in place without return-buffer struct copying.
-    /// </remarks>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static InlineList<TItem, TBuffer> FromSpan(scoped ReadOnlySpan<TItem> items) => new(items);
+    public static int Capacity
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => TBuffer.Length;
+    }
 
     /// <summary>
     /// Gets the number of elements in the list.
@@ -86,15 +95,6 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => _count;
-    }
-
-    /// <summary>
-    /// Gets the maximum number of elements the list can hold.
-    /// </summary>
-    public static int Capacity
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => TBuffer.Length;
     }
 
     /// <summary>
@@ -142,6 +142,24 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
             return ref TBuffer.GetReadOnlyItemRef(in _buffer, index);
         }
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static int IInlineList<InlineList<TItem, TBuffer>, TItem>.GetCount(in InlineList<TItem, TBuffer> self) => self._count;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static Span<TItem> IInlineList<InlineList<TItem, TBuffer>, TItem>.AsSpan([UnscopedRef] ref InlineList<TItem, TBuffer> self) => self.AsSpan();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static ReadOnlySpan<TItem> IInlineList<InlineList<TItem, TBuffer>, TItem>.AsReadOnlySpan([UnscopedRef] ref readonly InlineList<TItem, TBuffer> self) => self.AsReadOnlySpan();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static InlineListView<TItem> IInlineList<InlineList<TItem, TBuffer>, TItem>.AsView([UnscopedRef] ref InlineList<TItem, TBuffer> self) => self.AsView();
+
+    [DoesNotReturn]
+    private static void ThrowIndexOutOfRange() => throw new IndexOutOfRangeException("Index was outside the bounds of the InlineList<T>.");
+
+    [DoesNotReturn]
+    private static void ThrowCapacityExceeded() => throw new InvalidOperationException("Item count exceeds the capacity of InlineList<T>.");
 
     /// <summary>
     /// Returns a mutable reference to the element at <paramref name="index"/>.
@@ -657,18 +675,6 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     public readonly override string ToString() => $"InlineList<{typeof(TItem).Name}>[{_count}/{Capacity}]";
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static int IInlineList<InlineList<TItem, TBuffer>, TItem>.GetCount(in InlineList<TItem, TBuffer> self) => self._count;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static Span<TItem> IInlineList<InlineList<TItem, TBuffer>, TItem>.AsSpan([UnscopedRef] ref InlineList<TItem, TBuffer> self) => self.AsSpan();
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static ReadOnlySpan<TItem> IInlineList<InlineList<TItem, TBuffer>, TItem>.AsReadOnlySpan([UnscopedRef] ref readonly InlineList<TItem, TBuffer> self) => self.AsReadOnlySpan();
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static InlineListView<TItem> IInlineList<InlineList<TItem, TBuffer>, TItem>.AsView([UnscopedRef] ref InlineList<TItem, TBuffer> self) => self.AsView();
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private readonly void EnsureNotFull()
     {
         if (IsFull)
@@ -723,10 +729,4 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
         if ((uint)count > (uint)_count)
             ThrowIndexOutOfRange();
     }
-
-    [DoesNotReturn]
-    private static void ThrowIndexOutOfRange() => throw new IndexOutOfRangeException("Index was outside the bounds of the InlineList<T>.");
-
-    [DoesNotReturn]
-    private static void ThrowCapacityExceeded() => throw new InvalidOperationException("Item count exceeds the capacity of InlineList<T>.");
 }

@@ -10,15 +10,6 @@ internal static class Utf8SplitHelper
     private const int TwoByteUtf8Length = 2;
     private const int ThreeByteUtf8Length = 3;
 
-    private enum SplitMode : byte
-    {
-        None,
-        SingleByte,
-        Sequence,
-        AnyByte,
-        WhiteSpace
-    }
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int Split(ReadOnlySpan<byte> source, Span<Range> destination, byte separator, StringSplitOptions options) => SplitCore(source, destination, SplitMode.SingleByte, separator, default, options);
 
@@ -138,5 +129,14 @@ internal static class Utf8SplitHelper
             destination[count++] = candidate;
             pos = segEnd + sepLength;
         }
+    }
+
+    private enum SplitMode : byte
+    {
+        None,
+        SingleByte,
+        Sequence,
+        AnyByte,
+        WhiteSpace
     }
 }

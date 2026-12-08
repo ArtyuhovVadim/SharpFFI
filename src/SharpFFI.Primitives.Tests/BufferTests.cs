@@ -59,9 +59,31 @@ public static partial class BufferTests
             stackBuf[1] = 42;
             stackBuf.AsSpan(2, 2).Fill(100);
             Assert.Equal([7, 42, 100, 100], stackBuf.AsReadOnlySpan().ToArray());
+            Assert.Equal([7, 42, 100, 100], stackBuf.ToArray());
             Assert.Equal([42, 100], stackBuf.AsReadOnlySpan(1, 2).ToArray());
+            Assert.Equal([42, 100], stackBuf.Slice(1, 2).ToArray());
+            Assert.Equal([42, 100], stackBuf[1..3].ToArray());
             Assert.Equal([100, 100], stackBuf.AsReadOnlySpan(2).ToArray());
             Assert.Equal([100, 100], stackBuf.AsSpan(2).ToArray());
+            Assert.Equal([100, 100], stackBuf.Slice(2).ToArray());
+
+            Span<int> copyDst = stackalloc int[4];
+            Assert.False(stackBuf.TryCopyTo(copyDst[..2]));
+            var copyThrew = false;
+            try
+            {
+                stackBuf.CopyTo(copyDst[..2]);
+            }
+            catch (ArgumentException)
+            {
+                copyThrew = true;
+            }
+            Assert.True(copyThrew);
+            Assert.True(stackBuf.TryCopyTo(copyDst));
+            Assert.Equal([7, 42, 100, 100], copyDst.ToArray());
+            copyDst.Clear();
+            stackBuf.CopyTo(copyDst);
+            Assert.Equal([7, 42, 100, 100], copyDst.ToArray());
 
             var sum = 0;
             foreach (var item in stackBuf)
@@ -121,8 +143,8 @@ public static partial class BufferTests
         using (var s8 = Utf8ScopedCString.FromString("ScopedPtr8", stackalloc byte[32]))
         using (var s16 = Utf16ScopedCString.FromString("ScopedPtr16", stackalloc char[32]))
         {
-            Assert.Equal("ScopedPtr8", s8.AsReadOnlyPtr().AsReadOnlyUtf8CString().ToString());
-            Assert.Equal("ScopedPtr16", s16.AsReadOnlyPtr().AsReadOnlyUtf16CString().ToString());
+            Assert.Equal("ScopedPtr8", s8.Pointer.AsReadOnlyUtf8CString().ToString());
+            Assert.Equal("ScopedPtr16", s16.Pointer.AsReadOnlyUtf16CString().ToString());
         }
 
         // Zero GC allocation check across both stack and NativeMemory fallback paths
@@ -218,9 +240,22 @@ public static partial class BufferTests
         using (var native = NativeBuffer.FromSpan(initial, alignment: 64))
         {
             Assert.Equal((nuint)64, native.Alignment);
+            Assert.Equal([11, 22, 33, 44, 55], native.ToArray());
             Assert.Equal([22, 33], native.AsReadOnlySpan(1, 2).ToArray());
+            Assert.Equal([22, 33], native.Slice(1, 2).ToArray());
+            Assert.Equal([22, 33, 44], native[1..4].ToArray());
             Assert.Equal([44, 55], native.AsReadOnlySpan(3).ToArray());
             Assert.Equal([44, 55], native.AsSpan(3).ToArray());
+            Assert.Equal([44, 55], native.Slice(3).ToArray());
+
+            Span<int> nativeCopy = stackalloc int[5];
+            Assert.False(native.TryCopyTo(nativeCopy[..3]));
+            Assert.Throws<ArgumentException>(() => native.CopyTo(stackalloc int[3]));
+            Assert.True(native.TryCopyTo(nativeCopy));
+            Assert.True(nativeCopy.SequenceEqual(initial));
+            nativeCopy.Clear();
+            native.CopyTo(nativeCopy);
+            Assert.True(nativeCopy.SequenceEqual(initial));
 
             fixed (int* pinned = native)
             {

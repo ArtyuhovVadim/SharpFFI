@@ -42,7 +42,7 @@ public static unsafe class NativeUtf16CStringMarshaller
         /// </summary>
         /// <returns>The underlying <see cref="NativeUtf16CString.Pointer"/>, or <see langword="null"/> if the instance is <see langword="null"/> or disposed.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly char* ToUnmanaged() => _managed is null ? null : _managed.Pointer;
+        public readonly char* ToUnmanaged() => _managed is null ? null : _managed.Pointer.Pointer;
 
         /// <summary>
         /// Extends the lifetime of the captured <see cref="NativeUtf16CString"/> instance until the unmanaged call completes.
@@ -67,7 +67,7 @@ public static unsafe class NativeUtf16CStringMarshaller
         /// <param name="managed">The <see cref="NativeUtf16CString"/> element to marshal, or <see langword="null"/>.</param>
         /// <returns>The underlying <see cref="NativeUtf16CString.Pointer"/>, or <see langword="null"/> if <paramref name="managed"/> is <see langword="null"/> or disposed.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static char* ConvertToUnmanaged(NativeUtf16CString? managed) => managed is null ? null : managed.Pointer;
+        public static char* ConvertToUnmanaged(NativeUtf16CString? managed) => managed is null ? null : managed.Pointer.Pointer;
 
         /// <summary>
         /// Copies an input unmanaged UTF-16 element into a new <see cref="NativeUtf16CString"/> for reverse P/Invoke scenarios without taking ownership of <paramref name="unmanaged"/>.

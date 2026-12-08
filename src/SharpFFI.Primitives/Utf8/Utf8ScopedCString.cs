@@ -23,7 +23,7 @@ namespace SharpFFI.Primitives.Utf8;
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [StructLayout(LayoutKind.Sequential)]
-public unsafe ref struct Utf8ScopedCString :
+public ref struct Utf8ScopedCString :
     IDisposable,
     IEquatable<Utf8ScopedCString>,
     IComparable<Utf8ScopedCString>,
@@ -36,7 +36,7 @@ public unsafe ref struct Utf8ScopedCString :
     private ScopedBuffer<byte> _buffer;
 
     /// <summary>
-    /// Gets a <see cref="Utf8ScopedCString"/> whose pointer is <see langword="null"/>.
+    /// Gets a <see cref="Utf8ScopedCString"/> whose pointer is <see cref="ReadOnlyPtr{T}.Null"/>.
     /// </summary>
     public static Utf8ScopedCString Null => default;
 
@@ -77,7 +77,7 @@ public unsafe ref struct Utf8ScopedCString :
     /// <summary>
     /// Creates a new <see cref="Utf8ScopedCString"/> by copying a UTF-8 byte span.
     /// Uses <paramref name="pinnedBuffer"/> if sufficient; otherwise allocates unmanaged native memory.
-    /// If the span contains embedded null characters, it is truncated at the first null character.
+    /// If the span contains embedded null bytes, it is truncated at the first null byte.
     /// </summary>
     /// <param name="value">The UTF-8 byte span to copy.</param>
     /// <param name="pinnedBuffer">An optional destination buffer, typically allocated on the stack via <c>stackalloc</c> or pinned.</param>
@@ -89,22 +89,132 @@ public unsafe ref struct Utf8ScopedCString :
         if (indexOfNullTerminator >= 0)
             value = value[..indexOfNullTerminator];
 
-        var length = value.Length;
-        var buffer = ScopedBuffer.Create(checked(length + 1), pinnedBuffer);
-        value.CopyTo(buffer.AsSpan());
-        buffer.Pointer[length] = NullByte;
-        return new Utf8ScopedCString(buffer);
+        return FromUtf8SpanNoEmbeddedNull(value, pinnedBuffer);
     }
 
     /// <summary>
-    /// Encodes a <see cref="ReadOnlyUtf16CString"/> into UTF-8, preserving <see cref="Null"/> when <paramref name="value"/> is null.
+    /// Creates a new <see cref="Utf8ScopedCString"/> by copying <paramref name="length"/> UTF-8 bytes from <paramref name="pointer"/>.
     /// </summary>
-    /// <param name="value">The null-terminated UTF-16 C string to encode.</param>
+    /// <param name="pointer">The pointer to the start of the UTF-8 bytes.</param>
+    /// <param name="length">The non-negative number of bytes to copy.</param>
+    /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
+    /// <returns>A new <see cref="Utf8ScopedCString"/> instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null while <paramref name="length"/> is greater than 0.</exception>
+    public static Utf8ScopedCString FromPointerLength(ReadOnlyPtr<byte> pointer, int length, Span<byte> pinnedBuffer = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        if (length == 0)
+            return FromUtf8SpanNoEmbeddedNull(default, pinnedBuffer);
+
+        if (pointer.IsNull)
+            throw new ArgumentNullException(nameof(pointer));
+
+        return FromUtf8Span(pointer.AsReadOnlySpan(length), pinnedBuffer);
+    }
+
+    /// <summary>
+    /// Creates a new <see cref="Utf8ScopedCString"/> by copying <paramref name="length"/> UTF-8 bytes from an unmanaged integer pointer.
+    /// </summary>
+    /// <param name="pointer">The pointer to the start of the UTF-8 bytes.</param>
+    /// <param name="length">The non-negative number of bytes to copy.</param>
+    /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
+    /// <returns>A new <see cref="Utf8ScopedCString"/> instance.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Utf8ScopedCString FromPointerLength(nint pointer, int length, Span<byte> pinnedBuffer = default) =>
+        FromPointerLength(ReadOnlyPtr<byte>.FromPointer(pointer), length, pinnedBuffer);
+
+    /// <summary>
+    /// Copies a null-terminated UTF-8 pointer into a <see cref="Utf8ScopedCString"/>, preserving <see cref="Null"/> when <paramref name="pointer"/> is null.
+    /// </summary>
+    /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
+    /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
+    /// <returns>A new <see cref="Utf8ScopedCString"/>, or <see cref="Null"/> if <paramref name="pointer"/> is null.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Utf8ScopedCString FromPointer(ReadOnlyPtr<byte> pointer, Span<byte> pinnedBuffer = default) =>
+        pointer.IsNull ? Null : FromUtf8SpanNoEmbeddedNull(pointer.AsNullTerminatedSpan(), pinnedBuffer);
+
+    /// <summary>
+    /// Copies a null-terminated UTF-8 unmanaged integer pointer into a <see cref="Utf8ScopedCString"/>, preserving <see cref="Null"/> when <paramref name="pointer"/> is <c>0</c>.
+    /// </summary>
+    /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
+    /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
+    /// <returns>A new <see cref="Utf8ScopedCString"/>, or <see cref="Null"/> if <paramref name="pointer"/> is <c>0</c>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Utf8ScopedCString FromPointer(nint pointer, Span<byte> pinnedBuffer = default) =>
+        FromPointer(ReadOnlyPtr<byte>.FromPointer(pointer), pinnedBuffer);
+
+    /// <summary>
+    /// Copies a <see cref="Utf8CString"/> into a <see cref="Utf8ScopedCString"/>, preserving <see cref="Null"/> when <paramref name="value"/> is null.
+    /// </summary>
+    /// <param name="value">The null-terminated UTF-8 C string to copy.</param>
     /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
     /// <returns>A new <see cref="Utf8ScopedCString"/>, or <see cref="Null"/> if <paramref name="value"/> is null.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Utf8ScopedCString FromUtf16CString(ReadOnlyUtf16CString value, Span<byte> pinnedBuffer = default) =>
-        value.IsNull ? Null : FromUtf16SpanNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(value.Pointer), pinnedBuffer);
+    public static Utf8ScopedCString FromUtf8CString(Utf8CString value, Span<byte> pinnedBuffer = default) =>
+        FromPointer(value.Pointer, pinnedBuffer);
+
+    /// <summary>
+    /// Copies a <see cref="ReadOnlyUtf8CString"/> into a <see cref="Utf8ScopedCString"/>, preserving <see cref="Null"/> when <paramref name="value"/> is null.
+    /// </summary>
+    /// <param name="value">The read-only null-terminated UTF-8 C string to copy.</param>
+    /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
+    /// <returns>A new <see cref="Utf8ScopedCString"/>, or <see cref="Null"/> if <paramref name="value"/> is null.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Utf8ScopedCString FromUtf8CString(ReadOnlyUtf8CString value, Span<byte> pinnedBuffer = default) =>
+        FromPointer(value.Pointer, pinnedBuffer);
+
+    /// <summary>
+    /// Encodes <paramref name="length"/> UTF-16 characters starting at <paramref name="pointer"/> into a <see cref="Utf8ScopedCString"/>.
+    /// </summary>
+    /// <param name="pointer">The pointer to the start of the UTF-16 characters.</param>
+    /// <param name="length">The non-negative number of UTF-16 characters to encode.</param>
+    /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
+    /// <returns>A new <see cref="Utf8ScopedCString"/> instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null while <paramref name="length"/> is greater than 0.</exception>
+    public static Utf8ScopedCString FromUtf16PointerLength(ReadOnlyPtr<char> pointer, int length, Span<byte> pinnedBuffer = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        if (length == 0)
+            return FromUtf16SpanNoEmbeddedNull(default, pinnedBuffer);
+
+        if (pointer.IsNull)
+            throw new ArgumentNullException(nameof(pointer));
+
+        return FromUtf16Span(pointer.AsReadOnlySpan(length), pinnedBuffer);
+    }
+
+    /// <summary>
+    /// Encodes <paramref name="length"/> UTF-16 characters starting at an unmanaged integer pointer into a <see cref="Utf8ScopedCString"/>.
+    /// </summary>
+    /// <param name="pointer">The pointer to the start of the UTF-16 characters.</param>
+    /// <param name="length">The non-negative number of UTF-16 characters to encode.</param>
+    /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
+    /// <returns>A new <see cref="Utf8ScopedCString"/> instance.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Utf8ScopedCString FromUtf16PointerLength(nint pointer, int length, Span<byte> pinnedBuffer = default) =>
+        FromUtf16PointerLength(ReadOnlyPtr<char>.FromPointer(pointer), length, pinnedBuffer);
+
+    /// <summary>
+    /// Encodes a null-terminated UTF-16 pointer into UTF-8, preserving <see cref="Null"/> when <paramref name="pointer"/> is null.
+    /// </summary>
+    /// <param name="pointer">The pointer to the null-terminated UTF-16 string.</param>
+    /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
+    /// <returns>A new <see cref="Utf8ScopedCString"/>, or <see cref="Null"/> if <paramref name="pointer"/> is null.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Utf8ScopedCString FromUtf16Pointer(ReadOnlyPtr<char> pointer, Span<byte> pinnedBuffer = default) =>
+        pointer.IsNull ? Null : FromUtf16SpanNoEmbeddedNull(pointer.AsNullTerminatedSpan(), pinnedBuffer);
+
+    /// <summary>
+    /// Encodes a null-terminated UTF-16 unmanaged integer pointer into UTF-8, preserving <see cref="Null"/> when <paramref name="pointer"/> is <c>0</c>.
+    /// </summary>
+    /// <param name="pointer">The pointer to the null-terminated UTF-16 string.</param>
+    /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
+    /// <returns>A new <see cref="Utf8ScopedCString"/>, or <see cref="Null"/> if <paramref name="pointer"/> is <c>0</c>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Utf8ScopedCString FromUtf16Pointer(nint pointer, Span<byte> pinnedBuffer = default) =>
+        FromUtf16Pointer(ReadOnlyPtr<char>.FromPointer(pointer), pinnedBuffer);
 
     /// <summary>
     /// Encodes a <see cref="Utf16CString"/> into UTF-8, preserving <see cref="Null"/> when <paramref name="value"/> is null.
@@ -114,21 +224,25 @@ public unsafe ref struct Utf8ScopedCString :
     /// <returns>A new <see cref="Utf8ScopedCString"/>, or <see cref="Null"/> if <paramref name="value"/> is null.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Utf8ScopedCString FromUtf16CString(Utf16CString value, Span<byte> pinnedBuffer = default) =>
-        value.IsNull ? Null : FromUtf16SpanNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(value.Pointer), pinnedBuffer);
+        FromUtf16Pointer(value.Pointer, pinnedBuffer);
+
+    /// <summary>
+    /// Encodes a <see cref="ReadOnlyUtf16CString"/> into UTF-8, preserving <see cref="Null"/> when <paramref name="value"/> is null.
+    /// </summary>
+    /// <param name="value">The null-terminated UTF-16 C string to encode.</param>
+    /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
+    /// <returns>A new <see cref="Utf8ScopedCString"/>, or <see cref="Null"/> if <paramref name="value"/> is null.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Utf8ScopedCString FromUtf16CString(ReadOnlyUtf16CString value, Span<byte> pinnedBuffer = default) =>
+        FromUtf16Pointer(value.Pointer, pinnedBuffer);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Utf8ScopedCString(ScopedBuffer<byte> buffer) => _buffer = buffer;
 
-    private readonly Span<byte> Span
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _buffer.Pointer.AsSpan(Length);
-    }
-
     /// <summary>
-    /// Gets the raw pointer to the null-terminated UTF-8 byte buffer, or <see langword="null"/> if uninitialized or disposed.
+    /// Gets the typed read-only pointer to the null-terminated UTF-8 byte buffer, or <see cref="ReadOnlyPtr{T}.Null"/> if uninitialized or disposed.
     /// </summary>
-    public readonly byte* Pointer
+    public readonly ReadOnlyPtr<byte> Pointer
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => _buffer.Pointer;
@@ -144,7 +258,7 @@ public unsafe ref struct Utf8ScopedCString :
     }
 
     /// <summary>
-    /// Gets a value indicating whether the underlying pointer is <see langword="null"/>.
+    /// Gets a value indicating whether <see cref="Pointer"/> is null.
     /// </summary>
     public readonly bool IsNull
     {
@@ -161,6 +275,12 @@ public unsafe ref struct Utf8ScopedCString :
         get => _buffer.Length <= 1;
     }
 
+    private readonly Span<byte> Span
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _buffer.Pointer.AsSpan(Length);
+    }
+
     /// <summary>
     /// Gets a read-only reference to the UTF-8 byte at the specified index.
     /// </summary>
@@ -172,179 +292,15 @@ public unsafe ref struct Utf8ScopedCString :
         get => ref Span[index];
     }
 
-    /// <summary>
-    /// Returns a read-only span over the UTF-8 bytes of this string (excluding the null terminator).
-    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly ReadOnlySpan<byte> AsReadOnlySpan() => Span;
-
-    /// <summary>
-    /// Returns a <see cref="ReadOnlyUtf8StringView"/> representing the content of this string (excluding the null terminator).
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly ReadOnlyUtf8StringView AsReadOnlyView() => ReadOnlyUtf8StringView.FromPointerLength(_buffer.Pointer, Length);
-
-    /// <summary>
-    /// Returns this string's underlying address as a <see cref="ReadOnlyPtr{T}"/> of <see cref="byte"/>.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly ReadOnlyPtr<byte> AsReadOnlyPtr() => _buffer.Pointer;
-
-    /// <summary>
-    /// Projects the UTF-8 payload bytes (excluding the null terminator) as a blittable <see cref="ReadOnlyPtrSpan{T}"/> valid until this instance is disposed.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly ReadOnlyPtrSpan<byte> AsReadOnlyPtrSpan() => new(_buffer.Pointer, (nuint)Length, true);
-
-    /// <summary>
-    /// Returns an enumerator that iterates through the Unicode scalar values (<see cref="Rune"/>) decoded from this UTF-8 string.
-    /// </summary>
-    /// <returns>A <see cref="Utf8RuneEnumerator"/> for this string.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly Utf8RuneEnumerator GetEnumerator() => AsReadOnlyView().GetEnumerator();
-
-    /// <summary>
-    /// Returns an enumeration of the Unicode scalar values (<see cref="Rune"/>) decoded from this UTF-8 string.
-    /// </summary>
-    /// <returns>A <see cref="Utf8RuneEnumerator"/> usable in a <see langword="foreach"/> loop.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly Utf8RuneEnumerator EnumerateRunes() => AsReadOnlyView().EnumerateRunes();
-
-    /// <summary>
-    /// Returns an enumeration that decodes and iterates through the UTF-16 characters (<see cref="char"/>) represented by this UTF-8 string.
-    /// </summary>
-    /// <returns>A <see cref="Utf8CharEnumerator"/> usable in a <see langword="foreach"/> loop.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly Utf8CharEnumerator EnumerateChars() => AsReadOnlyView().EnumerateChars();
-
-    /// <inheritdoc/>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    [Obsolete("Equals(object) on ref struct is not supported.", true)]
-    public readonly override bool Equals(object? obj) => throw new NotSupportedException();
-
-    /// <inheritdoc/>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    [Obsolete("GetHashCode() on ref struct is not supported.", true)]
-    public readonly override int GetHashCode() => throw new NotSupportedException();
-
-    /// <summary>
-    /// Determines whether this instance and another <see cref="Utf8ScopedCString"/> have the same byte content.
-    /// </summary>
-    /// <param name="other">The scoped string to compare with this instance.</param>
-    /// <returns><see langword="true"/> if both strings have equal byte content; otherwise, <see langword="false"/>.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly bool Equals(Utf8ScopedCString other)
+    private static Utf8ScopedCString FromUtf8SpanNoEmbeddedNull(scoped ReadOnlySpan<byte> value, Span<byte> pinnedBuffer)
     {
-        if (_buffer.Pointer == other._buffer.Pointer) return _buffer.Length == other._buffer.Length;
-        if (_buffer.Pointer.IsNull || other._buffer.Pointer.IsNull) return false;
-        return AsReadOnlyView().Equals(other.AsReadOnlyView());
+        var length = value.Length;
+        var buffer = ScopedBuffer.Create(checked(length + 1), pinnedBuffer);
+        value.CopyTo(buffer.AsSpan());
+        buffer.Pointer[length] = NullByte;
+        return new Utf8ScopedCString(buffer);
     }
-
-    /// <summary>
-    /// Compares this instance lexicographically with another <see cref="Utf8ScopedCString"/> (<see cref="Null"/> precedes non-null instances).
-    /// </summary>
-    /// <param name="other">The scoped string to compare with this instance.</param>
-    /// <returns>A signed integer indicating the relative order of the strings.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly int CompareTo(Utf8ScopedCString other)
-    {
-        if (_buffer.Pointer == other._buffer.Pointer && _buffer.Length == other._buffer.Length) return 0;
-        if (_buffer.Pointer.IsNull) return -1;
-        if (other._buffer.Pointer.IsNull) return 1;
-        return AsReadOnlyView().CompareTo(other.AsReadOnlyView());
-    }
-
-    /// <summary>
-    /// Copies this UTF-8 string into a new managed <see cref="Utf8String"/>.
-    /// </summary>
-    /// <returns>A managed <see cref="Utf8String"/> representing the content.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly Utf8String ToUtf8String() => Utf8String.FromUtf8Span(Span);
-
-    /// <summary>
-    /// Decodes this UTF-8 string into a managed <see cref="string"/>.
-    /// </summary>
-    /// <returns>A managed string representing the decoded content.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly override string ToString() => IsEmpty ? string.Empty : Encoding.UTF8.GetString(Span);
-
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    readonly string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
-
-    /// <summary>
-    /// Attempts to decode and format this UTF-8 string into the destination UTF-16 character span.
-    /// </summary>
-    /// <param name="destination">The target character span.</param>
-    /// <param name="charsWritten">When this method returns, contains the number of characters written into <paramref name="destination"/>.</param>
-    /// <returns><see langword="true"/> if the string fit into <paramref name="destination"/>; otherwise, <see langword="false"/>.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly bool TryFormat(Span<char> destination, out int charsWritten) => AsReadOnlyView().TryFormat(destination, out charsWritten);
-
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    readonly bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(destination, out charsWritten);
-
-    /// <summary>
-    /// Attempts to copy the UTF-8 bytes of this string (excluding the null terminator) into the destination byte span.
-    /// </summary>
-    /// <param name="utf8Destination">The target UTF-8 byte span.</param>
-    /// <param name="bytesWritten">When this method returns, contains the number of bytes written into <paramref name="utf8Destination"/>.</param>
-    /// <returns><see langword="true"/> if the string fit into <paramref name="utf8Destination"/>; otherwise, <see langword="false"/>.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly bool TryFormat(Span<byte> utf8Destination, out int bytesWritten) => AsReadOnlyView().TryFormat(utf8Destination, out bytesWritten);
-
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    readonly bool IUtf8SpanFormattable.TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(utf8Destination, out bytesWritten);
-
-    /// <summary>
-    /// Determines whether two <see cref="Utf8ScopedCString"/> instances have the same byte content.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator ==(Utf8ScopedCString left, Utf8ScopedCString right) => left.Equals(right);
-
-    /// <summary>
-    /// Determines whether two <see cref="Utf8ScopedCString"/> instances have different byte content.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator !=(Utf8ScopedCString left, Utf8ScopedCString right) => !left.Equals(right);
-
-    /// <summary>
-    /// Determines whether one <see cref="Utf8ScopedCString"/> is lexicographically less than another.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator <(Utf8ScopedCString left, Utf8ScopedCString right) => left.CompareTo(right) < 0;
-
-    /// <summary>
-    /// Determines whether one <see cref="Utf8ScopedCString"/> is lexicographically greater than another.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator >(Utf8ScopedCString left, Utf8ScopedCString right) => left.CompareTo(right) > 0;
-
-    /// <summary>
-    /// Determines whether one <see cref="Utf8ScopedCString"/> is lexicographically less than or equal to another.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator <=(Utf8ScopedCString left, Utf8ScopedCString right) => left.CompareTo(right) <= 0;
-
-    /// <summary>
-    /// Determines whether one <see cref="Utf8ScopedCString"/> is lexicographically greater than or equal to another.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator >=(Utf8ScopedCString left, Utf8ScopedCString right) => left.CompareTo(right) >= 0;
-
-    /// <summary>
-    /// Implicitly converts a <see cref="Utf8ScopedCString"/> to an unmanaged <see cref="ReadOnlyUtf8CString"/> pointer wrapper.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static implicit operator ReadOnlyUtf8CString(Utf8ScopedCString str) => ReadOnlyUtf8CString.FromPointer(str._buffer.Pointer);
-
-    /// <summary>
-    /// Releases unmanaged native heap memory if it was allocated.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Dispose() => _buffer.Dispose();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Utf8ScopedCString FromUtf16SpanNoEmbeddedNull(scoped ReadOnlySpan<char> value, Span<byte> pinnedBuffer)
@@ -392,4 +348,172 @@ public unsafe ref struct Utf8ScopedCString :
 
         return new Utf8ScopedCString(buffer);
     }
+
+    /// <summary>
+    /// Returns a read-only span over the UTF-8 bytes of this string (excluding the null terminator).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly ReadOnlySpan<byte> AsReadOnlySpan() => Span;
+
+    /// <summary>
+    /// Returns a <see cref="ReadOnlyUtf8StringView"/> representing the content of this string (excluding the null terminator).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly ReadOnlyUtf8StringView AsReadOnlyView() => ReadOnlyUtf8StringView.FromPointerLength(_buffer.Pointer, Length);
+
+    /// <summary>
+    /// Projects the UTF-8 payload bytes (excluding the null terminator) as a blittable <see cref="ReadOnlyPtrSpan{T}"/> valid until this instance is disposed.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly ReadOnlyPtrSpan<byte> AsReadOnlyPtrSpan() => new(_buffer.Pointer, (nuint)Length, true);
+
+    /// <summary>
+    /// Returns an enumerator that iterates through the Unicode scalar values (<see cref="Rune"/>) decoded from this UTF-8 string.
+    /// </summary>
+    /// <returns>A <see cref="Utf8RuneEnumerator"/> for this string.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly Utf8RuneEnumerator GetEnumerator() => AsReadOnlyView().GetEnumerator();
+
+    /// <summary>
+    /// Returns an enumeration of the Unicode scalar values (<see cref="Rune"/>) decoded from this UTF-8 string.
+    /// </summary>
+    /// <returns>A <see cref="Utf8RuneEnumerator"/> usable in a <see langword="foreach"/> loop.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly Utf8RuneEnumerator EnumerateRunes() => AsReadOnlyView().EnumerateRunes();
+
+    /// <summary>
+    /// Returns an enumeration that decodes and iterates through the UTF-16 characters (<see cref="char"/>) represented by this UTF-8 string.
+    /// </summary>
+    /// <returns>A <see cref="Utf8CharEnumerator"/> usable in a <see langword="foreach"/> loop.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly Utf8CharEnumerator EnumerateChars() => AsReadOnlyView().EnumerateChars();
+
+    /// <summary>
+    /// Determines whether this instance and another <see cref="Utf8ScopedCString"/> have the same byte content.
+    /// </summary>
+    /// <param name="other">The scoped string to compare with this instance.</param>
+    /// <returns><see langword="true"/> if both strings have equal byte content; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly bool Equals(Utf8ScopedCString other)
+    {
+        if (_buffer.Pointer == other._buffer.Pointer) return _buffer.Length == other._buffer.Length;
+        if (_buffer.Pointer.IsNull || other._buffer.Pointer.IsNull) return false;
+        return AsReadOnlyView().Equals(other.AsReadOnlyView());
+    }
+
+    /// <inheritdoc/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [Obsolete("Equals(object) on ref struct is not supported.", true)]
+    public readonly override bool Equals(object? obj) => throw new NotSupportedException();
+
+    /// <inheritdoc/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [Obsolete("GetHashCode() on ref struct is not supported.", true)]
+    public readonly override int GetHashCode() => throw new NotSupportedException();
+
+    /// <summary>
+    /// Compares this instance lexicographically with another <see cref="Utf8ScopedCString"/> (<see cref="Null"/> precedes non-null instances).
+    /// </summary>
+    /// <param name="other">The scoped string to compare with this instance.</param>
+    /// <returns>A signed integer indicating the relative order of the strings.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly int CompareTo(Utf8ScopedCString other)
+    {
+        if (_buffer.Pointer == other._buffer.Pointer && _buffer.Length == other._buffer.Length) return 0;
+        if (_buffer.Pointer.IsNull) return -1;
+        if (other._buffer.Pointer.IsNull) return 1;
+        return AsReadOnlyView().CompareTo(other.AsReadOnlyView());
+    }
+
+    /// <summary>
+    /// Copies this UTF-8 string into a new managed <see cref="Utf8String"/>.
+    /// </summary>
+    /// <returns>A managed <see cref="Utf8String"/> representing the content.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly Utf8String ToUtf8String() => Utf8String.FromUtf8Span(Span);
+
+    /// <summary>
+    /// Decodes this UTF-8 string into a managed <see cref="string"/>.
+    /// </summary>
+    /// <returns>A managed string representing the decoded content.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly override string ToString() => IsEmpty ? string.Empty : Encoding.UTF8.GetString(Span);
+
+    /// <summary>
+    /// Attempts to decode and format this UTF-8 string into the destination UTF-16 character span.
+    /// </summary>
+    /// <param name="destination">The target character span.</param>
+    /// <param name="charsWritten">When this method returns, contains the number of characters written into <paramref name="destination"/>.</param>
+    /// <returns><see langword="true"/> if the string fit into <paramref name="destination"/>; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly bool TryFormat(Span<char> destination, out int charsWritten) => AsReadOnlyView().TryFormat(destination, out charsWritten);
+
+    /// <summary>
+    /// Attempts to copy the UTF-8 bytes of this string (excluding the null terminator) into the destination byte span.
+    /// </summary>
+    /// <param name="utf8Destination">The target UTF-8 byte span.</param>
+    /// <param name="bytesWritten">When this method returns, contains the number of bytes written into <paramref name="utf8Destination"/>.</param>
+    /// <returns><see langword="true"/> if the string fit into <paramref name="utf8Destination"/>; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly bool TryFormat(Span<byte> utf8Destination, out int bytesWritten) => AsReadOnlyView().TryFormat(utf8Destination, out bytesWritten);
+
+    /// <summary>
+    /// Releases unmanaged native heap memory if it was allocated.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Dispose() => _buffer.Dispose();
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    readonly string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    readonly bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(destination, out charsWritten);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    readonly bool IUtf8SpanFormattable.TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(utf8Destination, out bytesWritten);
+
+    /// <summary>
+    /// Determines whether two <see cref="Utf8ScopedCString"/> instances have the same byte content.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator ==(Utf8ScopedCString left, Utf8ScopedCString right) => left.Equals(right);
+
+    /// <summary>
+    /// Determines whether two <see cref="Utf8ScopedCString"/> instances have different byte content.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator !=(Utf8ScopedCString left, Utf8ScopedCString right) => !left.Equals(right);
+
+    /// <summary>
+    /// Determines whether one <see cref="Utf8ScopedCString"/> is lexicographically less than another.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <(Utf8ScopedCString left, Utf8ScopedCString right) => left.CompareTo(right) < 0;
+
+    /// <summary>
+    /// Determines whether one <see cref="Utf8ScopedCString"/> is lexicographically greater than another.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >(Utf8ScopedCString left, Utf8ScopedCString right) => left.CompareTo(right) > 0;
+
+    /// <summary>
+    /// Determines whether one <see cref="Utf8ScopedCString"/> is lexicographically less than or equal to another.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <=(Utf8ScopedCString left, Utf8ScopedCString right) => left.CompareTo(right) <= 0;
+
+    /// <summary>
+    /// Determines whether one <see cref="Utf8ScopedCString"/> is lexicographically greater than or equal to another.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >=(Utf8ScopedCString left, Utf8ScopedCString right) => left.CompareTo(right) >= 0;
+
+    /// <summary>
+    /// Implicitly converts a <see cref="Utf8ScopedCString"/> to an unmanaged <see cref="ReadOnlyUtf8CString"/> pointer wrapper.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static implicit operator ReadOnlyUtf8CString(Utf8ScopedCString str) => ReadOnlyUtf8CString.FromPointer(str._buffer.Pointer);
 }

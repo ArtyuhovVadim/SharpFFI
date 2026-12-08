@@ -16,12 +16,15 @@ internal static class GeneratorTestHelper
 {
     public static readonly MetadataReference[] References = CreateReferences();
 
-    public static CSharpCompilation CreateCompilation(string source) =>
+    public static CSharpCompilation CreateCompilation(string source, bool allowUnsafe = true) =>
         CSharpCompilation.Create(
             assemblyName: "GeneratorTestAssembly",
             syntaxTrees: [CSharpSyntaxTree.ParseText(source, cancellationToken: TestContext.Current.CancellationToken)],
             references: References,
-            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true));
+            options: new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary,
+                allowUnsafe: allowUnsafe,
+                nullableContextOptions: NullableContextOptions.Enable));
 
     public static async Task<ImmutableArray<Diagnostic>> GetAnalyzerDiagnosticsAsync(string source) =>
         await CreateCompilation(source)
@@ -102,7 +105,7 @@ internal static class GeneratorTestHelper
         foreach (var path in trustedAssemblies)
         {
             var fileName = Path.GetFileName(path);
-            if (fileName is "System.Runtime.dll" or "System.Private.CoreLib.dll" or "netstandard.dll" or "System.Runtime.InteropServices.dll")
+            if (fileName is "System.Runtime.dll" or "System.Private.CoreLib.dll" or "netstandard.dll" or "System.Runtime.InteropServices.dll" or "System.Memory.dll")
                 references.Add(MetadataReference.CreateFromFile(path));
         }
 

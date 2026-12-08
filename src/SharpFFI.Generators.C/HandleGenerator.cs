@@ -33,6 +33,27 @@ public sealed class HandleSpec : TypeGenerationSpec<HandleContext>
             .Require(SyntaxKind.ReadOnlyKeyword, SyntaxKind.PartialKeyword)
     ];
 
+    private static bool TryResolveUnderlyingType(ITypeSymbol typeSymbol, out string keyword, out bool isPointerLike)
+    {
+        var resolved = typeSymbol.SpecialType switch
+        {
+            SpecialType.System_IntPtr => ("nint", true),
+            SpecialType.System_UIntPtr => ("nuint", true),
+            SpecialType.System_Byte => ("byte", false),
+            SpecialType.System_SByte => ("sbyte", false),
+            SpecialType.System_Int16 => ("short", false),
+            SpecialType.System_UInt16 => ("ushort", false),
+            SpecialType.System_Int32 => ("int", false),
+            SpecialType.System_UInt32 => ("uint", false),
+            SpecialType.System_Int64 => ("long", false),
+            SpecialType.System_UInt64 => ("ulong", false),
+            _ => ((string Keyword, bool IsPointerLike)?)null
+        };
+
+        (keyword, isPointerLike) = resolved ?? ("nint", true);
+        return resolved.HasValue;
+    }
+
     public override void Analyze(SymbolAnalysisContext context, AttributeData attribute)
     {
         if (attribute.AttributeClass is not { IsGenericType: true, TypeArguments.Length: 1 } genericClass)
@@ -75,37 +96,11 @@ public sealed class HandleSpec : TypeGenerationSpec<HandleContext>
 
         return new HandleContext(target, ctor, "nint", IsPointerLike: true);
     }
-
-    private static bool TryResolveUnderlyingType(ITypeSymbol typeSymbol, out string keyword, out bool isPointerLike)
-    {
-        var resolved = typeSymbol.SpecialType switch
-        {
-            SpecialType.System_IntPtr => ("nint", true),
-            SpecialType.System_UIntPtr => ("nuint", true),
-            SpecialType.System_Byte => ("byte", false),
-            SpecialType.System_SByte => ("sbyte", false),
-            SpecialType.System_Int16 => ("short", false),
-            SpecialType.System_UInt16 => ("ushort", false),
-            SpecialType.System_Int32 => ("int", false),
-            SpecialType.System_UInt32 => ("uint", false),
-            SpecialType.System_Int64 => ("long", false),
-            SpecialType.System_UInt64 => ("ulong", false),
-            _ => ((string Keyword, bool IsPointerLike)?)null
-        };
-
-        (keyword, isPointerLike) = resolved ?? ("nint", true);
-        return resolved.HasValue;
-    }
 }
 
 [Generator(LanguageNames.CSharp)]
 public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.Instance)
 {
-    protected override string GenerateSource(HandleContext context) =>
-        context.Target.IsRefLike
-            ? GenerateRefStructSourceCode(context)
-            : GenerateStructSourceCode(context);
-
     private static string GenerateStructSourceCode(HandleContext context)
     {
         var target = context.Target;
@@ -147,19 +142,19 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
                 """,
             members:
             [
+                $"""
+                public readonly {underlyingType} Handle;
+
+                public static {name} Null => default;
+                """,
+                GetConstructorSection(rawName, underlyingType, context.Ctor),
                 $$"""
-                public static {{name}} Null => default;
-
-                public readonly {{underlyingType}} Handle;
-
                 public bool IsNull
                 {
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
                     get => Handle == default;
                 }
-                """,
-                GetConstructorSection(rawName, underlyingType, context.Ctor),
-                $$"""
+
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public bool Equals({{name}} other) => Handle == other.Handle;
 
@@ -193,10 +188,13 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
                     format.IsEmpty ? Utf8.TryWrite(utf8Destination, provider, $"{{defaultInterpolation}}", out bytesWritten) : Handle.TryFormat(utf8Destination, out bytesWritten, format, provider);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static implicit operator {{underlyingType}}({{name}} handle) => handle.Handle;
+                public static bool operator !({{name}} value) => value.IsNull;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator !({{name}} value) => value.IsNull;
+                public static bool operator true({{name}} value) => !value.IsNull;
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static bool operator false({{name}} value) => value.IsNull;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static bool operator ==({{name}} left, {{name}} right) => left.Handle == right.Handle;
@@ -217,10 +215,7 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
                 public static bool operator >=({{name}} left, {{name}} right) => left.Handle >= right.Handle;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator true({{name}} value) => !value.IsNull;
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator false({{name}} value) => value.IsNull;
+                public static implicit operator {{underlyingType}}({{name}} handle) => handle.Handle;
                 """
             ]);
     }
@@ -265,19 +260,22 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
                 """,
             members:
             [
+                $"""
+                public readonly {underlyingType} Handle;
+
+                public static {name} Null => default;
+                """,
+                GetConstructorSection(rawName, underlyingType, context.Ctor),
                 $$"""
-                public static {{name}} Null => default;
-
-                public readonly {{underlyingType}} Handle;
-
                 public bool IsNull
                 {
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
                     get => Handle == default;
                 }
-                """,
-                GetConstructorSection(rawName, underlyingType, context.Ctor),
-                $$"""
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public bool Equals({{name}} other) => Handle == other.Handle;
+
                 [EditorBrowsable(EditorBrowsableState.Never)]
                 [Obsolete("Equals(object) on ref struct is not supported.", true)]
                 public override bool Equals(object? obj) => throw new NotSupportedException();
@@ -285,9 +283,6 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
                 [EditorBrowsable(EditorBrowsableState.Never)]
                 [Obsolete("GetHashCode() on ref struct is not supported.", true)]
                 public override int GetHashCode() => throw new NotSupportedException();
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public bool Equals({{name}} other) => Handle == other.Handle;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public int CompareTo({{name}} other) => (Handle > other.Handle ? 1 : 0) - (Handle < other.Handle ? 1 : 0);
@@ -304,10 +299,13 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
                     format.IsEmpty ? Utf8.TryWrite(utf8Destination, provider, $"{{defaultInterpolation}}", out bytesWritten) : Handle.TryFormat(utf8Destination, out bytesWritten, format, provider);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static implicit operator {{underlyingType}}({{name}} handle) => handle.Handle;
+                public static bool operator !({{name}} value) => value.IsNull;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator !({{name}} value) => value.IsNull;
+                public static bool operator true({{name}} value) => !value.IsNull;
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static bool operator false({{name}} value) => value.IsNull;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static bool operator ==({{name}} left, {{name}} right) => left.Handle == right.Handle;
@@ -328,10 +326,7 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
                 public static bool operator >=({{name}} left, {{name}} right) => left.Handle >= right.Handle;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator true({{name}} value) => !value.IsNull;
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool operator false({{name}} value) => value.IsNull;
+                public static implicit operator {{underlyingType}}({{name}} handle) => handle.Handle;
                 """
             ]);
     }
@@ -360,4 +355,9 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
 
     private static string FormatUnformattedFallback(string defaultInterpolation, bool isPointerLike) =>
         isPointerLike ? "ToString()" : $"string.Create(formatProvider, $\"{defaultInterpolation}\")";
+
+    protected override string GenerateSource(HandleContext context) =>
+        context.Target.IsRefLike
+            ? GenerateRefStructSourceCode(context)
+            : GenerateStructSourceCode(context);
 }

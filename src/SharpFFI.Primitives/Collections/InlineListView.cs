@@ -10,82 +10,6 @@ using SharpFFI.Primitives.Helpers;
 namespace SharpFFI.Primitives.Collections;
 
 /// <summary>
-/// Provides factory methods with type inference for creating <see cref="InlineListView{TItem}"/> instances.
-/// </summary>
-public static unsafe class InlineListView
-{
-    /// <summary>
-    /// Creates an <see cref="InlineListView{TItem}"/> over the specified backing span and mutable count reference.
-    /// </summary>
-    /// <typeparam name="TItem">The element type.</typeparam>
-    /// <param name="buffer">The backing storage buffer whose length defines <see cref="InlineListView{TItem}.Capacity"/>.</param>
-    /// <param name="count">A reference to the active element count in <c>[0..buffer.Length]</c>.</param>
-    /// <returns>A new <see cref="InlineListView{TItem}"/> bound to <paramref name="buffer"/> and <paramref name="count"/>.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static InlineListView<TItem> Create<TItem>(Span<TItem> buffer, ref int count) => new(buffer, ref count);
-
-    /// <summary>
-    /// Creates an <see cref="InlineListView{TItem}"/> over the specified backing span and unsigned 32-bit count reference (commonly used in C/C++ structs).
-    /// </summary>
-    /// <typeparam name="TItem">The element type.</typeparam>
-    /// <param name="buffer">The backing storage buffer whose length defines <see cref="InlineListView{TItem}.Capacity"/>.</param>
-    /// <param name="count">A reference to the unsigned active element count in <c>[0..buffer.Length]</c>.</param>
-    /// <returns>A new <see cref="InlineListView{TItem}"/> bound to <paramref name="buffer"/> and <paramref name="count"/>.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static InlineListView<TItem> Create<TItem>(Span<TItem> buffer, ref uint count) => new(buffer, ref count);
-
-    /// <summary>
-    /// Creates an <see cref="InlineListView{TItem}"/> from raw unmanaged buffer and count pointers.
-    /// </summary>
-    /// <typeparam name="TItem">The unmanaged element type.</typeparam>
-    /// <param name="buffer">The pointer to the start of the unmanaged element buffer.</param>
-    /// <param name="capacity">The maximum number of elements <paramref name="buffer"/> can hold.</param>
-    /// <param name="count">A pointer to the active element count in <c>[0..capacity]</c>.</param>
-    /// <returns>A new <see cref="InlineListView{TItem}"/> bound to the unmanaged storage.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="capacity"/> is negative or <c>*count</c> is outside <c>[0..capacity]</c>.</exception>
-    /// <exception cref="ArgumentNullException"><paramref name="count"/> is <see langword="null"/>, or <paramref name="buffer"/> is <see langword="null"/> when <paramref name="capacity"/> is positive.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static InlineListView<TItem> FromPointers<TItem>(TItem* buffer, int capacity, int* count) where TItem : unmanaged
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(capacity);
-        if (buffer is null && capacity > 0)
-            ThrowNullBufferPointer();
-        if (count is null)
-            ThrowNullCountReference();
-
-        return new InlineListView<TItem>(new Span<TItem>(buffer, capacity), ref *count);
-    }
-
-    /// <summary>
-    /// Creates an <see cref="InlineListView{TItem}"/> from a raw unmanaged buffer pointer and an unsigned 32-bit count pointer.
-    /// </summary>
-    /// <typeparam name="TItem">The unmanaged element type.</typeparam>
-    /// <param name="buffer">The pointer to the start of the unmanaged element buffer.</param>
-    /// <param name="capacity">The maximum number of elements <paramref name="buffer"/> can hold.</param>
-    /// <param name="count">A pointer to the unsigned active element count in <c>[0..capacity]</c>.</param>
-    /// <returns>A new <see cref="InlineListView{TItem}"/> bound to the unmanaged storage.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="capacity"/> is negative or <c>*count</c> exceeds <paramref name="capacity"/>.</exception>
-    /// <exception cref="ArgumentNullException"><paramref name="count"/> is <see langword="null"/>, or <paramref name="buffer"/> is <see langword="null"/> when <paramref name="capacity"/> is positive.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static InlineListView<TItem> FromPointers<TItem>(TItem* buffer, int capacity, uint* count) where TItem : unmanaged
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(capacity);
-        if (buffer is null && capacity > 0)
-            ThrowNullBufferPointer();
-        if (count is null)
-            ThrowNullCountReference();
-
-        return new InlineListView<TItem>(new Span<TItem>(buffer, capacity), ref *count);
-    }
-
-    [DoesNotReturn]
-    internal static void ThrowNullCountReference() => throw new ArgumentNullException("count", "The count reference cannot be null.");
-
-    [DoesNotReturn]
-    private static void ThrowNullBufferPointer() => throw new ArgumentNullException("buffer", "The buffer pointer cannot be null when capacity is greater than zero.");
-}
-
-/// <summary>
 /// A universal, stack-only fixed-capacity list view over an arbitrary <see cref="Span{T}"/> buffer and external element counter.
 /// </summary>
 /// <typeparam name="TItem">The element type.</typeparam>
@@ -99,7 +23,6 @@ public static unsafe class InlineListView
 public readonly ref struct InlineListView<TItem>
 {
     private readonly Span<TItem> _items;
-
     private readonly ref int _count;
 
     /// <summary>
@@ -141,15 +64,6 @@ public readonly ref struct InlineListView<TItem>
     }
 
     /// <summary>
-    /// Gets a value indicating whether this view is an uninitialized <see langword="default"/> instance with no bound count reference.
-    /// </summary>
-    public bool IsDefault
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => Unsafe.IsNullRef(in _count);
-    }
-
-    /// <summary>
     /// Gets the number of active elements in the view.
     /// </summary>
     public int Count
@@ -174,6 +88,15 @@ public readonly ref struct InlineListView<TItem>
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => _items.Length - GetValidatedCount();
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether this view is an uninitialized <see langword="default"/> instance with no bound count reference.
+    /// </summary>
+    public bool IsDefault
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => Unsafe.IsNullRef(in _count);
     }
 
     /// <summary>
@@ -212,6 +135,57 @@ public readonly ref struct InlineListView<TItem>
             return ref SpanBufferHelper.GetReadOnlyItemRef(_items, index);
         }
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void EnsureElementIndex(int index, int count)
+    {
+        if ((uint)index >= (uint)count)
+            ThrowIndexOutOfRange();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void EnsureInsertionIndex(int index, int count)
+    {
+        if ((uint)index > (uint)count)
+            ThrowIndexOutOfRange();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void EnsureStartIndex(int start, int count)
+    {
+        if ((uint)start > (uint)count)
+            ThrowIndexOutOfRange();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void EnsureRange(int start, int length, int count)
+    {
+        if ((ulong)(uint)start + (uint)length > (uint)count)
+            ThrowIndexOutOfRange();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void EnsureNotEmpty(int count)
+    {
+        if (count == 0)
+            ThrowIndexOutOfRange();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void EnsureCountForPop(int popCount, int count)
+    {
+        if ((uint)popCount > (uint)count)
+            ThrowIndexOutOfRange();
+    }
+
+    [DoesNotReturn]
+    private static void ThrowIndexOutOfRange() => throw new IndexOutOfRangeException("Index was outside the bounds of the InlineListView<T>.");
+
+    [DoesNotReturn]
+    private static void ThrowCapacityExceeded() => throw new InvalidOperationException("Item count exceeds the capacity of InlineListView<T>.");
+
+    [DoesNotReturn]
+    private static void ThrowCountOutOfRange() => throw new ArgumentOutOfRangeException("count", "The count must be non-negative and must not exceed the buffer capacity.");
 
     /// <summary>
     /// Returns a mutable reference to the element at <paramref name="index"/>.
@@ -720,18 +694,6 @@ public readonly ref struct InlineListView<TItem>
     /// <returns>A diagnostic string representation of this view.</returns>
     public override string ToString() => IsDefault ? $"InlineListView<{typeof(TItem).Name}>[default]" : $"InlineListView<{typeof(TItem).Name}>[{_count}/{_items.Length}]";
 
-    /// <summary>
-    /// Implicitly converts an <see cref="InlineListView{TItem}"/> to a mutable <see cref="Span{T}"/> over its active elements (<c>[0..Count)</c>).
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static implicit operator Span<TItem>(InlineListView<TItem> view) => view.AsSpan();
-
-    /// <summary>
-    /// Implicitly converts an <see cref="InlineListView{TItem}"/> to a <see cref="ReadOnlySpan{T}"/> over its active elements (<c>[0..Count)</c>).
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static implicit operator ReadOnlySpan<TItem>(InlineListView<TItem> view) => view.AsReadOnlySpan();
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private int GetValidatedCount()
     {
@@ -761,54 +723,91 @@ public readonly ref struct InlineListView<TItem>
             ThrowCapacityExceeded();
     }
 
+    /// <summary>
+    /// Implicitly converts an <see cref="InlineListView{TItem}"/> to a mutable <see cref="Span{T}"/> over its active elements (<c>[0..Count)</c>).
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void EnsureElementIndex(int index, int count)
+    public static implicit operator Span<TItem>(InlineListView<TItem> view) => view.AsSpan();
+
+    /// <summary>
+    /// Implicitly converts an <see cref="InlineListView{TItem}"/> to a <see cref="ReadOnlySpan{T}"/> over its active elements (<c>[0..Count)</c>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static implicit operator ReadOnlySpan<TItem>(InlineListView<TItem> view) => view.AsReadOnlySpan();
+}
+
+/// <summary>
+/// Provides factory methods with type inference for creating <see cref="InlineListView{TItem}"/> instances.
+/// </summary>
+public static class InlineListView
+{
+    /// <summary>
+    /// Creates an <see cref="InlineListView{TItem}"/> over the specified backing span and mutable count reference.
+    /// </summary>
+    /// <typeparam name="TItem">The element type.</typeparam>
+    /// <param name="buffer">The backing storage buffer whose length defines <see cref="InlineListView{TItem}.Capacity"/>.</param>
+    /// <param name="count">A reference to the active element count in <c>[0..buffer.Length]</c>.</param>
+    /// <returns>A new <see cref="InlineListView{TItem}"/> bound to <paramref name="buffer"/> and <paramref name="count"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static InlineListView<TItem> Create<TItem>(Span<TItem> buffer, ref int count) => new(buffer, ref count);
+
+    /// <summary>
+    /// Creates an <see cref="InlineListView{TItem}"/> over the specified backing span and unsigned 32-bit count reference (commonly used in C/C++ structs).
+    /// </summary>
+    /// <typeparam name="TItem">The element type.</typeparam>
+    /// <param name="buffer">The backing storage buffer whose length defines <see cref="InlineListView{TItem}.Capacity"/>.</param>
+    /// <param name="count">A reference to the unsigned active element count in <c>[0..buffer.Length]</c>.</param>
+    /// <returns>A new <see cref="InlineListView{TItem}"/> bound to <paramref name="buffer"/> and <paramref name="count"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static InlineListView<TItem> Create<TItem>(Span<TItem> buffer, ref uint count) => new(buffer, ref count);
+
+    /// <summary>
+    /// Creates an <see cref="InlineListView{TItem}"/> from typed unmanaged buffer and count pointers.
+    /// </summary>
+    /// <typeparam name="TItem">The unmanaged element type.</typeparam>
+    /// <param name="buffer">The pointer to the start of the unmanaged element buffer.</param>
+    /// <param name="capacity">The maximum number of elements <paramref name="buffer"/> can hold.</param>
+    /// <param name="count">A pointer to the active element count in <c>[0..capacity]</c>.</param>
+    /// <returns>A new <see cref="InlineListView{TItem}"/> bound to the unmanaged storage.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="capacity"/> is negative or <c>*count</c> is outside <c>[0..capacity]</c>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="count"/> is null, or <paramref name="buffer"/> is null when <paramref name="capacity"/> is positive.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static InlineListView<TItem> FromPointers<TItem>(Ptr<TItem> buffer, int capacity, Ptr<int> count) where TItem : unmanaged
     {
-        if ((uint)index >= (uint)count)
-            ThrowIndexOutOfRange();
+        ArgumentOutOfRangeException.ThrowIfNegative(capacity);
+        if (buffer.IsNull && capacity > 0)
+            ThrowNullBufferPointer();
+        if (count.IsNull)
+            ThrowNullCountReference();
+
+        return new InlineListView<TItem>(buffer.AsSpan(capacity), ref count.AsRef());
     }
 
+    /// <summary>
+    /// Creates an <see cref="InlineListView{TItem}"/> from a typed unmanaged buffer pointer and an unsigned 32-bit count pointer.
+    /// </summary>
+    /// <typeparam name="TItem">The unmanaged element type.</typeparam>
+    /// <param name="buffer">The pointer to the start of the unmanaged element buffer.</param>
+    /// <param name="capacity">The maximum number of elements <paramref name="buffer"/> can hold.</param>
+    /// <param name="count">A pointer to the unsigned active element count in <c>[0..capacity]</c>.</param>
+    /// <returns>A new <see cref="InlineListView{TItem}"/> bound to the unmanaged storage.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="capacity"/> is negative or <c>*count</c> exceeds <paramref name="capacity"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="count"/> is null, or <paramref name="buffer"/> is null when <paramref name="capacity"/> is positive.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void EnsureInsertionIndex(int index, int count)
+    public static InlineListView<TItem> FromPointers<TItem>(Ptr<TItem> buffer, int capacity, Ptr<uint> count) where TItem : unmanaged
     {
-        if ((uint)index > (uint)count)
-            ThrowIndexOutOfRange();
-    }
+        ArgumentOutOfRangeException.ThrowIfNegative(capacity);
+        if (buffer.IsNull && capacity > 0)
+            ThrowNullBufferPointer();
+        if (count.IsNull)
+            ThrowNullCountReference();
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void EnsureStartIndex(int start, int count)
-    {
-        if ((uint)start > (uint)count)
-            ThrowIndexOutOfRange();
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void EnsureRange(int start, int length, int count)
-    {
-        if ((ulong)(uint)start + (uint)length > (uint)count)
-            ThrowIndexOutOfRange();
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void EnsureNotEmpty(int count)
-    {
-        if (count == 0)
-            ThrowIndexOutOfRange();
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void EnsureCountForPop(int popCount, int count)
-    {
-        if ((uint)popCount > (uint)count)
-            ThrowIndexOutOfRange();
+        return new InlineListView<TItem>(buffer.AsSpan(capacity), ref count.AsRef());
     }
 
     [DoesNotReturn]
-    private static void ThrowIndexOutOfRange() => throw new IndexOutOfRangeException("Index was outside the bounds of the InlineListView<T>.");
+    internal static void ThrowNullCountReference() => throw new ArgumentNullException("count", "The count reference cannot be null.");
 
     [DoesNotReturn]
-    private static void ThrowCapacityExceeded() => throw new InvalidOperationException("Item count exceeds the capacity of InlineListView<T>.");
-
-    [DoesNotReturn]
-    private static void ThrowCountOutOfRange() => throw new ArgumentOutOfRangeException("count", "The count must be non-negative and must not exceed the buffer capacity.");
+    private static void ThrowNullBufferPointer() => throw new ArgumentNullException("buffer", "The buffer pointer cannot be null when capacity is greater than zero.");
 }

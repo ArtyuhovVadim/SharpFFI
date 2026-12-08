@@ -34,7 +34,7 @@ public static partial class PtrSpanTests
         Assert.Equal(2 * Unsafe.SizeOf<nint>(), Unsafe.SizeOf<PtrSpan<char>>());
         Assert.Equal(2 * Unsafe.SizeOf<nint>(), Unsafe.SizeOf<ReadOnlyPtrSpan<double>>());
 
-        // Verify exact field offsets [0..sizeof(nint)) Pointer, [sizeof(nint)..2*sizeof(nint)) Length
+        // Verify exact field offsets [0..sizeof(nint)) Value, [sizeof(nint)..2*sizeof(nint)) Length
         var rawAddr = (nint)0x1234_5678;
         var ptr = Ptr<int>.FromPointer(rawAddr);
         var span = ptr.AsPtrSpan((nuint)42);

@@ -28,25 +28,6 @@ public static unsafe class InlineCStringHelper
     public static void WriteUtf8FromUtf16(scoped ReadOnlySpan<char> value, Span<byte> buffer) =>
         WriteUtf8FromUtf16NoEmbeddedNull(value[..Utf16StringView.GetLength(value)], buffer);
 
-    private static void WriteUtf8FromUtf16NoEmbeddedNull(scoped ReadOnlySpan<char> value, Span<byte> buffer)
-    {
-        var maxByteLength = buffer.Length - 1;
-        if (value.IsEmpty)
-        {
-            buffer.Clear();
-            return;
-        }
-
-        if (value.Length <= maxByteLength &&
-            System.Text.Unicode.Utf8.FromUtf16(value, buffer[..maxByteLength], out _, out var bytesWritten, replaceInvalidSequences: true) == OperationStatus.Done)
-        {
-            buffer[bytesWritten..].Clear();
-            return;
-        }
-
-        ThrowUtf8CapacityExceeded(maxByteLength);
-    }
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void OverwriteUtf8FromString(string value, Span<byte> buffer)
     {
@@ -64,29 +45,19 @@ public static unsafe class InlineCStringHelper
     public static void WriteUtf8(scoped ReadOnlySpan<byte> utf8Value, Span<byte> buffer) =>
         WriteUtf8NoEmbeddedNull(utf8Value[..Utf8StringView.GetLength(utf8Value)], buffer);
 
-    private static void WriteUtf8NoEmbeddedNull(scoped ReadOnlySpan<byte> utf8Value, Span<byte> buffer)
-    {
-        var maxByteLength = buffer.Length - 1;
-        if ((uint)utf8Value.Length > (uint)maxByteLength)
-            ThrowUtf8CapacityExceeded(maxByteLength);
-
-        utf8Value.CopyTo(buffer);
-        buffer[utf8Value.Length..].Clear();
-    }
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void WriteUtf8FromPointer(byte* pointer, Span<byte> buffer)
+    public static void WriteUtf8FromPointer(ReadOnlyPtr<byte> pointer, Span<byte> buffer)
     {
-        if (pointer is null)
+        if (pointer.IsNull)
         {
             buffer.Clear();
             return;
         }
 
-        WriteUtf8NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer), buffer);
+        WriteUtf8NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer), buffer);
     }
 
-    public static void WriteUtf8FromPointerLength(byte* pointer, int length, Span<byte> buffer)
+    public static void WriteUtf8FromPointerLength(ReadOnlyPtr<byte> pointer, int length, Span<byte> buffer)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         if (length == 0)
@@ -95,22 +66,22 @@ public static unsafe class InlineCStringHelper
             return;
         }
 
-        if (pointer is null)
+        if (pointer.IsNull)
             throw new ArgumentNullException(nameof(pointer));
 
-        WriteUtf8(new ReadOnlySpan<byte>(pointer, length), buffer);
+        WriteUtf8(pointer.AsReadOnlySpan(length), buffer);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void WriteUtf8FromUtf16Pointer(char* pointer, Span<byte> buffer)
+    public static void WriteUtf8FromUtf16Pointer(ReadOnlyPtr<char> pointer, Span<byte> buffer)
     {
-        if (pointer is null)
+        if (pointer.IsNull)
         {
             buffer.Clear();
             return;
         }
 
-        WriteUtf8FromUtf16NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer), buffer);
+        WriteUtf8FromUtf16NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer), buffer);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -211,19 +182,6 @@ public static unsafe class InlineCStringHelper
         WriteUtf8FromUtf16TruncatedNoEmbeddedNull(window[..Utf16StringView.GetLength(window)], buffer);
     }
 
-    private static void WriteUtf8FromUtf16TruncatedNoEmbeddedNull(scoped ReadOnlySpan<char> value, Span<byte> buffer)
-    {
-        var maxByteLength = buffer.Length - 1;
-        if (value.IsEmpty || maxByteLength <= 0)
-        {
-            buffer.Clear();
-            return;
-        }
-
-        _ = System.Text.Unicode.Utf8.FromUtf16(value, buffer[..maxByteLength], out _, out var bytesWritten, replaceInvalidSequences: true);
-        buffer[bytesWritten..].Clear();
-    }
-
     public static void WriteUtf8Truncated(scoped ReadOnlySpan<byte> utf8Value, Span<byte> buffer)
     {
         var maxByteLength = buffer.Length - 1;
@@ -232,33 +190,19 @@ public static unsafe class InlineCStringHelper
         WriteUtf8TruncatedNoEmbeddedNull(window[..Utf8StringView.GetLength(window)], buffer);
     }
 
-    private static void WriteUtf8TruncatedNoEmbeddedNull(scoped ReadOnlySpan<byte> slice, Span<byte> buffer)
-    {
-        var maxByteLength = buffer.Length - 1;
-        if (slice.Length > maxByteLength)
-        {
-            slice = slice[..maxByteLength];
-            if (Rune.DecodeLastFromUtf8(slice, out _, out var incompleteBytes) == OperationStatus.NeedMoreData)
-                slice = slice[..^incompleteBytes];
-        }
-
-        slice.CopyTo(buffer);
-        buffer[slice.Length..].Clear();
-    }
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void WriteUtf8FromPointerTruncated(byte* pointer, Span<byte> buffer)
+    public static void WriteUtf8FromPointerTruncated(ReadOnlyPtr<byte> pointer, Span<byte> buffer)
     {
-        if (pointer is null)
+        if (pointer.IsNull)
         {
             buffer.Clear();
             return;
         }
 
-        WriteUtf8TruncatedNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer), buffer);
+        WriteUtf8TruncatedNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer), buffer);
     }
 
-    public static void WriteUtf8FromPointerLengthTruncated(byte* pointer, int length, Span<byte> buffer)
+    public static void WriteUtf8FromPointerLengthTruncated(ReadOnlyPtr<byte> pointer, int length, Span<byte> buffer)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         if (length == 0)
@@ -267,23 +211,23 @@ public static unsafe class InlineCStringHelper
             return;
         }
 
-        if (pointer is null)
+        if (pointer.IsNull)
             throw new ArgumentNullException(nameof(pointer));
 
-        WriteUtf8Truncated(new ReadOnlySpan<byte>(pointer, length), buffer);
+        WriteUtf8Truncated(pointer.AsReadOnlySpan(length), buffer);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void WriteUtf8FromUtf16PointerTruncated(char* pointer, Span<byte> buffer)
+    public static void WriteUtf8FromUtf16PointerTruncated(ReadOnlyPtr<char> pointer, Span<byte> buffer)
     {
-        if (pointer is null)
+        if (pointer.IsNull)
         {
             buffer.Clear();
             return;
         }
 
         var maxChars = buffer.Length;
-        var span = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer);
+        var span = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer);
         if (span.Length > maxChars)
             span = span[..maxChars];
 
@@ -301,38 +245,9 @@ public static unsafe class InlineCStringHelper
     public static void WriteUtf16(scoped ReadOnlySpan<char> value, Span<char> buffer) =>
         WriteUtf16NoEmbeddedNull(value[..Utf16StringView.GetLength(value)], buffer);
 
-    private static void WriteUtf16NoEmbeddedNull(scoped ReadOnlySpan<char> value, Span<char> buffer)
-    {
-        var maxCharLength = buffer.Length - 1;
-        if ((uint)value.Length > (uint)maxCharLength)
-            ThrowUtf16CapacityExceeded(maxCharLength);
-
-        value.CopyTo(buffer);
-        buffer[value.Length..].Clear();
-    }
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf16FromUtf8(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer) =>
         WriteUtf16FromUtf8NoEmbeddedNull(utf8Value[..Utf8StringView.GetLength(utf8Value)], buffer);
-
-    private static void WriteUtf16FromUtf8NoEmbeddedNull(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer)
-    {
-        var maxCharLength = buffer.Length - 1;
-        if (utf8Value.IsEmpty)
-        {
-            buffer.Clear();
-            return;
-        }
-
-        if (utf8Value.Length <= (long)maxCharLength * 3 &&
-            System.Text.Unicode.Utf8.ToUtf16(utf8Value, buffer[..maxCharLength], out _, out var charsWritten, replaceInvalidSequences: true) == OperationStatus.Done)
-        {
-            buffer[charsWritten..].Clear();
-            return;
-        }
-
-        ThrowUtf16CapacityExceeded(maxCharLength);
-    }
 
     public static void OverwriteUtf16FromUtf8(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer)
     {
@@ -341,18 +256,18 @@ public static unsafe class InlineCStringHelper
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void WriteUtf16FromPointer(char* pointer, Span<char> buffer)
+    public static void WriteUtf16FromPointer(ReadOnlyPtr<char> pointer, Span<char> buffer)
     {
-        if (pointer is null)
+        if (pointer.IsNull)
         {
             buffer.Clear();
             return;
         }
 
-        WriteUtf16NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer), buffer);
+        WriteUtf16NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer), buffer);
     }
 
-    public static void WriteUtf16FromPointerLength(char* pointer, int length, Span<char> buffer)
+    public static void WriteUtf16FromPointerLength(ReadOnlyPtr<char> pointer, int length, Span<char> buffer)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         if (length == 0)
@@ -361,22 +276,22 @@ public static unsafe class InlineCStringHelper
             return;
         }
 
-        if (pointer is null)
+        if (pointer.IsNull)
             throw new ArgumentNullException(nameof(pointer));
 
-        WriteUtf16(new ReadOnlySpan<char>(pointer, length), buffer);
+        WriteUtf16(pointer.AsReadOnlySpan(length), buffer);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void WriteUtf16FromUtf8Pointer(byte* pointer, Span<char> buffer)
+    public static void WriteUtf16FromUtf8Pointer(ReadOnlyPtr<byte> pointer, Span<char> buffer)
     {
-        if (pointer is null)
+        if (pointer.IsNull)
         {
             buffer.Clear();
             return;
         }
 
-        WriteUtf16FromUtf8NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer), buffer);
+        WriteUtf16FromUtf8NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer), buffer);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -473,6 +388,143 @@ public static unsafe class InlineCStringHelper
         WriteUtf16TruncatedNoEmbeddedNull(window[..Utf16StringView.GetLength(window)], buffer);
     }
 
+    public static void WriteUtf16FromUtf8Truncated(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer)
+    {
+        var maxCharLength = buffer.Length - 1;
+        var maxBytes = (long)maxCharLength * 3 + 1;
+        var window = utf8Value.Length > maxBytes ? utf8Value[..(int)maxBytes] : utf8Value;
+        WriteUtf16FromUtf8TruncatedNoEmbeddedNull(window[..Utf8StringView.GetLength(window)], buffer);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void WriteUtf16FromPointerTruncated(ReadOnlyPtr<char> pointer, Span<char> buffer)
+    {
+        if (pointer.IsNull)
+        {
+            buffer.Clear();
+            return;
+        }
+
+        WriteUtf16TruncatedNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer), buffer);
+    }
+
+    public static void WriteUtf16FromPointerLengthTruncated(ReadOnlyPtr<char> pointer, int length, Span<char> buffer)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        if (length == 0)
+        {
+            buffer.Clear();
+            return;
+        }
+
+        if (pointer.IsNull)
+            throw new ArgumentNullException(nameof(pointer));
+
+        WriteUtf16Truncated(pointer.AsReadOnlySpan(length), buffer);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void WriteUtf16FromUtf8PointerTruncated(ReadOnlyPtr<byte> pointer, Span<char> buffer)
+    {
+        if (pointer.IsNull)
+        {
+            buffer.Clear();
+            return;
+        }
+
+        var maxBytes = (long)(buffer.Length - 1) * 3 + 1;
+        var span = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer);
+        if (span.Length > maxBytes)
+            span = span[..(int)maxBytes];
+
+        WriteUtf16FromUtf8TruncatedNoEmbeddedNull(span, buffer);
+    }
+
+    private static void WriteUtf8FromUtf16NoEmbeddedNull(scoped ReadOnlySpan<char> value, Span<byte> buffer)
+    {
+        var maxByteLength = buffer.Length - 1;
+        if (value.IsEmpty)
+        {
+            buffer.Clear();
+            return;
+        }
+
+        if (value.Length <= maxByteLength &&
+            System.Text.Unicode.Utf8.FromUtf16(value, buffer[..maxByteLength], out _, out var bytesWritten, replaceInvalidSequences: true) == OperationStatus.Done)
+        {
+            buffer[bytesWritten..].Clear();
+            return;
+        }
+
+        ThrowUtf8CapacityExceeded(maxByteLength);
+    }
+
+    private static void WriteUtf8NoEmbeddedNull(scoped ReadOnlySpan<byte> utf8Value, Span<byte> buffer)
+    {
+        var maxByteLength = buffer.Length - 1;
+        if ((uint)utf8Value.Length > (uint)maxByteLength)
+            ThrowUtf8CapacityExceeded(maxByteLength);
+
+        utf8Value.CopyTo(buffer);
+        buffer[utf8Value.Length..].Clear();
+    }
+
+    private static void WriteUtf8FromUtf16TruncatedNoEmbeddedNull(scoped ReadOnlySpan<char> value, Span<byte> buffer)
+    {
+        var maxByteLength = buffer.Length - 1;
+        if (value.IsEmpty || maxByteLength <= 0)
+        {
+            buffer.Clear();
+            return;
+        }
+
+        _ = System.Text.Unicode.Utf8.FromUtf16(value, buffer[..maxByteLength], out _, out var bytesWritten, replaceInvalidSequences: true);
+        buffer[bytesWritten..].Clear();
+    }
+
+    private static void WriteUtf8TruncatedNoEmbeddedNull(scoped ReadOnlySpan<byte> slice, Span<byte> buffer)
+    {
+        var maxByteLength = buffer.Length - 1;
+        if (slice.Length > maxByteLength)
+        {
+            slice = slice[..maxByteLength];
+            if (Rune.DecodeLastFromUtf8(slice, out _, out var incompleteBytes) == OperationStatus.NeedMoreData)
+                slice = slice[..^incompleteBytes];
+        }
+
+        slice.CopyTo(buffer);
+        buffer[slice.Length..].Clear();
+    }
+
+    private static void WriteUtf16NoEmbeddedNull(scoped ReadOnlySpan<char> value, Span<char> buffer)
+    {
+        var maxCharLength = buffer.Length - 1;
+        if ((uint)value.Length > (uint)maxCharLength)
+            ThrowUtf16CapacityExceeded(maxCharLength);
+
+        value.CopyTo(buffer);
+        buffer[value.Length..].Clear();
+    }
+
+    private static void WriteUtf16FromUtf8NoEmbeddedNull(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer)
+    {
+        var maxCharLength = buffer.Length - 1;
+        if (utf8Value.IsEmpty)
+        {
+            buffer.Clear();
+            return;
+        }
+
+        if (utf8Value.Length <= (long)maxCharLength * 3 &&
+            System.Text.Unicode.Utf8.ToUtf16(utf8Value, buffer[..maxCharLength], out _, out var charsWritten, replaceInvalidSequences: true) == OperationStatus.Done)
+        {
+            buffer[charsWritten..].Clear();
+            return;
+        }
+
+        ThrowUtf16CapacityExceeded(maxCharLength);
+    }
+
     private static void WriteUtf16TruncatedNoEmbeddedNull(scoped ReadOnlySpan<char> slice, Span<char> buffer)
     {
         var maxCharLength = buffer.Length - 1;
@@ -487,14 +539,6 @@ public static unsafe class InlineCStringHelper
         buffer[slice.Length..].Clear();
     }
 
-    public static void WriteUtf16FromUtf8Truncated(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer)
-    {
-        var maxCharLength = buffer.Length - 1;
-        var maxBytes = (long)maxCharLength * 3 + 1;
-        var window = utf8Value.Length > maxBytes ? utf8Value[..(int)maxBytes] : utf8Value;
-        WriteUtf16FromUtf8TruncatedNoEmbeddedNull(window[..Utf8StringView.GetLength(window)], buffer);
-    }
-
     private static void WriteUtf16FromUtf8TruncatedNoEmbeddedNull(scoped ReadOnlySpan<byte> slice, Span<char> buffer)
     {
         var maxCharLength = buffer.Length - 1;
@@ -506,50 +550,6 @@ public static unsafe class InlineCStringHelper
 
         _ = System.Text.Unicode.Utf8.ToUtf16(slice, buffer[..maxCharLength], out _, out var charsWritten, replaceInvalidSequences: true);
         buffer[charsWritten..].Clear();
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void WriteUtf16FromPointerTruncated(char* pointer, Span<char> buffer)
-    {
-        if (pointer is null)
-        {
-            buffer.Clear();
-            return;
-        }
-
-        WriteUtf16TruncatedNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer), buffer);
-    }
-
-    public static void WriteUtf16FromPointerLengthTruncated(char* pointer, int length, Span<char> buffer)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(length);
-        if (length == 0)
-        {
-            buffer.Clear();
-            return;
-        }
-
-        if (pointer is null)
-            throw new ArgumentNullException(nameof(pointer));
-
-        WriteUtf16Truncated(new ReadOnlySpan<char>(pointer, length), buffer);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void WriteUtf16FromUtf8PointerTruncated(byte* pointer, Span<char> buffer)
-    {
-        if (pointer is null)
-        {
-            buffer.Clear();
-            return;
-        }
-
-        var maxBytes = (long)(buffer.Length - 1) * 3 + 1;
-        var span = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer);
-        if (span.Length > maxBytes)
-            span = span[..(int)maxBytes];
-
-        WriteUtf16FromUtf8TruncatedNoEmbeddedNull(span, buffer);
     }
 
     [DoesNotReturn]

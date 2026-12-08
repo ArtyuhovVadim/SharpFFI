@@ -48,13 +48,14 @@ public static class NativeBuffer
 /// <remarks>
 /// <b>Memory layout (managed owner class + unmanaged <see cref="NativeMemory"/> block):</b>
 /// owns <c>Length * sizeof(T)</c> contiguous unmanaged bytes allocated via <see cref="NativeMemory.Alloc(nuint)"/> (<c>Alignment == 0</c>) or <see cref="NativeMemory.AlignedAlloc"/> (<c>Alignment &gt; 0</c>), automatically matching <see cref="NativeMemory.Free"/> / <see cref="NativeMemory.AlignedFree"/> on disposal or finalization.
+/// Unwrapped projections (<see cref="Pointer"/>, <see cref="AsSpan()"/>, <see cref="AsReadOnlySpan()"/>, <see cref="AsPtrSpan()"/>, <see cref="AsReadOnlyPtrSpan()"/>, <see cref="Slice(int, int)"/>) do not root this instance; keep it alive (e.g. via <see langword="using"/>) while those views are in use.
 /// </remarks>
 [DebuggerDisplay("Length = {Length}, Alignment = {Alignment}, IsDisposed = {IsDisposed}")]
 public sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
 {
+    private readonly nuint _alignment;
     private T* _pointer;
     private int _length;
-    private readonly nuint _alignment;
     private int _disposed;
 
     /// <summary>
@@ -101,6 +102,11 @@ public sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
         _length = length;
         _alignment = alignment;
     }
+
+    /// <summary>
+    /// Finalizes this <see cref="NativeBuffer{T}"/> instance and releases its unmanaged memory if not already disposed.
+    /// </summary>
+    ~NativeBuffer() => ReleaseUnmanagedResources();
 
     /// <summary>
     /// Gets a <see cref="Ptr{T}"/> to the start of the unmanaged buffer (implicitly widens to <see cref="ReadOnlyPtr{T}"/> and <c>T*</c>).
@@ -166,6 +172,48 @@ public sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => ref AsSpan()[index];
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static nuint NormalizeAlignment(nuint alignment)
+    {
+        if (alignment == 0)
+            return 0;
+
+        if (!BitOperations.IsPow2(alignment))
+            ThrowInvalidAlignment();
+
+        var minPosixAlignment = (nuint)sizeof(nint);
+        return alignment < minPosixAlignment ? minPosixAlignment : alignment;
+    }
+
+    private static T* AllocRaw(int length, nuint effectiveAlignment, bool zeroed)
+    {
+        if (length == 0)
+            return null;
+
+        var byteCount = checked((nuint)length * (nuint)sizeof(T));
+        if (effectiveAlignment == 0)
+            return (T*)(zeroed ? NativeMemory.AllocZeroed(byteCount) : NativeMemory.Alloc(byteCount));
+
+        var pointer = (T*)NativeMemory.AlignedAlloc(byteCount, effectiveAlignment);
+        if (zeroed)
+            NativeMemory.Clear(pointer, byteCount);
+
+        return pointer;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void FreeRaw(T* pointer, nuint effectiveAlignment)
+    {
+        if (effectiveAlignment == 0)
+            NativeMemory.Free(pointer);
+        else
+            NativeMemory.AlignedFree(pointer);
+    }
+
+    [DoesNotReturn]
+    private static void ThrowInvalidAlignment() =>
+        throw new ArgumentException("Alignment must be zero or a positive power of two.", "alignment");
 
     /// <summary>
     /// Resizes the underlying unmanaged memory block to <paramref name="newLength"/> elements, preserving existing elements up to <c>min(Length, newLength)</c> and honoring <see cref="Alignment"/>.
@@ -316,6 +364,46 @@ public sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
     public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(int start, int length) => AsReadOnlyPtrSpan().Slice(start, length);
 
     /// <summary>
+    /// Forms a mutable <see cref="Span{T}"/> slice starting at <paramref name="start"/> to the end of the buffer.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <returns>A mutable <see cref="Span{T}"/> over <c>[start..Length)</c>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Span<T> Slice(int start) => AsSpan()[start..];
+
+    /// <summary>
+    /// Forms a mutable <see cref="Span{T}"/> slice of <paramref name="length"/> elements starting at <paramref name="start"/>.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <param name="length">The number of elements in the slice.</param>
+    /// <returns>A mutable <see cref="Span{T}"/> over <c>[start .. start + length)</c>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Span<T> Slice(int start, int length) => AsSpan().Slice(start, length);
+
+    /// <summary>
+    /// Copies the elements of this buffer into <paramref name="destination"/>.
+    /// </summary>
+    /// <param name="destination">The destination span.</param>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> is shorter than <see cref="Length"/>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void CopyTo(scoped Span<T> destination) => AsReadOnlySpan().CopyTo(destination);
+
+    /// <summary>
+    /// Attempts to copy the elements of this buffer into <paramref name="destination"/>.
+    /// </summary>
+    /// <param name="destination">The destination span.</param>
+    /// <returns><see langword="true"/> if copying succeeded; <see langword="false"/> if <paramref name="destination"/> is shorter than <see cref="Length"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryCopyTo(scoped Span<T> destination) => AsReadOnlySpan().TryCopyTo(destination);
+
+    /// <summary>
+    /// Copies the elements of this buffer into a new managed array.
+    /// </summary>
+    /// <returns>A new managed array containing a copy of the elements.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public T[] ToArray() => AsReadOnlySpan().ToArray();
+
+    /// <summary>
     /// Returns a reference to the first element for custom <see langword="fixed"/> statements.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -337,11 +425,6 @@ public sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
         GC.SuppressFinalize(this);
     }
 
-    /// <summary>
-    /// Finalizes this <see cref="NativeBuffer{T}"/> instance and releases its unmanaged memory if not already disposed.
-    /// </summary>
-    ~NativeBuffer() => ReleaseUnmanagedResources();
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void ReleaseUnmanagedResources()
     {
@@ -355,46 +438,4 @@ public sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
         if (pointer is not null)
             FreeRaw(pointer, _alignment);
     }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static nuint NormalizeAlignment(nuint alignment)
-    {
-        if (alignment == 0)
-            return 0;
-
-        if (!BitOperations.IsPow2(alignment))
-            ThrowInvalidAlignment();
-
-        var minPosixAlignment = (nuint)sizeof(nint);
-        return alignment < minPosixAlignment ? minPosixAlignment : alignment;
-    }
-
-    private static T* AllocRaw(int length, nuint effectiveAlignment, bool zeroed)
-    {
-        if (length == 0)
-            return null;
-
-        var byteCount = checked((nuint)length * (nuint)sizeof(T));
-        if (effectiveAlignment == 0)
-            return (T*)(zeroed ? NativeMemory.AllocZeroed(byteCount) : NativeMemory.Alloc(byteCount));
-
-        var pointer = (T*)NativeMemory.AlignedAlloc(byteCount, effectiveAlignment);
-        if (zeroed)
-            NativeMemory.Clear(pointer, byteCount);
-
-        return pointer;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void FreeRaw(T* pointer, nuint effectiveAlignment)
-    {
-        if (effectiveAlignment == 0)
-            NativeMemory.Free(pointer);
-        else
-            NativeMemory.AlignedFree(pointer);
-    }
-
-    [DoesNotReturn]
-    private static void ThrowInvalidAlignment() =>
-        throw new ArgumentException("Alignment must be zero or a positive power of two.", "alignment");
 }

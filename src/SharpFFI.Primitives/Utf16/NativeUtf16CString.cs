@@ -18,6 +18,7 @@ namespace SharpFFI.Primitives.Utf16;
 /// <b>Memory layout (managed owner class + unmanaged <see cref="NativeMemory"/> buffer):</b>
 /// owns <c>(Length + 1) * sizeof(char)</c> unmanaged bytes (<c>[0..Length)</c> UTF-16 code units + <c>[Length] == '\0'</c>).
 /// Marshals via <see cref="NativeUtf16CStringMarshaller"/> directly as <see cref="Pointer"/> (<c>const char16_t*</c> / <c>LPCWSTR</c>) with zero copying and <see cref="GC.KeepAlive"/> lifetime protection.
+/// Unwrapped projections (<see cref="Pointer"/>, <see cref="AsReadOnlySpan"/>, <see cref="AsReadOnlyView"/>, <see cref="AsReadOnlyPtrSpan"/>) do not root this instance; keep it alive (e.g. via <see langword="using"/>) while those views are in use.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [NativeMarshalling(typeof(NativeUtf16CStringMarshaller))]
@@ -63,17 +64,6 @@ public sealed unsafe class NativeUtf16CString :
         return FromUtf16SpanNoEmbeddedNull(value);
     }
 
-    private static NativeUtf16CString FromUtf16SpanNoEmbeddedNull(ReadOnlySpan<char> value)
-    {
-        var length = value.Length;
-        var pointer = (char*)NativeMemory.Alloc((nuint)((length + 1) * sizeof(char)));
-        var result = new NativeUtf16CString(pointer, length);
-
-        value.CopyTo(result.Span);
-        pointer[length] = '\0';
-        return result;
-    }
-
     /// <summary>
     /// Creates a new <see cref="NativeUtf16CString"/> by decoding a UTF-8 byte span into native UTF-16 memory.
     /// If the span contains embedded null bytes, it is truncated at the first null byte.
@@ -89,19 +79,6 @@ public sealed unsafe class NativeUtf16CString :
         return FromUtf8SpanNoEmbeddedNull(value);
     }
 
-    private static NativeUtf16CString FromUtf8SpanNoEmbeddedNull(ReadOnlySpan<byte> value)
-    {
-        var charCount = Utf8TranscodeHelper.GetUtf16CharCount(value);
-        var pointer = (char*)NativeMemory.Alloc((nuint)((charCount + 1) * sizeof(char)));
-        var result = new NativeUtf16CString(pointer, charCount);
-
-        if (charCount > 0)
-            _ = System.Text.Unicode.Utf8.ToUtf16(value, result.Span, out _, out _, replaceInvalidSequences: true);
-
-        pointer[charCount] = '\0';
-        return result;
-    }
-
     /// <summary>
     /// Creates a new <see cref="NativeUtf16CString"/> by copying <paramref name="length"/> UTF-16 characters from the specified pointer.
     /// </summary>
@@ -109,17 +86,17 @@ public sealed unsafe class NativeUtf16CString :
     /// <param name="length">The number of characters to copy.</param>
     /// <returns>A new <see cref="NativeUtf16CString"/> containing the null-terminated UTF-16 characters.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
-    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is <see langword="null"/> and <paramref name="length"/> is greater than 0.</exception>
-    public static NativeUtf16CString FromPointerLength(char* pointer, int length)
+    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null and <paramref name="length"/> is greater than 0.</exception>
+    public static NativeUtf16CString FromPointerLength(ReadOnlyPtr<char> pointer, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         if (length == 0)
             return FromUtf16Span(default);
 
-        if (pointer is null)
+        if (pointer.IsNull)
             throw new ArgumentNullException(nameof(pointer));
 
-        return FromUtf16Span(new ReadOnlySpan<char>(pointer, length));
+        return FromUtf16Span(pointer.AsReadOnlySpan(length));
     }
 
     /// <summary>
@@ -129,16 +106,17 @@ public sealed unsafe class NativeUtf16CString :
     /// <param name="length">The number of characters to copy.</param>
     /// <returns>A new <see cref="NativeUtf16CString"/> containing the null-terminated UTF-16 characters.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static NativeUtf16CString FromPointerLength(nint pointer, int length) => FromPointerLength((char*)pointer, length);
+    public static NativeUtf16CString FromPointerLength(nint pointer, int length) =>
+        FromPointerLength(ReadOnlyPtr<char>.FromPointer(pointer), length);
 
     /// <summary>
-    /// Creates a new <see cref="NativeUtf16CString"/> by copying a null-terminated UTF-16 pointer (treats <see langword="null"/> as empty).
+    /// Creates a new <see cref="NativeUtf16CString"/> by copying a null-terminated UTF-16 pointer (treats null as empty).
     /// </summary>
     /// <param name="pointer">The pointer to the null-terminated UTF-16 string.</param>
     /// <returns>A new <see cref="NativeUtf16CString"/> containing the null-terminated UTF-16 characters.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static NativeUtf16CString FromPointer(char* pointer) =>
-        pointer is null ? FromUtf16SpanNoEmbeddedNull(default) : FromUtf16SpanNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer));
+    public static NativeUtf16CString FromPointer(ReadOnlyPtr<char> pointer) =>
+        pointer.IsNull ? FromUtf16SpanNoEmbeddedNull(default) : FromUtf16SpanNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer));
 
     /// <summary>
     /// Creates a new <see cref="NativeUtf16CString"/> by copying a null-terminated UTF-16 unmanaged integer pointer (treats <c>0</c> as empty).
@@ -146,7 +124,8 @@ public sealed unsafe class NativeUtf16CString :
     /// <param name="pointer">The pointer to the null-terminated UTF-16 string.</param>
     /// <returns>A new <see cref="NativeUtf16CString"/> containing the null-terminated UTF-16 characters.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static NativeUtf16CString FromPointer(nint pointer) => FromPointer((char*)pointer);
+    public static NativeUtf16CString FromPointer(nint pointer) =>
+        FromPointer(ReadOnlyPtr<char>.FromPointer(pointer));
 
     /// <summary>
     /// Creates a new <see cref="NativeUtf16CString"/> by copying a <see cref="Utf16CString"/> into native memory.
@@ -171,17 +150,17 @@ public sealed unsafe class NativeUtf16CString :
     /// <param name="length">The number of UTF-8 bytes to decode.</param>
     /// <returns>A new <see cref="NativeUtf16CString"/> containing the null-terminated UTF-16 characters.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
-    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is <see langword="null"/> and <paramref name="length"/> is greater than 0.</exception>
-    public static NativeUtf16CString FromUtf8PointerLength(byte* pointer, int length)
+    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null and <paramref name="length"/> is greater than 0.</exception>
+    public static NativeUtf16CString FromUtf8PointerLength(ReadOnlyPtr<byte> pointer, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         if (length == 0)
             return FromUtf8Span(default);
 
-        if (pointer is null)
+        if (pointer.IsNull)
             throw new ArgumentNullException(nameof(pointer));
 
-        return FromUtf8Span(new ReadOnlySpan<byte>(pointer, length));
+        return FromUtf8Span(pointer.AsReadOnlySpan(length));
     }
 
     /// <summary>
@@ -191,16 +170,17 @@ public sealed unsafe class NativeUtf16CString :
     /// <param name="length">The number of UTF-8 bytes to decode.</param>
     /// <returns>A new <see cref="NativeUtf16CString"/> containing the null-terminated UTF-16 characters.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static NativeUtf16CString FromUtf8PointerLength(nint pointer, int length) => FromUtf8PointerLength((byte*)pointer, length);
+    public static NativeUtf16CString FromUtf8PointerLength(nint pointer, int length) =>
+        FromUtf8PointerLength(ReadOnlyPtr<byte>.FromPointer(pointer), length);
 
     /// <summary>
-    /// Creates a new <see cref="NativeUtf16CString"/> by decoding a null-terminated UTF-8 pointer (treats <see langword="null"/> as empty).
+    /// Creates a new <see cref="NativeUtf16CString"/> by decoding a null-terminated UTF-8 pointer (treats null as empty).
     /// </summary>
     /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
     /// <returns>A new <see cref="NativeUtf16CString"/> containing the null-terminated UTF-16 characters.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static NativeUtf16CString FromUtf8Pointer(byte* pointer) =>
-        pointer is null ? FromUtf8SpanNoEmbeddedNull(default) : FromUtf8SpanNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer));
+    public static NativeUtf16CString FromUtf8Pointer(ReadOnlyPtr<byte> pointer) =>
+        pointer.IsNull ? FromUtf8SpanNoEmbeddedNull(default) : FromUtf8SpanNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer));
 
     /// <summary>
     /// Creates a new <see cref="NativeUtf16CString"/> by decoding a null-terminated UTF-8 unmanaged integer pointer (treats <c>0</c> as empty).
@@ -208,7 +188,8 @@ public sealed unsafe class NativeUtf16CString :
     /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
     /// <returns>A new <see cref="NativeUtf16CString"/> containing the null-terminated UTF-16 characters.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static NativeUtf16CString FromUtf8Pointer(nint pointer) => FromUtf8Pointer((byte*)pointer);
+    public static NativeUtf16CString FromUtf8Pointer(nint pointer) =>
+        FromUtf8Pointer(ReadOnlyPtr<byte>.FromPointer(pointer));
 
     /// <summary>
     /// Creates a new <see cref="NativeUtf16CString"/> by decoding a <see cref="Utf8CString"/> into native UTF-16 memory.
@@ -225,6 +206,72 @@ public sealed unsafe class NativeUtf16CString :
     /// <returns>A new <see cref="NativeUtf16CString"/> containing the null-terminated UTF-16 characters.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static NativeUtf16CString FromUtf8CString(ReadOnlyUtf8CString value) => FromUtf8Pointer(value.Pointer);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private NativeUtf16CString(char* pointer, int length)
+    {
+        _pointer = pointer;
+        _length = length;
+    }
+
+    /// <summary>
+    /// Finalizes an instance of the <see cref="NativeUtf16CString"/> class.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    ~NativeUtf16CString() => ReleaseUnmanagedResources();
+
+    /// <summary>
+    /// Gets the typed read-only pointer to the null-terminated UTF-16 character buffer, or <see cref="ReadOnlyPtr{T}.Null"/> if this instance has been disposed.
+    /// </summary>
+    public ReadOnlyPtr<char> Pointer
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => new(_pointer);
+    }
+
+    /// <summary>
+    /// Gets the number of UTF-16 characters in this string, excluding the null terminator.
+    /// </summary>
+    public int Length
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _length;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether this string is empty (<see cref="Length"/> is 0).
+    /// </summary>
+    public bool IsEmpty
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _length == 0;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the underlying unmanaged memory has been released.
+    /// </summary>
+    public bool IsDisposed
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _pointer is null;
+    }
+
+    private Span<char> Span
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => new(_pointer, _length);
+    }
+
+    /// <summary>
+    /// Gets a read-only reference to the UTF-16 character at the specified index.
+    /// </summary>
+    /// <param name="index">The zero-based index of the character to retrieve.</param>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is negative or greater than or equal to <see cref="Length"/>.</exception>
+    public ref readonly char this[int index]
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => ref Span[index];
+    }
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -268,64 +315,40 @@ public sealed unsafe class NativeUtf16CString :
         return true;
     }
 
+    private static NativeUtf16CString FromUtf16SpanNoEmbeddedNull(ReadOnlySpan<char> value)
+    {
+        var length = value.Length;
+        var pointer = (char*)NativeMemory.Alloc((nuint)((length + 1) * sizeof(char)));
+        var result = new NativeUtf16CString(pointer, length);
+
+        value.CopyTo(result.Span);
+        pointer[length] = '\0';
+        return result;
+    }
+
+    private static NativeUtf16CString FromUtf8SpanNoEmbeddedNull(ReadOnlySpan<byte> value)
+    {
+        var charCount = Utf8TranscodeHelper.GetUtf16CharCount(value);
+        var pointer = (char*)NativeMemory.Alloc((nuint)((charCount + 1) * sizeof(char)));
+        var result = new NativeUtf16CString(pointer, charCount);
+
+        if (charCount > 0)
+            _ = System.Text.Unicode.Utf8.ToUtf16(value, result.Span, out _, out _, replaceInvalidSequences: true);
+
+        pointer[charCount] = '\0';
+        return result;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private NativeUtf16CString(char* pointer, int length)
+    private static int Compare(NativeUtf16CString? left, NativeUtf16CString? right)
     {
-        _pointer = pointer;
-        _length = length;
-    }
-
-    private Span<char> Span
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => new(_pointer, _length);
-    }
-
-    /// <summary>
-    /// Gets a read-only reference to the UTF-16 character at the specified index.
-    /// </summary>
-    /// <param name="index">The zero-based index of the character to retrieve.</param>
-    /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is negative or greater than or equal to <see cref="Length"/>.</exception>
-    public ref readonly char this[int index]
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => ref Span[index];
-    }
-
-    /// <summary>
-    /// Gets the raw pointer to the null-terminated UTF-16 character buffer, or <see langword="null"/> if this instance has been disposed.
-    /// </summary>
-    public char* Pointer
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _pointer;
-    }
-
-    /// <summary>
-    /// Gets a value indicating whether the underlying unmanaged memory has been released.
-    /// </summary>
-    public bool IsDisposed
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _pointer is null;
-    }
-
-    /// <summary>
-    /// Gets the number of UTF-16 characters in this string, excluding the null terminator.
-    /// </summary>
-    public int Length
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _length;
-    }
-
-    /// <summary>
-    /// Gets a value indicating whether this string is empty (<see cref="Length"/> is 0).
-    /// </summary>
-    public bool IsEmpty
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => Length == 0;
+        if (ReferenceEquals(left, right)) return 0;
+        if (left is null) return -1;
+        if (right is null) return 1;
+        if (left._pointer == right._pointer) return 0;
+        if (left._pointer is null) return -1;
+        if (right._pointer is null) return 1;
+        return left.AsReadOnlyView().CompareTo(right.AsReadOnlyView());
     }
 
     /// <summary>
@@ -338,13 +361,7 @@ public sealed unsafe class NativeUtf16CString :
     /// Returns a <see cref="ReadOnlyUtf16StringView"/> representing the content of this string (excluding the null terminator).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyUtf16StringView AsReadOnlyView() => ReadOnlyUtf16StringView.FromPointerLength(_pointer, _length);
-
-    /// <summary>
-    /// Returns this string's underlying address as a <see cref="ReadOnlyPtr{T}"/> of <see cref="char"/>.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyPtr<char> AsReadOnlyPtr() => new(_pointer);
+    public ReadOnlyUtf16StringView AsReadOnlyView() => ReadOnlyUtf16StringView.FromPointerLength(new ReadOnlyPtr<char>(_pointer), _length);
 
     /// <summary>
     /// Projects the UTF-16 payload characters (excluding the null terminator) as a blittable <see cref="ReadOnlyPtrSpan{T}"/> valid while this instance remains alive and undisposed.
@@ -373,14 +390,6 @@ public sealed unsafe class NativeUtf16CString :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Utf16CharEnumerator EnumerateChars() => AsReadOnlyView().EnumerateChars();
 
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override bool Equals(object? obj) => obj is NativeUtf16CString other && Equals(other);
-
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override int GetHashCode() => _pointer is null ? 0 : Utf16StringView.GetHashCode(Span);
-
     /// <summary>
     /// Determines whether this instance and another <see cref="NativeUtf16CString"/> have the same character content.
     /// </summary>
@@ -395,6 +404,14 @@ public sealed unsafe class NativeUtf16CString :
         if (_pointer is null || other._pointer is null) return false;
         return AsReadOnlyView().Equals(other.AsReadOnlyView());
     }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public override bool Equals(object? obj) => obj is NativeUtf16CString other && Equals(other);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public override int GetHashCode() => _pointer is null ? 0 : Utf16StringView.GetHashCode(Span);
 
     /// <summary>
     /// Compares this instance lexicographically with another <see cref="NativeUtf16CString"/>.
@@ -412,18 +429,6 @@ public sealed unsafe class NativeUtf16CString :
         return obj is NativeUtf16CString other ? CompareTo(other) : throw new ArgumentException($"Object must be of type {nameof(NativeUtf16CString)}", nameof(obj));
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int Compare(NativeUtf16CString? left, NativeUtf16CString? right)
-    {
-        if (ReferenceEquals(left, right)) return 0;
-        if (left is null) return -1;
-        if (right is null) return 1;
-        if (left._pointer == right._pointer) return 0;
-        if (left._pointer is null) return -1;
-        if (right._pointer is null) return 1;
-        return left.AsReadOnlyView().CompareTo(right.AsReadOnlyView());
-    }
-
     /// <summary>
     /// Encodes this UTF-16 string into a new managed <see cref="Utf8String"/>.
     /// </summary>
@@ -438,10 +443,6 @@ public sealed unsafe class NativeUtf16CString :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public override string ToString() => IsEmpty ? string.Empty : Span.ToString();
 
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
-
     /// <summary>
     /// Attempts to copy the UTF-16 characters of this string (excluding the null terminator) into the destination character span.
     /// </summary>
@@ -450,10 +451,6 @@ public sealed unsafe class NativeUtf16CString :
     /// <returns><see langword="true"/> if the string fit into <paramref name="destination"/>; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryFormat(Span<char> destination, out int charsWritten) => AsReadOnlyView().TryFormat(destination, out charsWritten);
-
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(destination, out charsWritten);
 
     /// <summary>
     /// Attempts to encode and format this UTF-16 string as UTF-8 bytes into the destination byte span.
@@ -464,9 +461,35 @@ public sealed unsafe class NativeUtf16CString :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten) => AsReadOnlyView().TryFormat(utf8Destination, out bytesWritten);
 
+    /// <summary>
+    /// Releases the unmanaged memory allocated for this string.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Dispose()
+    {
+        ReleaseUnmanagedResources();
+        GC.SuppressFinalize(this);
+    }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(destination, out charsWritten);
+
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     bool IUtf8SpanFormattable.TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(utf8Destination, out bytesWritten);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void ReleaseUnmanagedResources()
+    {
+        NativeMemory.Free(_pointer);
+        _pointer = null;
+        _length = 0;
+    }
 
     /// <summary>
     /// Determines whether two <see cref="NativeUtf16CString"/> instances have the same character content.
@@ -513,29 +536,6 @@ public sealed unsafe class NativeUtf16CString :
     /// Implicitly converts a <see cref="NativeUtf16CString"/> to an unmanaged <see cref="ReadOnlyUtf16CString"/> pointer wrapper.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static implicit operator ReadOnlyUtf16CString(NativeUtf16CString? str) => str is null ? ReadOnlyUtf16CString.Null : ReadOnlyUtf16CString.FromPointer(str._pointer);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ReleaseUnmanagedResources()
-    {
-        NativeMemory.Free(_pointer);
-        _pointer = null;
-        _length = 0;
-    }
-
-    /// <summary>
-    /// Releases the unmanaged memory allocated for this string.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Dispose()
-    {
-        ReleaseUnmanagedResources();
-        GC.SuppressFinalize(this);
-    }
-
-    /// <summary>
-    /// Finalizes an instance of the <see cref="NativeUtf16CString"/> class.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    ~NativeUtf16CString() => ReleaseUnmanagedResources();
+    public static implicit operator ReadOnlyUtf16CString(NativeUtf16CString? str) =>
+        str is null ? ReadOnlyUtf16CString.Null : ReadOnlyUtf16CString.FromPointer(new ReadOnlyPtr<char>(str._pointer));
 }

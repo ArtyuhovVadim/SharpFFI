@@ -22,14 +22,6 @@ internal static class Utf8ComparisonHelper
     private const int MaxUtf8ContinuationBytes = 3;
     private const int MaxUtf8BytesPerUtf16Char = 3;
 
-    private enum UnicodeCheckKind : byte
-    {
-        Equals,
-        CompareTo,
-        StartsWith,
-        EndsWith
-    }
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool Equals(ReadOnlySpan<byte> span, ReadOnlySpan<byte> other, StringComparison comparisonType)
     {
@@ -515,4 +507,12 @@ internal static class Utf8ComparisonHelper
     [DoesNotReturn]
     private static void ThrowInvalidStringComparison(StringComparison comparisonType)
         => throw new ArgumentException("The string comparison type passed in is currently not supported.", nameof(comparisonType));
+
+    private enum UnicodeCheckKind : byte
+    {
+        Equals,
+        CompareTo,
+        StartsWith,
+        EndsWith
+    }
 }

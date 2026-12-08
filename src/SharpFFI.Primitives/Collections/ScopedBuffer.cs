@@ -8,38 +8,6 @@ using System.Runtime.InteropServices;
 namespace SharpFFI.Primitives.Collections;
 
 /// <summary>
-/// Provides factory methods with generic type inference for creating <see cref="ScopedBuffer{T}"/> instances.
-/// </summary>
-public static class ScopedBuffer
-{
-    /// <summary>
-    /// Creates a <see cref="ScopedBuffer{T}"/> of <paramref name="length"/> elements, using <paramref name="pinnedBuffer"/> when sufficient or falling back to <see cref="NativeMemory"/>.
-    /// </summary>
-    /// <typeparam name="T">The unmanaged element type.</typeparam>
-    /// <param name="length">The required number of elements (must be non-negative).</param>
-    /// <param name="pinnedBuffer">An optional caller-supplied <c>stackalloc</c> or pinned buffer.</param>
-    /// <param name="clear"><see langword="true"/> to zero-initialize the allocated elements; <see langword="false"/> (the default) to leave them uninitialized for maximum throughput.</param>
-    /// <returns>A <see cref="ScopedBuffer{T}"/> of <paramref name="length"/> elements.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
-    /// <exception cref="OverflowException"><c>length * sizeof(T)</c> overflows <see cref="nuint"/>.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ScopedBuffer<T> Create<T>(int length, Span<T> pinnedBuffer = default, bool clear = false)
-        where T : unmanaged => ScopedBuffer<T>.Create(length, pinnedBuffer, clear);
-
-    /// <summary>
-    /// Creates a <see cref="ScopedBuffer{T}"/> containing a copy of <paramref name="source"/>, using <paramref name="pinnedBuffer"/> when sufficient or falling back to <see cref="NativeMemory"/>.
-    /// </summary>
-    /// <typeparam name="T">The unmanaged element type.</typeparam>
-    /// <param name="source">The source elements to copy.</param>
-    /// <param name="pinnedBuffer">An optional caller-supplied <c>stackalloc</c> or pinned buffer.</param>
-    /// <returns>A <see cref="ScopedBuffer{T}"/> holding a copy of <paramref name="source"/>.</returns>
-    /// <exception cref="OverflowException"><c>source.Length * sizeof(T)</c> overflows <see cref="nuint"/>.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ScopedBuffer<T> FromSpan<T>(scoped ReadOnlySpan<T> source, Span<T> pinnedBuffer = default)
-        where T : unmanaged => ScopedBuffer<T>.FromSpan(source, pinnedBuffer);
-}
-
-/// <summary>
 /// Represents a zero-GC-allocation, stack-only buffer of <typeparamref name="T"/> elements backed by a caller-supplied <c>stackalloc</c>/pinned span with automatic fallback to <see cref="NativeMemory"/>.
 /// </summary>
 /// <typeparam name="T">The unmanaged element type.</typeparam>
@@ -104,6 +72,22 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
         var buffer = Create(source.Length, pinnedBuffer, clear: false);
         source.CopyTo(buffer.AsSpan());
         return buffer;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static ScopedBuffer<T> WrapPinned(Span<T> pinnedBuffer, int length)
+    {
+        Debug.Assert((uint)length <= (uint)pinnedBuffer.Length);
+        return new ScopedBuffer<T>((T*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(pinnedBuffer)), length, heapAllocated: false);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static ScopedBuffer<T> AllocateNative(int length, bool clear = false)
+    {
+        Debug.Assert(length > 0);
+        var byteCount = checked((nuint)length * (nuint)sizeof(T));
+        var pointer = (T*)(clear ? NativeMemory.AllocZeroed(byteCount) : NativeMemory.Alloc(byteCount));
+        return new ScopedBuffer<T>(pointer, length, heapAllocated: true);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -268,6 +252,46 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
     public readonly ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(int start, int length) => AsReadOnlyPtrSpan().Slice(start, length);
 
     /// <summary>
+    /// Forms a mutable <see cref="Span{T}"/> slice starting at <paramref name="start"/> to the end of the buffer.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <returns>A mutable <see cref="Span{T}"/> over <c>[start..Length)</c>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly Span<T> Slice(int start) => AsSpan()[start..];
+
+    /// <summary>
+    /// Forms a mutable <see cref="Span{T}"/> slice of <paramref name="length"/> elements starting at <paramref name="start"/>.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <param name="length">The number of elements in the slice.</param>
+    /// <returns>A mutable <see cref="Span{T}"/> over <c>[start .. start + length)</c>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly Span<T> Slice(int start, int length) => AsSpan().Slice(start, length);
+
+    /// <summary>
+    /// Copies the elements of this buffer into <paramref name="destination"/>.
+    /// </summary>
+    /// <param name="destination">The destination span.</param>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> is shorter than <see cref="Length"/>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly void CopyTo(scoped Span<T> destination) => AsReadOnlySpan().CopyTo(destination);
+
+    /// <summary>
+    /// Attempts to copy the elements of this buffer into <paramref name="destination"/>.
+    /// </summary>
+    /// <param name="destination">The destination span.</param>
+    /// <returns><see langword="true"/> if copying succeeded; <see langword="false"/> if <paramref name="destination"/> is shorter than <see cref="Length"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly bool TryCopyTo(scoped Span<T> destination) => AsReadOnlySpan().TryCopyTo(destination);
+
+    /// <summary>
+    /// Copies the elements of this buffer into a new managed array.
+    /// </summary>
+    /// <returns>A new managed array containing a copy of the elements.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly T[] ToArray() => AsReadOnlySpan().ToArray();
+
+    /// <summary>
     /// Returns a reference to the first element for custom <see langword="fixed"/> statements.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -289,6 +313,22 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
     [EditorBrowsable(EditorBrowsableState.Never)]
     [Obsolete("GetHashCode() on ref struct is not supported.", true)]
     public readonly override int GetHashCode() => throw new NotSupportedException();
+
+    /// <summary>
+    /// Releases fallback unmanaged memory if allocated and resets this instance to <see cref="Empty"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Dispose()
+    {
+        if (_heapAllocated)
+        {
+            NativeMemory.Free(_pointer);
+            _heapAllocated = false;
+        }
+
+        _pointer = null;
+        _length = 0;
+    }
 
     /// <summary>
     /// Implicitly projects this buffer to its stable mutable <see cref="Ptr{T}"/>.
@@ -313,36 +353,36 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static implicit operator ReadOnlySpan<T>(ScopedBuffer<T> buffer) => new(buffer._pointer, buffer._length);
+}
+
+/// <summary>
+/// Provides factory methods with generic type inference for creating <see cref="ScopedBuffer{T}"/> instances.
+/// </summary>
+public static class ScopedBuffer
+{
+    /// <summary>
+    /// Creates a <see cref="ScopedBuffer{T}"/> of <paramref name="length"/> elements, using <paramref name="pinnedBuffer"/> when sufficient or falling back to <see cref="NativeMemory"/>.
+    /// </summary>
+    /// <typeparam name="T">The unmanaged element type.</typeparam>
+    /// <param name="length">The required number of elements (must be non-negative).</param>
+    /// <param name="pinnedBuffer">An optional caller-supplied <c>stackalloc</c> or pinned buffer.</param>
+    /// <param name="clear"><see langword="true"/> to zero-initialize the allocated elements; <see langword="false"/> (the default) to leave them uninitialized for maximum throughput.</param>
+    /// <returns>A <see cref="ScopedBuffer{T}"/> of <paramref name="length"/> elements.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
+    /// <exception cref="OverflowException"><c>length * sizeof(T)</c> overflows <see cref="nuint"/>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ScopedBuffer<T> Create<T>(int length, Span<T> pinnedBuffer = default, bool clear = false)
+        where T : unmanaged => ScopedBuffer<T>.Create(length, pinnedBuffer, clear);
 
     /// <summary>
-    /// Releases fallback unmanaged memory if allocated and resets this instance to <see cref="Empty"/>.
+    /// Creates a <see cref="ScopedBuffer{T}"/> containing a copy of <paramref name="source"/>, using <paramref name="pinnedBuffer"/> when sufficient or falling back to <see cref="NativeMemory"/>.
     /// </summary>
+    /// <typeparam name="T">The unmanaged element type.</typeparam>
+    /// <param name="source">The source elements to copy.</param>
+    /// <param name="pinnedBuffer">An optional caller-supplied <c>stackalloc</c> or pinned buffer.</param>
+    /// <returns>A <see cref="ScopedBuffer{T}"/> holding a copy of <paramref name="source"/>.</returns>
+    /// <exception cref="OverflowException"><c>source.Length * sizeof(T)</c> overflows <see cref="nuint"/>.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Dispose()
-    {
-        if (_heapAllocated)
-        {
-            NativeMemory.Free(_pointer);
-            _heapAllocated = false;
-        }
-
-        _pointer = null;
-        _length = 0;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static ScopedBuffer<T> WrapPinned(Span<T> pinnedBuffer, int length)
-    {
-        Debug.Assert((uint)length <= (uint)pinnedBuffer.Length);
-        return new ScopedBuffer<T>((T*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(pinnedBuffer)), length, heapAllocated: false);
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static ScopedBuffer<T> AllocateNative(int length, bool clear = false)
-    {
-        Debug.Assert(length > 0);
-        var byteCount = checked((nuint)length * (nuint)sizeof(T));
-        var pointer = (T*)(clear ? NativeMemory.AllocZeroed(byteCount) : NativeMemory.Alloc(byteCount));
-        return new ScopedBuffer<T>(pointer, length, heapAllocated: true);
-    }
+    public static ScopedBuffer<T> FromSpan<T>(scoped ReadOnlySpan<T> source, Span<T> pinnedBuffer = default)
+        where T : unmanaged => ScopedBuffer<T>.FromSpan(source, pinnedBuffer);
 }
