@@ -53,8 +53,6 @@ public static partial class PtrTests
 
         Assert.True(nullMut.IsNull);
         Assert.True(nullRo.IsNull);
-        Assert.Equal(0, nullMut.Address);
-        Assert.Equal(0, nullRo.Address);
         Assert.True(!nullMut);
         Assert.True(!nullRo);
         Assert.Equal(0, nullMut ? 1 : 0);
@@ -91,9 +89,8 @@ public static partial class PtrTests
 
             Vec3* unwrapped = basePtr;
             Assert.True(unwrapped == rawBase);
-            Assert.True(basePtr.ToPointer() == rawBase);
-            Assert.True(inferredRo.ToPointer() == rawBase);
-            Assert.Equal((nint)rawBase, basePtr.Address);
+            Assert.True(basePtr.Pointer == rawBase);
+            Assert.True(inferredRo.Pointer == rawBase);
 
             // Safe code helper consumes Ptr<T> and ReadOnlyPtr<T> inside generic InlineList & Dictionary without unsafe
             ExerciseSafeGenericContainersAndMutation(basePtr, storage.Length);
@@ -106,9 +103,14 @@ public static partial class PtrTests
             var p2Alt = 2 + basePtr;
             var p2Nint = basePtr + (nint)2;
             var p2NintAlt = (nint)2 + basePtr;
+            var p2Nuint = basePtr + (nuint)2;
+            var p2NuintAlt = (nuint)2 + basePtr;
             Assert.Equal(p2, p2Alt);
             Assert.Equal(p2, p2Nint);
             Assert.Equal(p2, p2NintAlt);
+            Assert.Equal(p2, p2Nuint);
+            Assert.Equal(p2, p2NuintAlt);
+            Assert.Equal(basePtr, p2 - (nuint)2);
             Assert.Equal((nint)2, p2 - basePtr);
             Assert.Equal((nint)(-2), basePtr - p2);
 
@@ -117,8 +119,11 @@ public static partial class PtrTests
             Assert.Equal(ro2, 2 + roBase);
             Assert.Equal(ro2, roBase + (nint)2);
             Assert.Equal(ro2, (nint)2 + roBase);
+            Assert.Equal(ro2, roBase + (nuint)2);
+            Assert.Equal(ro2, (nuint)2 + roBase);
             Assert.Equal(roBase, ro2 - 2);
             Assert.Equal(roBase, ro2 - (nint)2);
+            Assert.Equal(roBase, ro2 - (nuint)2);
             Assert.Equal((nint)2, ro2 - roBase);
             Assert.Equal((nint)2, p2 - roBase);
             Assert.Equal((nint)2, ro2 - basePtr);
@@ -137,17 +142,17 @@ public static partial class PtrTests
 
             // Byte-offset arithmetic & Cast<TOther>()
             var yFloatPtr = (basePtr + 1).Cast<float>() + 1;
-            Assert.Equal(5f, yFloatPtr.Value);
+            Assert.Equal(5f, yFloatPtr.AsRef());
 
             var roZFloatPtr = (roBase + 1).Cast<float>() + 2;
-            Assert.Equal(6f, roZFloatPtr.Value);
+            Assert.Equal(6f, roZFloatPtr.AsRef());
 
             var byteShifted = basePtr.AddByteOffset(Unsafe.SizeOf<Vec3>() * 3);
-            Assert.Equal(77f, byteShifted.Value.Z);
+            Assert.Equal(77f, byteShifted.AsRef().Z);
             Assert.Equal(basePtr, byteShifted.SubtractByteOffset(Unsafe.SizeOf<Vec3>() * 3));
 
             var roByteShifted = roBase.AddByteOffset(Unsafe.SizeOf<Vec3>() * 3);
-            Assert.Equal(77f, roByteShifted.Value.Z);
+            Assert.Equal(77f, roByteShifted.AsRef().Z);
             Assert.Equal(roBase, roByteShifted.SubtractByteOffset(Unsafe.SizeOf<Vec3>() * 3));
         }
     }
@@ -158,22 +163,26 @@ public static partial class PtrTests
         Assert.False(ptr.IsNull);
         if (ptr)
         {
-            ptr.Value.X = 99f;
+            ptr.AsRef().X = 99f;
             ptr[2].Y = 50f;
             ptr[(nint)3].Z = 77f;
+            ptr[(nuint)1].X = 42f;
         }
 
         ReadOnlyPtr<Vec3> ro = ptr;
-        Assert.Equal(99f, ro.Value.X);
+        Assert.Equal(99f, ro.AsRef().X);
+        Assert.Equal(42f, ro[(nuint)1].X);
         Assert.Equal(50f, ro[2].Y);
         Assert.Equal(77f, ro[(nint)3].Z);
+        Assert.Equal((nuint)ptr, (nuint)ro);
+        Assert.Equal((nint)ptr, (nint)ro);
 
         InlineList<ReadOnlyPtr<Vec3>, InlineBuffer8<ReadOnlyPtr<Vec3>>> ptrList = default;
         for (var i = 0; i < count; i++)
             ptrList.Append(ro + i);
 
         Assert.Equal(count, ptrList.Count);
-        Assert.Equal(50f, ptrList[2].Value.Y);
+        Assert.Equal(50f, ptrList[2].AsRef().Y);
 
         var dict = new Dictionary<ReadOnlyPtr<Vec3>, int>
         {

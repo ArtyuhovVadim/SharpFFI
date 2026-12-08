@@ -84,48 +84,12 @@ public readonly unsafe struct Ptr<T> :
     public static Ptr<T> FromPointer(nint address) => new((T*)address);
 
     /// <summary>
-    /// Gets the pointer address as a native signed integer without requiring an <see langword="unsafe"/> context.
-    /// </summary>
-    public nint Address
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => (nint)Pointer;
-    }
-
-    /// <summary>
     /// Gets a value indicating whether the pointer is <see langword="null"/> (<c>0</c>).
     /// </summary>
     public bool IsNull
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => Pointer is null;
-    }
-
-    /// <summary>
-    /// Dereferences the pointer and returns a mutable reference to the value at <see cref="Pointer"/>.
-    /// </summary>
-    public ref T Value
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get
-        {
-            Debug.Assert(Pointer is not null);
-            return ref *Pointer;
-        }
-    }
-
-    /// <summary>
-    /// Gets a mutable reference to the element at the specified native integer offset from <see cref="Pointer"/>.
-    /// </summary>
-    /// <param name="index">The element offset from <see cref="Pointer"/>.</param>
-    public ref T this[nint index]
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get
-        {
-            Debug.Assert(Pointer is not null);
-            return ref Pointer[index];
-        }
     }
 
     /// <summary>
@@ -143,6 +107,45 @@ public readonly unsafe struct Ptr<T> :
     }
 
     /// <summary>
+    /// Gets a mutable reference to the element at the specified signed native integer offset from <see cref="Pointer"/>.
+    /// </summary>
+    /// <param name="index">The signed element offset from <see cref="Pointer"/>.</param>
+    public ref T this[nint index]
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get
+        {
+            Debug.Assert(Pointer is not null);
+            return ref Pointer[index];
+        }
+    }
+
+    /// <summary>
+    /// Gets a mutable reference to the element at the specified unsigned native integer offset from <see cref="Pointer"/>.
+    /// </summary>
+    /// <param name="index">The unsigned element offset from <see cref="Pointer"/>.</param>
+    public ref T this[nuint index]
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get
+        {
+            Debug.Assert(Pointer is not null);
+            return ref Pointer[index];
+        }
+    }
+
+    /// <summary>
+    /// Dereferences the pointer and returns a mutable reference to the value at <see cref="Pointer"/>.
+    /// </summary>
+    /// <returns>A mutable reference to <c>*Pointer</c>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref T AsRef()
+    {
+        Debug.Assert(Pointer is not null);
+        return ref *Pointer;
+    }
+
+    /// <summary>
     /// Reinterprets this pointer as a mutable <see cref="Ptr{TOther}"/> to a different unmanaged type.
     /// </summary>
     /// <typeparam name="TOther">The target unmanaged element type.</typeparam>
@@ -151,18 +154,27 @@ public readonly unsafe struct Ptr<T> :
     public Ptr<TOther> Cast<TOther>() where TOther : unmanaged => new((TOther*)Pointer);
 
     /// <summary>
+    /// Returns a new <see cref="Ptr{T}"/> offset by <paramref name="byteOffset"/> raw bytes (rather than <c>sizeof(T)</c> elements).
+    /// </summary>
+    /// <param name="byteOffset">The signed byte offset to add to <see cref="Pointer"/>.</param>
+    /// <returns>A <see cref="Ptr{T}"/> shifted by <paramref name="byteOffset"/> bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Ptr<T> AddByteOffset(nint byteOffset) => new((T*)((byte*)Pointer + byteOffset));
+
+    /// <summary>
+    /// Returns a new <see cref="Ptr{T}"/> offset backward by <paramref name="byteOffset"/> raw bytes (rather than <c>sizeof(T)</c> elements).
+    /// </summary>
+    /// <param name="byteOffset">The signed byte offset to subtract from <see cref="Pointer"/>.</param>
+    /// <returns>A <see cref="Ptr{T}"/> shifted backward by <paramref name="byteOffset"/> bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Ptr<T> SubtractByteOffset(nint byteOffset) => new((T*)((byte*)Pointer - byteOffset));
+
+    /// <summary>
     /// Returns a read-only <see cref="ReadOnlyPtr{T}"/> over the same memory address.
     /// </summary>
     /// <returns>A <see cref="ReadOnlyPtr{T}"/> pointing to <see cref="Pointer"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ReadOnlyPtr<T> AsReadOnly() => new(Pointer);
-
-    /// <summary>
-    /// Returns the underlying address as an untyped <c>void*</c> pointer.
-    /// </summary>
-    /// <returns>The raw <c>void*</c> pointer.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void* ToPointer() => Pointer;
 
     /// <summary>
     /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a mutable <see cref="Span{T}"/>.
@@ -183,26 +195,18 @@ public readonly unsafe struct Ptr<T> :
     /// <summary>
     /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a blittable mutable <see cref="PtrSpan{T}"/>.
     /// </summary>
-    /// <param name="length">The number of <typeparamref name="T"/> elements in the pointer span.</param>
-    /// <returns>A <see cref="PtrSpan{T}"/> over <c>[Pointer .. Pointer + length)</c>.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public PtrSpan<T> AsPtrSpan(nuint length) => new(this, length);
-
-    /// <summary>
-    /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a blittable mutable <see cref="PtrSpan{T}"/>.
-    /// </summary>
     /// <param name="length">The non-negative number of <typeparamref name="T"/> elements in the pointer span.</param>
     /// <returns>A <see cref="PtrSpan{T}"/> over <c>[Pointer .. Pointer + length)</c>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public PtrSpan<T> AsPtrSpan(int length) => new(this, length);
 
     /// <summary>
-    /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a blittable <see cref="ReadOnlyPtrSpan{T}"/>.
+    /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a blittable mutable <see cref="PtrSpan{T}"/>.
     /// </summary>
     /// <param name="length">The number of <typeparamref name="T"/> elements in the pointer span.</param>
-    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[Pointer .. Pointer + length)</c>.</returns>
+    /// <returns>A <see cref="PtrSpan{T}"/> over <c>[Pointer .. Pointer + length)</c>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(nuint length) => new(AsReadOnly(), length);
+    public PtrSpan<T> AsPtrSpan(nuint length) => new(this, length);
 
     /// <summary>
     /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a blittable <see cref="ReadOnlyPtrSpan{T}"/>.
@@ -213,20 +217,12 @@ public readonly unsafe struct Ptr<T> :
     public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(int length) => new(AsReadOnly(), length);
 
     /// <summary>
-    /// Returns a new <see cref="Ptr{T}"/> offset by <paramref name="byteOffset"/> raw bytes (rather than <c>sizeof(T)</c> elements).
+    /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a blittable <see cref="ReadOnlyPtrSpan{T}"/>.
     /// </summary>
-    /// <param name="byteOffset">The signed byte offset to add to <see cref="Pointer"/>.</param>
-    /// <returns>A <see cref="Ptr{T}"/> shifted by <paramref name="byteOffset"/> bytes.</returns>
+    /// <param name="length">The number of <typeparamref name="T"/> elements in the pointer span.</param>
+    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[Pointer .. Pointer + length)</c>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Ptr<T> AddByteOffset(nint byteOffset) => new((T*)((byte*)Pointer + byteOffset));
-
-    /// <summary>
-    /// Returns a new <see cref="Ptr{T}"/> offset backward by <paramref name="byteOffset"/> raw bytes (rather than <c>sizeof(T)</c> elements).
-    /// </summary>
-    /// <param name="byteOffset">The signed byte offset to subtract from <see cref="Pointer"/>.</param>
-    /// <returns>A <see cref="Ptr{T}"/> shifted backward by <paramref name="byteOffset"/> bytes.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Ptr<T> SubtractByteOffset(nint byteOffset) => new((T*)((byte*)Pointer - byteOffset));
+    public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(nuint length) => new(AsReadOnly(), length);
 
     /// <summary>
     /// Determines whether this pointer and <paramref name="other"/> refer to the same memory address.
@@ -346,24 +342,6 @@ public readonly unsafe struct Ptr<T> :
     }
 
     /// <summary>
-    /// Implicitly widens a mutable <see cref="Ptr{T}"/> to a <see cref="ReadOnlyPtr{T}"/> (<c>T*</c> to <c>const T*</c>).
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static implicit operator ReadOnlyPtr<T>(Ptr<T> pointer) => new(pointer.Pointer);
-
-    /// <summary>
-    /// Implicitly wraps a raw <c>T*</c> pointer in a <see cref="Ptr{T}"/>.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static implicit operator Ptr<T>(T* pointer) => new(pointer);
-
-    /// <summary>
-    /// Implicitly unwraps a <see cref="Ptr{T}"/> to its raw <c>T*</c> pointer.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static implicit operator T*(Ptr<T> pointer) => pointer.Pointer;
-
-    /// <summary>
     /// Returns <see langword="true"/> if <paramref name="value"/> is <see cref="Null"/>.
     /// </summary>
     /// <param name="value">The pointer to check.</param>
@@ -397,22 +375,22 @@ public readonly unsafe struct Ptr<T> :
     public static Ptr<T> operator --(Ptr<T> pointer) => new(pointer.Pointer - 1);
 
     /// <summary>
-    /// Advances the pointer by the specified element offset.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Ptr<T> operator +(Ptr<T> pointer, nint offset) => new(pointer.Pointer + offset);
-
-    /// <summary>
     /// Advances the pointer by the specified 32-bit element offset.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Ptr<T> operator +(Ptr<T> pointer, int offset) => new(pointer.Pointer + offset);
 
     /// <summary>
-    /// Advances the pointer by the specified element offset.
+    /// Advances the pointer by the specified signed element offset.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Ptr<T> operator +(nint offset, Ptr<T> pointer) => new(pointer.Pointer + offset);
+    public static Ptr<T> operator +(Ptr<T> pointer, nint offset) => new(pointer.Pointer + offset);
+
+    /// <summary>
+    /// Advances the pointer by the specified unsigned element offset.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Ptr<T> operator +(Ptr<T> pointer, nuint offset) => new(pointer.Pointer + offset);
 
     /// <summary>
     /// Advances the pointer by the specified 32-bit element offset.
@@ -421,16 +399,34 @@ public readonly unsafe struct Ptr<T> :
     public static Ptr<T> operator +(int offset, Ptr<T> pointer) => new(pointer.Pointer + offset);
 
     /// <summary>
-    /// Moves the pointer backward by the specified element offset.
+    /// Advances the pointer by the specified signed element offset.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Ptr<T> operator -(Ptr<T> pointer, nint offset) => new(pointer.Pointer - offset);
+    public static Ptr<T> operator +(nint offset, Ptr<T> pointer) => new(pointer.Pointer + offset);
+
+    /// <summary>
+    /// Advances the pointer by the specified unsigned element offset.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Ptr<T> operator +(nuint offset, Ptr<T> pointer) => new(pointer.Pointer + offset);
 
     /// <summary>
     /// Moves the pointer backward by the specified 32-bit element offset.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Ptr<T> operator -(Ptr<T> pointer, int offset) => new(pointer.Pointer - offset);
+
+    /// <summary>
+    /// Moves the pointer backward by the specified signed element offset.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Ptr<T> operator -(Ptr<T> pointer, nint offset) => new(pointer.Pointer - offset);
+
+    /// <summary>
+    /// Moves the pointer backward by the specified unsigned element offset.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Ptr<T> operator -(Ptr<T> pointer, nuint offset) => new(pointer.Pointer - offset);
 
     /// <summary>
     /// Computes the signed element distance (<c>ptrdiff_t</c>) between two pointers of type <typeparamref name="T"/>.
@@ -523,4 +519,34 @@ public readonly unsafe struct Ptr<T> :
     /// <param name="right">The second pointer to compare.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator >=(Ptr<T> left, Ptr<T> right) => left.Pointer >= right.Pointer;
+
+    /// <summary>
+    /// Implicitly widens a mutable <see cref="Ptr{T}"/> to a <see cref="ReadOnlyPtr{T}"/> (<c>T*</c> to <c>const T*</c>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static implicit operator ReadOnlyPtr<T>(Ptr<T> pointer) => new(pointer.Pointer);
+
+    /// <summary>
+    /// Implicitly wraps a raw <c>T*</c> pointer in a <see cref="Ptr{T}"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static implicit operator Ptr<T>(T* pointer) => new(pointer);
+
+    /// <summary>
+    /// Implicitly unwraps a <see cref="Ptr{T}"/> to its raw <c>T*</c> pointer.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static implicit operator T*(Ptr<T> pointer) => pointer.Pointer;
+
+    /// <summary>
+    /// Explicitly converts a <see cref="Ptr{T}"/> to a signed native integer address.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static explicit operator nint(Ptr<T> pointer) => (nint)pointer.Pointer;
+
+    /// <summary>
+    /// Explicitly converts a <see cref="Ptr{T}"/> to an unsigned native integer address.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static explicit operator nuint(Ptr<T> pointer) => (nuint)pointer.Pointer;
 }

@@ -25,10 +25,10 @@ public static partial class BufferTests
         Assert.Equal(0, emptyDefault.Length);
         Assert.Equal((nuint)0, emptyDefault.ByteLength);
         Assert.True(emptyDefault.IsEmpty);
-        Assert.True(emptyDefault.IsNull);
+        Assert.True(emptyDefault.Pointer.IsNull);
         Assert.False(emptyDefault.IsHeapAllocated);
-        Assert.True(emptyDefault.Span.IsEmpty);
-        Assert.True(emptyDefault.ReadOnlySpan.IsEmpty);
+        Assert.True(emptyDefault.AsSpan().IsEmpty);
+        Assert.True(emptyDefault.AsReadOnlySpan().IsEmpty);
 
         using var zeroCreated = ScopedBuffer.Create(0, stackalloc int[4]);
         Assert.True(zeroCreated.IsEmpty);
@@ -50,10 +50,10 @@ public static partial class BufferTests
             Assert.Equal(4, stackBuf.Length);
             Assert.Equal((nuint)(4 * sizeof(int)), stackBuf.ByteLength);
             Assert.False(stackBuf.IsEmpty);
-            Assert.False(stackBuf.IsNull);
+            Assert.False(stackBuf.Pointer.IsNull);
             Assert.False(stackBuf.IsHeapAllocated);
-            Assert.True(stackBuf.RawPointer == pDirty);
-            Assert.Equal([0, 0, 0, 0], stackBuf.ReadOnlySpan.ToArray());
+            Assert.True(stackBuf.Pointer == pDirty);
+            Assert.Equal([0, 0, 0, 0], stackBuf.AsReadOnlySpan().ToArray());
 
             stackBuf.Fill(7);
             stackBuf[1] = 42;
@@ -84,21 +84,21 @@ public static partial class BufferTests
             }
 
             stackBuf.Clear();
-            Assert.Equal([0, 0, 0, 0], stackBuf.ReadOnlySpan.ToArray());
+            Assert.Equal([0, 0, 0, 0], stackBuf.AsReadOnlySpan().ToArray());
         }
 
         // NativeMemory fallback path (length > pinnedBuffer.Length) + idempotent Dispose
         var fallbackBuf = ScopedBuffer.Create(16, stackalloc int[4], clear: true);
         Assert.Equal(16, fallbackBuf.Length);
         Assert.True(fallbackBuf.IsHeapAllocated);
-        Assert.False(fallbackBuf.IsNull);
-        Assert.All(fallbackBuf.ReadOnlySpan.ToArray(), static v => Assert.Equal(0, v));
+        Assert.False(fallbackBuf.Pointer.IsNull);
+        Assert.All(fallbackBuf.AsReadOnlySpan().ToArray(), static v => Assert.Equal(0, v));
 
         fallbackBuf[15] = 777;
         Assert.Equal(777, fallbackBuf.Pointer[15]);
 
         fallbackBuf.Dispose();
-        Assert.True(fallbackBuf.IsNull);
+        Assert.True(fallbackBuf.Pointer.IsNull);
         Assert.True(fallbackBuf.IsEmpty);
         Assert.False(fallbackBuf.IsHeapAllocated);
         fallbackBuf.Dispose(); // idempotent second Dispose
@@ -108,13 +108,13 @@ public static partial class BufferTests
         using (var copiedStack = ScopedBuffer.FromSpan(sample, stackalloc int[8]))
         {
             Assert.False(copiedStack.IsHeapAllocated);
-            Assert.True(copiedStack.ReadOnlySpan.SequenceEqual(sample));
+            Assert.True(copiedStack.AsReadOnlySpan().SequenceEqual(sample));
         }
 
         using (var copiedNative = ScopedBuffer.FromSpan(sample, stackalloc int[2]))
         {
             Assert.True(copiedNative.IsHeapAllocated);
-            Assert.True(copiedNative.ReadOnlySpan.SequenceEqual(sample));
+            Assert.True(copiedNative.AsReadOnlySpan().SequenceEqual(sample));
         }
 
         // Utf8ScopedCString & Utf16ScopedCString integration over ScopedBuffer
@@ -166,13 +166,13 @@ public static partial class BufferTests
             Assert.True(empty.IsEmpty);
             Assert.False(empty.IsDisposed);
             Assert.True(empty.Pointer.IsNull);
-            Assert.True(empty.Span.IsEmpty);
+            Assert.True(empty.AsSpan().IsEmpty);
             empty.Clear(); // safe no-op on null
 
             empty.Resize(4, zeroNewElements: true);
             Assert.Equal(4, empty.Length);
             Assert.False(empty.Pointer.IsNull);
-            Assert.Equal([0, 0, 0, 0], empty.ReadOnlySpan.ToArray());
+            Assert.Equal([0, 0, 0, 0], empty.AsReadOnlySpan().ToArray());
         }
 
         // Hardware alignments (including < sizeof(nint) normalization for POSIX posix_memalign safety, up to 256 B)
@@ -180,8 +180,8 @@ public static partial class BufferTests
         {
             using var aligned = NativeBuffer.Allocate<long>(12, alignment: requestedAlignment, zeroed: true);
             Assert.True(aligned.Alignment >= requestedAlignment);
-            Assert.Equal((nuint)0, (nuint)aligned.RawPointer % aligned.Alignment);
-            Assert.All(aligned.ReadOnlySpan.ToArray(), static v => Assert.Equal(0L, v));
+            Assert.Equal((nuint)0, (nuint)aligned.Pointer % aligned.Alignment);
+            Assert.All(aligned.AsReadOnlySpan().ToArray(), static v => Assert.Equal(0L, v));
 
             for (var i = 0; i < aligned.Length; i++)
                 aligned[i] = i + 100L;
@@ -189,7 +189,7 @@ public static partial class BufferTests
             // Grow preserving data, alignment, and zeroing tail
             aligned.Resize(28, zeroNewElements: true);
             Assert.Equal(28, aligned.Length);
-            Assert.Equal((nuint)0, (nuint)aligned.RawPointer % aligned.Alignment);
+            Assert.Equal((nuint)0, (nuint)aligned.Pointer % aligned.Alignment);
             for (var i = 0; i < 12; i++)
                 Assert.Equal(i + 100L, aligned[i]);
             for (var i = 12; i < 28; i++)
@@ -198,7 +198,7 @@ public static partial class BufferTests
             // Shrink preserving prefix and alignment
             aligned.Resize(6);
             Assert.Equal(6, aligned.Length);
-            Assert.Equal((nuint)0, (nuint)aligned.RawPointer % aligned.Alignment);
+            Assert.Equal((nuint)0, (nuint)aligned.Pointer % aligned.Alignment);
             Assert.Equal([100L, 101L, 102L, 103L, 104L, 105L], aligned.AsReadOnlySpan().ToArray());
 
             // Same-size no-op, shrink to 0, and re-grow from 0
@@ -209,8 +209,8 @@ public static partial class BufferTests
 
             aligned.Resize(5, zeroNewElements: true);
             Assert.Equal(5, aligned.Length);
-            Assert.Equal((nuint)0, (nuint)aligned.RawPointer % aligned.Alignment);
-            Assert.Equal([0L, 0L, 0L, 0L, 0L], aligned.ReadOnlySpan.ToArray());
+            Assert.Equal((nuint)0, (nuint)aligned.Pointer % aligned.Alignment);
+            Assert.Equal([0L, 0L, 0L, 0L, 0L], aligned.AsReadOnlySpan().ToArray());
         }
 
         // FromSpan + slicing + InlineListView synergy + [LibraryImport] memcpy
@@ -224,14 +224,14 @@ public static partial class BufferTests
 
             fixed (int* pinned = native)
             {
-                Assert.True(pinned == native.RawPointer);
+                Assert.True(pinned == native.Pointer);
             }
 
             if (OperatingSystem.IsWindows())
             {
                 using var scopedDest = ScopedBuffer.Create(initial.Length, stackalloc int[8]);
-                UcrtMemCpy(scopedDest.Pointer, native.ReadOnlyPointer, native.ByteLength);
-                Assert.True(scopedDest.ReadOnlySpan.SequenceEqual(initial));
+                UcrtMemCpy(scopedDest.Pointer, native.Pointer, native.ByteLength);
+                Assert.True(scopedDest.AsReadOnlySpan().SequenceEqual(initial));
                 GC.KeepAlive(native);
             }
         }
@@ -240,13 +240,13 @@ public static partial class BufferTests
         using (var cmdMem = NativeBuffer.Allocate<SampleCommand>(8, alignment: 32))
         {
             var count = 0;
-            var queue = InlineListView.Create(cmdMem.Span, ref count);
+            var queue = InlineListView.Create(cmdMem.AsSpan(), ref count);
             queue.Append(new SampleCommand { Id = 1, Value = 0.5f });
             queue.Append(new SampleCommand { Id = 2, Value = 1.25f });
 
             Assert.Equal(2, count);
-            Assert.Equal(2, cmdMem.ReadOnlyPointer[1].Id);
-            Assert.Equal(1.25f, cmdMem.ReadOnlyPointer[1].Value);
+            Assert.Equal(2, cmdMem.Pointer[1].Id);
+            Assert.Equal(1.25f, cmdMem.Pointer[1].Value);
         }
 
         // Idempotent Dispose & ObjectDisposedException on Resize + finalizer smoke test

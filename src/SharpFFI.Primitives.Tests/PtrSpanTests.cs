@@ -49,9 +49,8 @@ public static partial class PtrSpanTests
         var emptyMut = PtrSpan<int>.Empty;
         var emptyRo = ReadOnlyPtrSpan<int>.Empty;
         Assert.True(emptyMut.IsEmpty);
-        Assert.True(emptyMut.IsNull);
+        Assert.True(emptyMut.Pointer.IsNull);
         Assert.Equal((nuint)0, emptyMut.Length);
-        Assert.Equal(0, emptyMut.IntLength);
         Assert.Equal((nuint)0, emptyMut.ByteLength);
         Assert.True(emptyMut == emptyRo);
         Assert.True(emptyRo == emptyMut);
@@ -102,7 +101,7 @@ public static partial class PtrSpanTests
         using var nativeInts = NativeBuffer.FromSpan([10, 20, 30, 40, 50, 60]);
         var full = nativeInts.AsPtrSpan();
         ExerciseSafePtrSpanOperations(full);
-        Assert.Equal([10, 200, 300, 40, 50, 999], nativeInts.ReadOnlySpan.ToArray());
+        Assert.Equal([10, 200, 300, 40, 50, 999], nativeInts.AsReadOnlySpan().ToArray());
 
         var subMut = nativeInts.AsPtrSpan(1, 3);
         var subRo = nativeInts.AsReadOnlyPtrSpan(1, 3);
@@ -116,7 +115,7 @@ public static partial class PtrSpanTests
         Assert.Equal((nuint)(3 * sizeof(int)), subMut.AsBytes().Length);
         Assert.Equal((nuint)(3 * sizeof(int)), subRo.AsReadOnlyBytes().Length);
         subMut.Clear();
-        Assert.Equal([10, 0, 0, 0, 50, 999], nativeInts.ReadOnlySpan.ToArray());
+        Assert.Equal([10, 0, 0, 0, 50, 999], nativeInts.AsReadOnlySpan().ToArray());
 
         // CopyTo / TryCopyTo
         Span<int> smallDest = stackalloc int[2];
@@ -182,7 +181,7 @@ public static partial class PtrSpanTests
 
         InlineList<ReadOnlyPtrSpan<int>, InlineBuffer4<ReadOnlyPtrSpan<int>>> chunks = new([ro.Slice(0, 2), ro.Slice(2)]);
         Assert.Equal(2, chunks.Count);
-        Assert.Equal(4, chunks[1].IntLength);
+        Assert.Equal((nuint)4, chunks[1].Length);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -132,7 +132,7 @@ if (tex)
 
 ### 5. Примитивы и `[LibraryImport]` в `SharpFFI.Primitives`
 
-* **`Ptr<T>` и `ReadOnlyPtr<T>` (`where T : unmanaged`)**: blittable-обёртки над `T*` и `const T*` для generic-контейнеров, `Span<Ptr<T>>` и safe-кода (`Value`, индексаторы, адресная арифметика, `AsSpan` и композиция `Ptr<WindowHandle>` для `T**`).
+* **`Ptr<T>` и `ReadOnlyPtr<T>` (`where T : unmanaged`)**: blittable-обёртки над `T*` и `const T*` для generic-контейнеров, `Span<Ptr<T>>` и safe-кода (`AsRef()`, индексаторы, адресная арифметика, `AsSpan` и композиция `Ptr<WindowHandle>` для `T**`).
 * **`Utf8String`**: неизменяемая нуль-терминированная UTF-8 строка в куче GC размером в одну ссылку (`byte[Length + 1]`). Передаётся во входные параметры `[LibraryImport]` через zero-copy пиннинг без копирования и без `Dispose()`, поддерживает `.ToUtf8String()` со всех UTF-8 и UTF-16 примитивов.
 * **`Utf8StringView` / `Utf16StringView` (+ `ReadOnly*`)**: `ref struct` представления с полным набором методов `MemoryExtensions` (`IndexOf*`, `Contains*`, `StartsWith` / `EndsWith`, `Trim*`, `Split*`, `EnumerateLines`, `ToUpper*` / `ToLower*`, `Replace*`, `TryWrite`).
 * **`Utf8CString` / `ReadOnlyUtf8CString` и `Utf16CString` / `ReadOnlyUtf16CString`**: blittable невладеющие обёртки над `char*` / `wchar_t*` для прямой передачи, возврата и in-place пиннинга `Span<T>` в `[LibraryImport]`.

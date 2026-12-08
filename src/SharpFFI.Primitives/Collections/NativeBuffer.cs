@@ -103,6 +103,15 @@ public sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
     }
 
     /// <summary>
+    /// Gets a <see cref="Ptr{T}"/> to the start of the unmanaged buffer (implicitly widens to <see cref="ReadOnlyPtr{T}"/> and <c>T*</c>).
+    /// </summary>
+    public Ptr<T> Pointer
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => new(_pointer);
+    }
+
+    /// <summary>
     /// Gets the number of <typeparamref name="T"/> elements currently allocated (<c>0</c> if empty or disposed).
     /// </summary>
     public int Length
@@ -148,51 +157,6 @@ public sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
     }
 
     /// <summary>
-    /// Gets the underlying raw typed pointer, or <see langword="null"/> if empty or disposed.
-    /// </summary>
-    public T* RawPointer
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _pointer;
-    }
-
-    /// <summary>
-    /// Gets a mutable <see cref="Ptr{T}"/> to the start of the unmanaged buffer.
-    /// </summary>
-    public Ptr<T> Pointer
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => new(_pointer);
-    }
-
-    /// <summary>
-    /// Gets a <see cref="ReadOnlyPtr{T}"/> to the start of the unmanaged buffer.
-    /// </summary>
-    public ReadOnlyPtr<T> ReadOnlyPointer
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => new(_pointer);
-    }
-
-    /// <summary>
-    /// Gets a mutable <see cref="Span{T}"/> over all elements in the buffer.
-    /// </summary>
-    public Span<T> Span
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => new(_pointer, _length);
-    }
-
-    /// <summary>
-    /// Gets a <see cref="ReadOnlySpan{T}"/> over all elements in the buffer.
-    /// </summary>
-    public ReadOnlySpan<T> ReadOnlySpan
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => new(_pointer, _length);
-    }
-
-    /// <summary>
     /// Gets a mutable bounds-checked reference to the element at <paramref name="index"/>.
     /// </summary>
     /// <param name="index">The zero-based element index.</param>
@@ -200,95 +164,8 @@ public sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
     public ref T this[int index]
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => ref Span[index];
+        get => ref AsSpan()[index];
     }
-
-    /// <summary>
-    /// Returns a mutable <see cref="Span{T}"/> over the entire buffer.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Span<T> AsSpan() => new(_pointer, _length);
-
-    /// <summary>
-    /// Returns a mutable <see cref="Span{T}"/> starting at <paramref name="start"/> to the end of the buffer.
-    /// </summary>
-    /// <param name="start">The zero-based starting element index.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Span<T> AsSpan(int start) => Span[start..];
-
-    /// <summary>
-    /// Returns a mutable <see cref="Span{T}"/> over <paramref name="length"/> elements starting at <paramref name="start"/>.
-    /// </summary>
-    /// <param name="start">The zero-based starting element index.</param>
-    /// <param name="length">The number of elements in the slice.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Span<T> AsSpan(int start, int length) => Span.Slice(start, length);
-
-    /// <summary>
-    /// Returns a <see cref="ReadOnlySpan{T}"/> over the entire buffer.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlySpan<T> AsReadOnlySpan() => new(_pointer, _length);
-
-    /// <summary>
-    /// Returns a <see cref="ReadOnlySpan{T}"/> starting at <paramref name="start"/> to the end of the buffer.
-    /// </summary>
-    /// <param name="start">The zero-based starting element index.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlySpan<T> AsReadOnlySpan(int start) => ReadOnlySpan[start..];
-
-    /// <summary>
-    /// Returns a <see cref="ReadOnlySpan{T}"/> over <paramref name="length"/> elements starting at <paramref name="start"/>.
-    /// </summary>
-    /// <param name="start">The zero-based starting element index.</param>
-    /// <param name="length">The number of elements in the slice.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlySpan<T> AsReadOnlySpan(int start, int length) => ReadOnlySpan.Slice(start, length);
-
-    /// <summary>
-    /// Projects this buffer as a non-owning mutable <see cref="PtrSpan{T}"/> valid until the next <see cref="Resize"/> or <see cref="Dispose"/>.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public PtrSpan<T> AsPtrSpan() => new(new Ptr<T>(_pointer), (nuint)_length, true);
-
-    /// <summary>
-    /// Projects a sub-range of this buffer as a non-owning mutable <see cref="PtrSpan{T}"/> valid until the next <see cref="Resize"/> or <see cref="Dispose"/>.
-    /// </summary>
-    /// <param name="start">The zero-based starting element index.</param>
-    /// <param name="length">The number of elements in the slice.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public PtrSpan<T> AsPtrSpan(int start, int length) => AsPtrSpan().Slice(start, length);
-
-    /// <summary>
-    /// Projects this buffer as a non-owning <see cref="ReadOnlyPtrSpan{T}"/> valid until the next <see cref="Resize"/> or <see cref="Dispose"/>.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan() => new(new ReadOnlyPtr<T>(_pointer), (nuint)_length, true);
-
-    /// <summary>
-    /// Projects a sub-range of this buffer as a non-owning <see cref="ReadOnlyPtrSpan{T}"/> valid until the next <see cref="Resize"/> or <see cref="Dispose"/>.
-    /// </summary>
-    /// <param name="start">The zero-based starting element index.</param>
-    /// <param name="length">The number of elements in the slice.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(int start, int length) => AsReadOnlyPtrSpan().Slice(start, length);
-
-    /// <summary>
-    /// Zeroes all bytes in the buffer.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Clear()
-    {
-        if (_pointer is not null)
-            NativeMemory.Clear(_pointer, ByteLength);
-    }
-
-    /// <summary>
-    /// Fills all elements in the buffer with <paramref name="value"/>.
-    /// </summary>
-    /// <param name="value">The value to assign to each element.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Fill(T value) => Span.Fill(value);
 
     /// <summary>
     /// Resizes the underlying unmanaged memory block to <paramref name="newLength"/> elements, preserving existing elements up to <c>min(Length, newLength)</c> and honoring <see cref="Alignment"/>.
@@ -338,17 +215,118 @@ public sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
     }
 
     /// <summary>
+    /// Zeroes all bytes in the buffer.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Clear()
+    {
+        if (_pointer is not null)
+            NativeMemory.Clear(_pointer, ByteLength);
+    }
+
+    /// <summary>
+    /// Fills all elements in the buffer with <paramref name="value"/>.
+    /// </summary>
+    /// <param name="value">The value to assign to each element.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Fill(T value) => AsSpan().Fill(value);
+
+    /// <summary>
+    /// Returns a mutable <see cref="Span{T}"/> over the entire buffer.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Span<T> AsSpan() => new(_pointer, _length);
+
+    /// <summary>
+    /// Returns a mutable <see cref="Span{T}"/> starting at <paramref name="start"/> to the end of the buffer.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Span<T> AsSpan(int start) => AsSpan()[start..];
+
+    /// <summary>
+    /// Returns a mutable <see cref="Span{T}"/> over <paramref name="length"/> elements starting at <paramref name="start"/>.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <param name="length">The number of elements in the slice.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Span<T> AsSpan(int start, int length) => AsSpan().Slice(start, length);
+
+    /// <summary>
+    /// Returns a <see cref="ReadOnlySpan{T}"/> over the entire buffer.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySpan<T> AsReadOnlySpan() => new(_pointer, _length);
+
+    /// <summary>
+    /// Returns a <see cref="ReadOnlySpan{T}"/> starting at <paramref name="start"/> to the end of the buffer.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySpan<T> AsReadOnlySpan(int start) => AsReadOnlySpan()[start..];
+
+    /// <summary>
+    /// Returns a <see cref="ReadOnlySpan{T}"/> over <paramref name="length"/> elements starting at <paramref name="start"/>.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <param name="length">The number of elements in the slice.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySpan<T> AsReadOnlySpan(int start, int length) => AsReadOnlySpan().Slice(start, length);
+
+    /// <summary>
+    /// Projects this buffer as a non-owning mutable <see cref="PtrSpan{T}"/> valid until the next <see cref="Resize"/> or <see cref="Dispose"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public PtrSpan<T> AsPtrSpan() => new(new Ptr<T>(_pointer), (nuint)_length, true);
+
+    /// <summary>
+    /// Projects a sub-range starting at <paramref name="start"/> to the end of this buffer as a non-owning mutable <see cref="PtrSpan{T}"/>.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public PtrSpan<T> AsPtrSpan(int start) => AsPtrSpan().Slice(start);
+
+    /// <summary>
+    /// Projects a sub-range of this buffer as a non-owning mutable <see cref="PtrSpan{T}"/> valid until the next <see cref="Resize"/> or <see cref="Dispose"/>.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <param name="length">The number of elements in the slice.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public PtrSpan<T> AsPtrSpan(int start, int length) => AsPtrSpan().Slice(start, length);
+
+    /// <summary>
+    /// Projects this buffer as a non-owning <see cref="ReadOnlyPtrSpan{T}"/> valid until the next <see cref="Resize"/> or <see cref="Dispose"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan() => new(new ReadOnlyPtr<T>(_pointer), (nuint)_length, true);
+
+    /// <summary>
+    /// Projects a sub-range starting at <paramref name="start"/> to the end of this buffer as a non-owning <see cref="ReadOnlyPtrSpan{T}"/>.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(int start) => AsReadOnlyPtrSpan().Slice(start);
+
+    /// <summary>
+    /// Projects a sub-range of this buffer as a non-owning <see cref="ReadOnlyPtrSpan{T}"/> valid until the next <see cref="Resize"/> or <see cref="Dispose"/>.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <param name="length">The number of elements in the slice.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(int start, int length) => AsReadOnlyPtrSpan().Slice(start, length);
+
+    /// <summary>
     /// Returns a reference to the first element for custom <see langword="fixed"/> statements.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ref T GetPinnableReference() => ref MemoryMarshal.GetReference(Span);
+    public ref T GetPinnableReference() => ref MemoryMarshal.GetReference(AsSpan());
 
     /// <summary>
     /// Returns a zero-allocation span enumerator over the elements of this buffer.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Span<T>.Enumerator GetEnumerator() => Span.GetEnumerator();
+    public Span<T>.Enumerator GetEnumerator() => AsSpan().GetEnumerator();
 
     /// <summary>
     /// Releases the owned unmanaged memory block (using <see cref="NativeMemory.Free"/> or <see cref="NativeMemory.AlignedFree"/> according to <see cref="Alignment"/>).

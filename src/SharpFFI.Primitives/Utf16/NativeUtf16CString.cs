@@ -335,6 +335,12 @@ public sealed unsafe class NativeUtf16CString :
     public ReadOnlySpan<char> AsReadOnlySpan() => Span;
 
     /// <summary>
+    /// Returns a <see cref="ReadOnlyUtf16StringView"/> representing the content of this string (excluding the null terminator).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyUtf16StringView AsReadOnlyView() => ReadOnlyUtf16StringView.FromPointerLength(_pointer, _length);
+
+    /// <summary>
     /// Returns this string's underlying address as a <see cref="ReadOnlyPtr{T}"/> of <see cref="char"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -345,12 +351,6 @@ public sealed unsafe class NativeUtf16CString :
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ReadOnlyPtrSpan<char> AsReadOnlyPtrSpan() => new(new ReadOnlyPtr<char>(_pointer), (nuint)_length, true);
-
-    /// <summary>
-    /// Returns a <see cref="ReadOnlyUtf16StringView"/> representing the content of this string (excluding the null terminator).
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyUtf16StringView AsReadOnlyView() => ReadOnlyUtf16StringView.FromPointerLength(_pointer, _length);
 
     /// <summary>
     /// Returns an enumerator that iterates through the Unicode scalar values (<see cref="Rune"/>) decoded from this UTF-16 string.

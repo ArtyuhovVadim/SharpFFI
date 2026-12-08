@@ -16,17 +16,6 @@ public static unsafe class ReadOnlyPtrSpan
     /// </summary>
     /// <typeparam name="T">The unmanaged element type.</typeparam>
     /// <param name="pointer">The starting read-only typed pointer.</param>
-    /// <param name="length">The number of elements in the span.</param>
-    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[pointer .. pointer + length)</c>.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null while <paramref name="length"/> is non-zero.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyPtrSpan<T> Create<T>(ReadOnlyPtr<T> pointer, nuint length) where T : unmanaged => new(pointer, length);
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at <paramref name="pointer"/>.
-    /// </summary>
-    /// <typeparam name="T">The unmanaged element type.</typeparam>
-    /// <param name="pointer">The starting read-only typed pointer.</param>
     /// <param name="length">The non-negative number of elements in the span.</param>
     /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[pointer .. pointer + length)</c>.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
@@ -35,15 +24,15 @@ public static unsafe class ReadOnlyPtrSpan
     public static ReadOnlyPtrSpan<T> Create<T>(ReadOnlyPtr<T> pointer, int length) where T : unmanaged => new(pointer, length);
 
     /// <summary>
-    /// Creates a <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at raw <paramref name="pointer"/>.
+    /// Creates a <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at <paramref name="pointer"/>.
     /// </summary>
     /// <typeparam name="T">The unmanaged element type.</typeparam>
-    /// <param name="pointer">The starting raw pointer.</param>
+    /// <param name="pointer">The starting read-only typed pointer.</param>
     /// <param name="length">The number of elements in the span.</param>
     /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[pointer .. pointer + length)</c>.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is <see langword="null"/> while <paramref name="length"/> is non-zero.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null while <paramref name="length"/> is non-zero.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyPtrSpan<T> Create<T>(T* pointer, nuint length) where T : unmanaged => new(pointer, length);
+    public static ReadOnlyPtrSpan<T> Create<T>(ReadOnlyPtr<T> pointer, nuint length) where T : unmanaged => new(pointer, length);
 
     /// <summary>
     /// Creates a <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at raw <paramref name="pointer"/>.
@@ -56,6 +45,17 @@ public static unsafe class ReadOnlyPtrSpan
     /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is <see langword="null"/> while <paramref name="length"/> is non-zero.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyPtrSpan<T> Create<T>(T* pointer, int length) where T : unmanaged => new(pointer, length);
+
+    /// <summary>
+    /// Creates a <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at raw <paramref name="pointer"/>.
+    /// </summary>
+    /// <typeparam name="T">The unmanaged element type.</typeparam>
+    /// <param name="pointer">The starting raw pointer.</param>
+    /// <param name="length">The number of elements in the span.</param>
+    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[pointer .. pointer + length)</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is <see langword="null"/> while <paramref name="length"/> is non-zero.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyPtrSpan<T> Create<T>(T* pointer, nuint length) where T : unmanaged => new(pointer, length);
 }
 
 /// <summary>
@@ -93,22 +93,6 @@ public readonly unsafe struct ReadOnlyPtrSpan<T> :
     /// Initializes a new <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at <paramref name="pointer"/>.
     /// </summary>
     /// <param name="pointer">The starting read-only typed pointer.</param>
-    /// <param name="length">The number of elements in the span.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null while <paramref name="length"/> is non-zero.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyPtrSpan(ReadOnlyPtr<T> pointer, nuint length)
-    {
-        if (pointer.IsNull && length != 0)
-            ThrowNullPointerNonZeroLength();
-
-        Pointer = pointer;
-        Length = length;
-    }
-
-    /// <summary>
-    /// Initializes a new <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at <paramref name="pointer"/>.
-    /// </summary>
-    /// <param name="pointer">The starting read-only typed pointer.</param>
     /// <param name="length">The non-negative number of elements in the span.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null while <paramref name="length"/> is non-zero.</exception>
@@ -124,14 +108,19 @@ public readonly unsafe struct ReadOnlyPtrSpan<T> :
     }
 
     /// <summary>
-    /// Initializes a new <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at raw <paramref name="pointer"/>.
+    /// Initializes a new <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at <paramref name="pointer"/>.
     /// </summary>
-    /// <param name="pointer">The starting raw pointer.</param>
+    /// <param name="pointer">The starting read-only typed pointer.</param>
     /// <param name="length">The number of elements in the span.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is <see langword="null"/> while <paramref name="length"/> is non-zero.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null while <paramref name="length"/> is non-zero.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyPtrSpan(T* pointer, nuint length) : this(new ReadOnlyPtr<T>(pointer), length)
+    public ReadOnlyPtrSpan(ReadOnlyPtr<T> pointer, nuint length)
     {
+        if (pointer.IsNull && length != 0)
+            ThrowNullPointerNonZeroLength();
+
+        Pointer = pointer;
+        Length = length;
     }
 
     /// <summary>
@@ -146,21 +135,22 @@ public readonly unsafe struct ReadOnlyPtrSpan<T> :
     {
     }
 
+    /// <summary>
+    /// Initializes a new <see cref="ReadOnlyPtrSpan{T}"/> over <paramref name="length"/> elements starting at raw <paramref name="pointer"/>.
+    /// </summary>
+    /// <param name="pointer">The starting raw pointer.</param>
+    /// <param name="length">The number of elements in the span.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is <see langword="null"/> while <paramref name="length"/> is non-zero.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtrSpan(T* pointer, nuint length) : this(new ReadOnlyPtr<T>(pointer), length)
+    {
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal ReadOnlyPtrSpan(ReadOnlyPtr<T> pointer, nuint length, bool _)
     {
         Pointer = pointer;
         Length = length;
-    }
-
-    /// <summary>
-    /// Gets the number of elements as a 32-bit signed integer.
-    /// </summary>
-    /// <exception cref="OverflowException"><see cref="Length"/> exceeds <see cref="int.MaxValue"/>.</exception>
-    public int IntLength
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => checked((int)Length);
     }
 
     /// <summary>
@@ -183,12 +173,20 @@ public readonly unsafe struct ReadOnlyPtrSpan<T> :
     }
 
     /// <summary>
-    /// Gets a value indicating whether <see cref="Pointer"/> is <see cref="ReadOnlyPtr{T}.Null"/>.
+    /// Gets a read-only bounds-checked reference to the element at <paramref name="index"/>.
     /// </summary>
-    public bool IsNull
+    /// <param name="index">The zero-based 32-bit element index.</param>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is negative or greater than or equal to <see cref="Length"/>.</exception>
+    public ref readonly T this[int index]
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => Pointer.IsNull;
+        get
+        {
+            if (index < 0 || (nuint)index >= Length)
+                ThrowIndexOutOfRange();
+
+            return ref Pointer[(nuint)index];
+        }
     }
 
     /// <summary>
@@ -204,57 +202,23 @@ public readonly unsafe struct ReadOnlyPtrSpan<T> :
             if (index >= Length)
                 ThrowIndexOutOfRange();
 
-            return ref Pointer.Pointer[index];
+            return ref Pointer[index];
         }
     }
 
     /// <summary>
-    /// Gets a read-only bounds-checked reference to the element at <paramref name="index"/>.
+    /// Projects this pointer span as a stack-only <see cref="ReadOnlySpan{T}"/>.
     /// </summary>
-    /// <param name="index">The zero-based 32-bit element index.</param>
-    /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is negative or greater than or equal to <see cref="Length"/>.</exception>
-    public ref readonly T this[int index]
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get
-        {
-            if (index < 0 || (nuint)index >= Length)
-                ThrowIndexOutOfRange();
-
-            return ref Pointer.Pointer[(nuint)index];
-        }
-    }
+    /// <returns>A <see cref="ReadOnlySpan{T}"/> over the elements.</returns>
+    /// <exception cref="OverflowException"><see cref="Length"/> exceeds <see cref="int.MaxValue"/>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySpan<T> AsReadOnlySpan() => Pointer.AsReadOnlySpan(checked((int)Length));
 
     /// <summary>
-    /// Forms a slice out of the current span starting at <paramref name="start"/> to the end.
+    /// Reinterprets this pointer span as a read-only raw byte <see cref="ReadOnlyPtrSpan{T}"/> of length <see cref="ByteLength"/>.
     /// </summary>
-    /// <param name="start">The zero-based starting element index.</param>
-    /// <returns>A sub-span covering <c>[start..Length)</c>.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="start"/> exceeds <see cref="Length"/>.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyPtrSpan<T> Slice(nuint start)
-    {
-        if (start > Length)
-            ThrowArgumentOutOfRange();
-
-        return new ReadOnlyPtrSpan<T>(new ReadOnlyPtr<T>(Pointer.Pointer + start), Length - start, true);
-    }
-
-    /// <summary>
-    /// Forms a slice of <paramref name="length"/> elements starting at <paramref name="start"/>.
-    /// </summary>
-    /// <param name="start">The zero-based starting element index.</param>
-    /// <param name="length">The number of elements in the sub-span.</param>
-    /// <returns>A sub-span covering <c>[start .. start + length)</c>.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><c>start + length</c> exceeds <see cref="Length"/>.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyPtrSpan<T> Slice(nuint start, nuint length)
-    {
-        if (start > Length || length > Length - start)
-            ThrowArgumentOutOfRange();
-
-        return new ReadOnlyPtrSpan<T>(new ReadOnlyPtr<T>(Pointer.Pointer + start), length, true);
-    }
+    public ReadOnlyPtrSpan<byte> AsReadOnlyBytes() => new(Pointer.Cast<byte>(), ByteLength, true);
 
     /// <summary>
     /// Forms a slice out of the current span starting at 32-bit <paramref name="start"/> to the end.
@@ -268,7 +232,7 @@ public readonly unsafe struct ReadOnlyPtrSpan<T> :
         if (start < 0 || (nuint)start > Length)
             ThrowArgumentOutOfRange();
 
-        return new ReadOnlyPtrSpan<T>(new ReadOnlyPtr<T>(Pointer.Pointer + (nuint)start), Length - (nuint)start, true);
+        return new ReadOnlyPtrSpan<T>(Pointer + (nuint)start, Length - (nuint)start, true);
     }
 
     /// <summary>
@@ -284,22 +248,39 @@ public readonly unsafe struct ReadOnlyPtrSpan<T> :
         if (start < 0 || length < 0 || (nuint)start > Length || (nuint)length > Length - (nuint)start)
             ThrowArgumentOutOfRange();
 
-        return new ReadOnlyPtrSpan<T>(new ReadOnlyPtr<T>(Pointer.Pointer + (nuint)start), (nuint)length, true);
+        return new ReadOnlyPtrSpan<T>(Pointer + (nuint)start, (nuint)length, true);
     }
 
     /// <summary>
-    /// Projects this pointer span as a stack-only <see cref="ReadOnlySpan{T}"/>.
+    /// Forms a slice out of the current span starting at <paramref name="start"/> to the end.
     /// </summary>
-    /// <returns>A <see cref="ReadOnlySpan{T}"/> over the elements.</returns>
-    /// <exception cref="OverflowException"><see cref="Length"/> exceeds <see cref="int.MaxValue"/>.</exception>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <returns>A sub-span covering <c>[start..Length)</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="start"/> exceeds <see cref="Length"/>.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlySpan<T> AsReadOnlySpan() => new(Pointer.Pointer, checked((int)Length));
+    public ReadOnlyPtrSpan<T> Slice(nuint start)
+    {
+        if (start > Length)
+            ThrowArgumentOutOfRange();
+
+        return new ReadOnlyPtrSpan<T>(Pointer + start, Length - start, true);
+    }
 
     /// <summary>
-    /// Reinterprets this pointer span as a read-only raw byte <see cref="ReadOnlyPtrSpan{T}"/> of length <see cref="ByteLength"/>.
+    /// Forms a slice of <paramref name="length"/> elements starting at <paramref name="start"/>.
     /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <param name="length">The number of elements in the sub-span.</param>
+    /// <returns>A sub-span covering <c>[start .. start + length)</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><c>start + length</c> exceeds <see cref="Length"/>.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyPtrSpan<byte> AsReadOnlyBytes() => new(Pointer.Cast<byte>(), ByteLength, true);
+    public ReadOnlyPtrSpan<T> Slice(nuint start, nuint length)
+    {
+        if (start > Length || length > Length - start)
+            ThrowArgumentOutOfRange();
+
+        return new ReadOnlyPtrSpan<T>(Pointer + start, length, true);
+    }
 
     /// <summary>
     /// Copies the contents of this pointer span into <paramref name="destination"/>.
@@ -313,7 +294,7 @@ public readonly unsafe struct ReadOnlyPtrSpan<T> :
             ThrowDestinationTooShort();
 
         if (Length != 0)
-            new ReadOnlySpan<T>(Pointer.Pointer, (int)Length).CopyTo(destination);
+            Pointer.AsReadOnlySpan((int)Length).CopyTo(destination);
     }
 
     /// <summary>
@@ -328,7 +309,7 @@ public readonly unsafe struct ReadOnlyPtrSpan<T> :
             return false;
 
         if (Length != 0)
-            new ReadOnlySpan<T>(Pointer.Pointer, (int)Length).CopyTo(destination);
+            Pointer.AsReadOnlySpan((int)Length).CopyTo(destination);
 
         return true;
     }
@@ -346,7 +327,13 @@ public readonly unsafe struct ReadOnlyPtrSpan<T> :
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ref readonly T GetPinnableReference() => ref *(Length == 0 ? null : Pointer.Pointer);
+    public ref readonly T GetPinnableReference()
+    {
+        if (Length == 0)
+            return ref Unsafe.NullRef<T>();
+
+        return ref Pointer.AsRef();
+    }
 
     /// <summary>
     /// Returns a zero-allocation read-only span enumerator over the elements of this pointer span.

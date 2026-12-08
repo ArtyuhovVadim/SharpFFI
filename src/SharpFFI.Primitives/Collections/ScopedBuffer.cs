@@ -102,24 +102,8 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
             return default;
 
         var buffer = Create(source.Length, pinnedBuffer, clear: false);
-        source.CopyTo(buffer.Span);
+        source.CopyTo(buffer.AsSpan());
         return buffer;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static ScopedBuffer<T> WrapPinned(Span<T> pinnedBuffer, int length)
-    {
-        Debug.Assert((uint)length <= (uint)pinnedBuffer.Length);
-        return new ScopedBuffer<T>((T*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(pinnedBuffer)), length, heapAllocated: false);
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static ScopedBuffer<T> AllocateNative(int length, bool clear = false)
-    {
-        Debug.Assert(length > 0);
-        var byteCount = checked((nuint)length * (nuint)sizeof(T));
-        var pointer = (T*)(clear ? NativeMemory.AllocZeroed(byteCount) : NativeMemory.Alloc(byteCount));
-        return new ScopedBuffer<T>(pointer, length, heapAllocated: true);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -128,6 +112,15 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
         _pointer = pointer;
         _length = length;
         _heapAllocated = heapAllocated;
+    }
+
+    /// <summary>
+    /// Gets a <see cref="Ptr{T}"/> to the start of the buffer (stable without <see langword="fixed"/>; implicitly widens to <see cref="ReadOnlyPtr{T}"/> and <c>T*</c>).
+    /// </summary>
+    public readonly Ptr<T> Pointer
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => new(_pointer);
     }
 
     /// <summary>
@@ -158,66 +151,12 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
     }
 
     /// <summary>
-    /// Gets a value indicating whether the underlying pointer is <see langword="null"/>.
-    /// </summary>
-    public readonly bool IsNull
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _pointer is null;
-    }
-
-    /// <summary>
     /// Gets a value indicating whether this buffer fell back to an unmanaged <see cref="NativeMemory"/> allocation.
     /// </summary>
     public readonly bool IsHeapAllocated
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => _heapAllocated;
-    }
-
-    /// <summary>
-    /// Gets the underlying raw typed pointer, or <see langword="null"/> if empty or disposed.
-    /// </summary>
-    public readonly T* RawPointer
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _pointer;
-    }
-
-    /// <summary>
-    /// Gets a mutable <see cref="Ptr{T}"/> to the start of the buffer (stable without <see langword="fixed"/>).
-    /// </summary>
-    public readonly Ptr<T> Pointer
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => new(_pointer);
-    }
-
-    /// <summary>
-    /// Gets a <see cref="ReadOnlyPtr{T}"/> to the start of the buffer (stable without <see langword="fixed"/>).
-    /// </summary>
-    public readonly ReadOnlyPtr<T> ReadOnlyPointer
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => new(_pointer);
-    }
-
-    /// <summary>
-    /// Gets a mutable <see cref="Span{T}"/> over all elements in the buffer.
-    /// </summary>
-    public readonly Span<T> Span
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => new(_pointer, _length);
-    }
-
-    /// <summary>
-    /// Gets a <see cref="ReadOnlySpan{T}"/> over all elements in the buffer.
-    /// </summary>
-    public readonly ReadOnlySpan<T> ReadOnlySpan
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => new(_pointer, _length);
     }
 
     /// <summary>
@@ -228,8 +167,21 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
     public readonly ref T this[int index]
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => ref Span[index];
+        get => ref AsSpan()[index];
     }
+
+    /// <summary>
+    /// Zeroes all elements in the buffer.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly void Clear() => AsSpan().Clear();
+
+    /// <summary>
+    /// Fills all elements in the buffer with <paramref name="value"/>.
+    /// </summary>
+    /// <param name="value">The value to assign to each element.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly void Fill(T value) => AsSpan().Fill(value);
 
     /// <summary>
     /// Returns a mutable <see cref="Span{T}"/> over the entire buffer.
@@ -242,7 +194,7 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
     /// </summary>
     /// <param name="start">The zero-based starting element index.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly Span<T> AsSpan(int start) => Span[start..];
+    public readonly Span<T> AsSpan(int start) => AsSpan()[start..];
 
     /// <summary>
     /// Returns a mutable <see cref="Span{T}"/> over <paramref name="length"/> elements starting at <paramref name="start"/>.
@@ -250,7 +202,7 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
     /// <param name="start">The zero-based starting element index.</param>
     /// <param name="length">The number of elements in the slice.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly Span<T> AsSpan(int start, int length) => Span.Slice(start, length);
+    public readonly Span<T> AsSpan(int start, int length) => AsSpan().Slice(start, length);
 
     /// <summary>
     /// Returns a <see cref="ReadOnlySpan{T}"/> over the entire buffer.
@@ -263,7 +215,7 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
     /// </summary>
     /// <param name="start">The zero-based starting element index.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly ReadOnlySpan<T> AsReadOnlySpan(int start) => ReadOnlySpan[start..];
+    public readonly ReadOnlySpan<T> AsReadOnlySpan(int start) => AsReadOnlySpan()[start..];
 
     /// <summary>
     /// Returns a <see cref="ReadOnlySpan{T}"/> over <paramref name="length"/> elements starting at <paramref name="start"/>.
@@ -271,13 +223,20 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
     /// <param name="start">The zero-based starting element index.</param>
     /// <param name="length">The number of elements in the slice.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly ReadOnlySpan<T> AsReadOnlySpan(int start, int length) => ReadOnlySpan.Slice(start, length);
+    public readonly ReadOnlySpan<T> AsReadOnlySpan(int start, int length) => AsReadOnlySpan().Slice(start, length);
 
     /// <summary>
     /// Projects this buffer as a non-owning mutable <see cref="PtrSpan{T}"/> valid until this <see cref="ScopedBuffer{T}"/> is disposed.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly PtrSpan<T> AsPtrSpan() => new(new Ptr<T>(_pointer), (nuint)_length, true);
+
+    /// <summary>
+    /// Projects a sub-range starting at <paramref name="start"/> to the end of this buffer as a non-owning mutable <see cref="PtrSpan{T}"/>.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly PtrSpan<T> AsPtrSpan(int start) => AsPtrSpan().Slice(start);
 
     /// <summary>
     /// Projects a sub-range of this buffer as a non-owning mutable <see cref="PtrSpan{T}"/> valid until this <see cref="ScopedBuffer{T}"/> is disposed.
@@ -294,6 +253,13 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
     public readonly ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan() => new(new ReadOnlyPtr<T>(_pointer), (nuint)_length, true);
 
     /// <summary>
+    /// Projects a sub-range starting at <paramref name="start"/> to the end of this buffer as a non-owning <see cref="ReadOnlyPtrSpan{T}"/>.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(int start) => AsReadOnlyPtrSpan().Slice(start);
+
+    /// <summary>
     /// Projects a sub-range of this buffer as a non-owning <see cref="ReadOnlyPtrSpan{T}"/> valid until this <see cref="ScopedBuffer{T}"/> is disposed.
     /// </summary>
     /// <param name="start">The zero-based starting element index.</param>
@@ -302,30 +268,17 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
     public readonly ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(int start, int length) => AsReadOnlyPtrSpan().Slice(start, length);
 
     /// <summary>
-    /// Zeroes all elements in the buffer.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly void Clear() => Span.Clear();
-
-    /// <summary>
-    /// Fills all elements in the buffer with <paramref name="value"/>.
-    /// </summary>
-    /// <param name="value">The value to assign to each element.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly void Fill(T value) => Span.Fill(value);
-
-    /// <summary>
     /// Returns a reference to the first element for custom <see langword="fixed"/> statements.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly ref T GetPinnableReference() => ref MemoryMarshal.GetReference(Span);
+    public readonly ref T GetPinnableReference() => ref MemoryMarshal.GetReference(AsSpan());
 
     /// <summary>
     /// Returns a zero-allocation span enumerator over the elements of this buffer.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly Span<T>.Enumerator GetEnumerator() => Span.GetEnumerator();
+    public readonly Span<T>.Enumerator GetEnumerator() => AsSpan().GetEnumerator();
 
     /// <inheritdoc/>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -375,5 +328,21 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
 
         _pointer = null;
         _length = 0;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static ScopedBuffer<T> WrapPinned(Span<T> pinnedBuffer, int length)
+    {
+        Debug.Assert((uint)length <= (uint)pinnedBuffer.Length);
+        return new ScopedBuffer<T>((T*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(pinnedBuffer)), length, heapAllocated: false);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static ScopedBuffer<T> AllocateNative(int length, bool clear = false)
+    {
+        Debug.Assert(length > 0);
+        var byteCount = checked((nuint)length * (nuint)sizeof(T));
+        var pointer = (T*)(clear ? NativeMemory.AllocZeroed(byteCount) : NativeMemory.Alloc(byteCount));
+        return new ScopedBuffer<T>(pointer, length, heapAllocated: true);
     }
 }

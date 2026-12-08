@@ -211,12 +211,12 @@ public class HandleGeneratedTests
             Ptr<WindowHandle> windowsOut = rawWindows;
             Assert.True(windowsOut ? true : false);
             Assert.Equal(new WindowHandle(0x100), windowsOut[0]);
-            Assert.Equal(new WindowHandle(0x200), (windowsOut + 1).Value);
+            Assert.Equal(new WindowHandle(0x200), (windowsOut + 1).AsRef());
             Assert.True(windowsOut[2].IsNull);
 
             InlineList<Ptr<WindowHandle>, InlineBuffer4<Ptr<WindowHandle>>> table = new([windowsOut, windowsOut + 1]);
             Assert.Equal(2, table.Count);
-            Assert.Equal((nint)0x200, table[1].Value.Handle);
+            Assert.Equal((nint)0x200, table[1].AsRef().Handle);
         }
     }
 }

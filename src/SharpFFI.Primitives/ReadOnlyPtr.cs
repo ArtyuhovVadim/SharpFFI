@@ -84,48 +84,12 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     public static ReadOnlyPtr<T> FromPointer(nint address) => new((T*)address);
 
     /// <summary>
-    /// Gets the pointer address as a native signed integer without requiring an <see langword="unsafe"/> context.
-    /// </summary>
-    public nint Address
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => (nint)Pointer;
-    }
-
-    /// <summary>
     /// Gets a value indicating whether the pointer is <see langword="null"/> (<c>0</c>).
     /// </summary>
     public bool IsNull
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => Pointer is null;
-    }
-
-    /// <summary>
-    /// Dereferences the pointer and returns a read-only reference to the value at <see cref="Pointer"/>.
-    /// </summary>
-    public ref readonly T Value
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get
-        {
-            Debug.Assert(Pointer is not null);
-            return ref *Pointer;
-        }
-    }
-
-    /// <summary>
-    /// Gets a read-only reference to the element at the specified native integer offset from <see cref="Pointer"/>.
-    /// </summary>
-    /// <param name="index">The element offset from <see cref="Pointer"/>.</param>
-    public ref readonly T this[nint index]
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get
-        {
-            Debug.Assert(Pointer is not null);
-            return ref Pointer[index];
-        }
     }
 
     /// <summary>
@@ -143,43 +107,51 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     }
 
     /// <summary>
+    /// Gets a read-only reference to the element at the specified signed native integer offset from <see cref="Pointer"/>.
+    /// </summary>
+    /// <param name="index">The signed element offset from <see cref="Pointer"/>.</param>
+    public ref readonly T this[nint index]
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get
+        {
+            Debug.Assert(Pointer is not null);
+            return ref Pointer[index];
+        }
+    }
+
+    /// <summary>
+    /// Gets a read-only reference to the element at the specified unsigned native integer offset from <see cref="Pointer"/>.
+    /// </summary>
+    /// <param name="index">The unsigned element offset from <see cref="Pointer"/>.</param>
+    public ref readonly T this[nuint index]
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get
+        {
+            Debug.Assert(Pointer is not null);
+            return ref Pointer[index];
+        }
+    }
+
+    /// <summary>
+    /// Dereferences the pointer and returns a read-only reference to the value at <see cref="Pointer"/>.
+    /// </summary>
+    /// <returns>A read-only reference to <c>*Pointer</c>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref readonly T AsRef()
+    {
+        Debug.Assert(Pointer is not null);
+        return ref *Pointer;
+    }
+
+    /// <summary>
     /// Reinterprets this pointer as a read-only <see cref="ReadOnlyPtr{TOther}"/> to a different unmanaged type.
     /// </summary>
     /// <typeparam name="TOther">The target unmanaged element type.</typeparam>
     /// <returns>A <see cref="ReadOnlyPtr{TOther}"/> pointing to the same memory address.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ReadOnlyPtr<TOther> Cast<TOther>() where TOther : unmanaged => new((TOther*)Pointer);
-
-    /// <summary>
-    /// Returns the underlying address as an untyped <c>void*</c> pointer.
-    /// </summary>
-    /// <returns>The raw <c>void*</c> pointer.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void* ToPointer() => Pointer;
-
-    /// <summary>
-    /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a <see cref="ReadOnlySpan{T}"/>.
-    /// </summary>
-    /// <param name="length">The number of <typeparamref name="T"/> elements in the span.</param>
-    /// <returns>A <see cref="ReadOnlySpan{T}"/> over <c>[Pointer .. Pointer + length)</c>.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlySpan<T> AsReadOnlySpan(int length) => new(Pointer, length);
-
-    /// <summary>
-    /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a blittable <see cref="ReadOnlyPtrSpan{T}"/>.
-    /// </summary>
-    /// <param name="length">The number of <typeparamref name="T"/> elements in the pointer span.</param>
-    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[Pointer .. Pointer + length)</c>.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(nuint length) => new(this, length);
-
-    /// <summary>
-    /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a blittable <see cref="ReadOnlyPtrSpan{T}"/>.
-    /// </summary>
-    /// <param name="length">The non-negative number of <typeparamref name="T"/> elements in the pointer span.</param>
-    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[Pointer .. Pointer + length)</c>.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(int length) => new(this, length);
 
     /// <summary>
     /// Returns a new <see cref="ReadOnlyPtr{T}"/> offset by <paramref name="byteOffset"/> raw bytes (rather than <c>sizeof(T)</c> elements).
@@ -196,6 +168,30 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     /// <returns>A <see cref="ReadOnlyPtr{T}"/> shifted backward by <paramref name="byteOffset"/> bytes.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ReadOnlyPtr<T> SubtractByteOffset(nint byteOffset) => new((T*)((byte*)Pointer - byteOffset));
+
+    /// <summary>
+    /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a <see cref="ReadOnlySpan{T}"/>.
+    /// </summary>
+    /// <param name="length">The number of <typeparamref name="T"/> elements in the span.</param>
+    /// <returns>A <see cref="ReadOnlySpan{T}"/> over <c>[Pointer .. Pointer + length)</c>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySpan<T> AsReadOnlySpan(int length) => new(Pointer, length);
+
+    /// <summary>
+    /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a blittable <see cref="ReadOnlyPtrSpan{T}"/>.
+    /// </summary>
+    /// <param name="length">The non-negative number of <typeparamref name="T"/> elements in the pointer span.</param>
+    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[Pointer .. Pointer + length)</c>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(int length) => new(this, length);
+
+    /// <summary>
+    /// Projects <paramref name="length"/> contiguous elements starting at <see cref="Pointer"/> as a blittable <see cref="ReadOnlyPtrSpan{T}"/>.
+    /// </summary>
+    /// <param name="length">The number of <typeparamref name="T"/> elements in the pointer span.</param>
+    /// <returns>A <see cref="ReadOnlyPtrSpan{T}"/> over <c>[Pointer .. Pointer + length)</c>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtrSpan<T> AsReadOnlyPtrSpan(nuint length) => new(this, length);
 
     /// <summary>
     /// Determines whether this pointer and <paramref name="other"/> refer to the same memory address.
@@ -315,12 +311,6 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     }
 
     /// <summary>
-    /// Implicitly wraps a raw <c>T*</c> pointer in a <see cref="ReadOnlyPtr{T}"/>.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static implicit operator ReadOnlyPtr<T>(T* pointer) => new(pointer);
-
-    /// <summary>
     /// Returns <see langword="true"/> if <paramref name="value"/> is <see cref="Null"/>.
     /// </summary>
     /// <param name="value">The pointer to check.</param>
@@ -354,22 +344,22 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     public static ReadOnlyPtr<T> operator --(ReadOnlyPtr<T> pointer) => new(pointer.Pointer - 1);
 
     /// <summary>
-    /// Advances the pointer by the specified element offset.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyPtr<T> operator +(ReadOnlyPtr<T> pointer, nint offset) => new(pointer.Pointer + offset);
-
-    /// <summary>
     /// Advances the pointer by the specified 32-bit element offset.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyPtr<T> operator +(ReadOnlyPtr<T> pointer, int offset) => new(pointer.Pointer + offset);
 
     /// <summary>
-    /// Advances the pointer by the specified element offset.
+    /// Advances the pointer by the specified signed element offset.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyPtr<T> operator +(nint offset, ReadOnlyPtr<T> pointer) => new(pointer.Pointer + offset);
+    public static ReadOnlyPtr<T> operator +(ReadOnlyPtr<T> pointer, nint offset) => new(pointer.Pointer + offset);
+
+    /// <summary>
+    /// Advances the pointer by the specified unsigned element offset.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyPtr<T> operator +(ReadOnlyPtr<T> pointer, nuint offset) => new(pointer.Pointer + offset);
 
     /// <summary>
     /// Advances the pointer by the specified 32-bit element offset.
@@ -378,16 +368,34 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     public static ReadOnlyPtr<T> operator +(int offset, ReadOnlyPtr<T> pointer) => new(pointer.Pointer + offset);
 
     /// <summary>
-    /// Moves the pointer backward by the specified element offset.
+    /// Advances the pointer by the specified signed element offset.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyPtr<T> operator -(ReadOnlyPtr<T> pointer, nint offset) => new(pointer.Pointer - offset);
+    public static ReadOnlyPtr<T> operator +(nint offset, ReadOnlyPtr<T> pointer) => new(pointer.Pointer + offset);
+
+    /// <summary>
+    /// Advances the pointer by the specified unsigned element offset.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyPtr<T> operator +(nuint offset, ReadOnlyPtr<T> pointer) => new(pointer.Pointer + offset);
 
     /// <summary>
     /// Moves the pointer backward by the specified 32-bit element offset.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyPtr<T> operator -(ReadOnlyPtr<T> pointer, int offset) => new(pointer.Pointer - offset);
+
+    /// <summary>
+    /// Moves the pointer backward by the specified signed element offset.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyPtr<T> operator -(ReadOnlyPtr<T> pointer, nint offset) => new(pointer.Pointer - offset);
+
+    /// <summary>
+    /// Moves the pointer backward by the specified unsigned element offset.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyPtr<T> operator -(ReadOnlyPtr<T> pointer, nuint offset) => new(pointer.Pointer - offset);
 
     /// <summary>
     /// Computes the signed element distance (<c>ptrdiff_t</c>) between two read-only pointers of type <typeparamref name="T"/>.
@@ -480,4 +488,22 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     /// <param name="right">The second pointer to compare.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator >=(ReadOnlyPtr<T> left, ReadOnlyPtr<T> right) => left.Pointer >= right.Pointer;
+
+    /// <summary>
+    /// Implicitly wraps a raw <c>T*</c> pointer in a <see cref="ReadOnlyPtr{T}"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static implicit operator ReadOnlyPtr<T>(T* pointer) => new(pointer);
+
+    /// <summary>
+    /// Explicitly converts a <see cref="ReadOnlyPtr{T}"/> to a signed native integer address.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static explicit operator nint(ReadOnlyPtr<T> pointer) => (nint)pointer.Pointer;
+
+    /// <summary>
+    /// Explicitly converts a <see cref="ReadOnlyPtr{T}"/> to an unsigned native integer address.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static explicit operator nuint(ReadOnlyPtr<T> pointer) => (nuint)pointer.Pointer;
 }
