@@ -3,9 +3,9 @@
 ## Главная идея
 **SharpFFI** решает задачу высокопроизводительного FFI между C# и C/C++ без внешних конфигурационных файлов и парсинга C/C++ заголовков:
 
-* **C# как Source of Truth**: конфигурация задаётся атрибутами прямо на C#-структурах (`[InlineUtf8CString]`, `[InlineUtf16CString]`, `[InlineBuffer]`, `[InlineList]`, `[Handle]`, `[CUnion]`), а `SharpFFI.Primitives` служит эталоном API и форматирования для кодогенераторов.
+* **C# как Source of Truth**: конфигурация задаётся атрибутами прямо на C#-структурах (`[InlineUtf8CString]`, `[InlineUtf16CString]`, `[InlineBuffer]`, `[InlineList]`, `[Handle]`, `[CUnion]`, `[TaggedCUnion]`), а `SharpFFI.Primitives` служит эталоном API и форматирования для кодогенераторов.
 * **Zero-Allocation и прозрачная модель памяти**: операторы приведения никогда не аллоцируют кучу и не создают висячих ссылок на стек; проекции оформлены через `As*()`, а копирование и транскодирование — через явные `From*()` / `TryFrom*()` / `To*()`.
-* **Совместимость с NativeAOT и проверка на этапе компиляции**: все рантайм-сборки совместимы с `IsAotCompatible` / `IsTrimmable`, а ошибки объявления структур отлавливаются анализаторами `FFI0001`–`FFI0012`.
+* **Совместимость с NativeAOT и проверка на этапе компиляции**: все рантайм-сборки совместимы с `IsAotCompatible` / `IsTrimmable`, а ошибки объявления структур отлавливаются анализаторами `FFI0001`–`FFI0016`.
 
 ---
 
@@ -13,7 +13,7 @@
 Рантайм-проекты таргетятся на `net10.0` и `net11.0`, генераторы и анализаторы Roslyn — на `netstandard2.0` (`Microsoft.CodeAnalysis` `5.0.0`):
 
 1. **`SharpFFI.Annotations`**
-   * Декларативные атрибуты `[InlineUtf8CString]`, `[InlineUtf16CString]`, `[InlineBuffer]`, `[InlineList]`, `[Handle]`, `[Handle<T>]`, `[CUnion]`, базовый `TypeGeneratorAttribute` и `DefaultHandleCtor` (`[Conditional("SHARPFFI_COMPILE_TIME")]`, без рантайм-нагрузки).
+   * Декларативные атрибуты `[InlineUtf8CString]`, `[InlineUtf16CString]`, `[InlineBuffer]`, `[InlineList]`, `[Handle]`, `[Handle<T>]`, `[CUnion]`, `[TaggedCUnion]` / `[TaggedCUnion<TTag>]`, `[UnionVariant]`, перечисления `DefaultHandleCtor` и `TaggedCUnionLayout`, базовый `TypeGeneratorAttribute` (`[Conditional("SHARPFFI_COMPILE_TIME")]`, без рантайм-нагрузки).
 
 2. **`SharpFFI.Primitives`**
    * Примитивы, инлайн-коллекции и кастомные маршаллеры (`[module: SkipLocalsInit]`):
@@ -35,7 +35,7 @@
    * **Хелперы (`SharpFFI.Primitives.Helpers`)**: внутреннее алгоритмическое ядро примитивов (`PtrHelper`, `Utf8LineHelper`, `Utf8WhiteSpaceHelper`, `Utf8FormatHelper`, `Utf8CaseHelper`, `Utf8ComparisonHelper`, `Utf16ValidationHelper`) и публичные `[EditorBrowsable(Never)]` хелперы для сгенерированного кода (`SpanHashHelper`, `SpanBufferHelper`, `InlineInsertHelper`, `InlineCStringHelper`, `Utf8TranscodeHelper`, `InlineUtf8InterpolatedStringHandler`, `InlineUtf16InterpolatedStringHandler`).
 
 3. **`SharpFFI.Generators.Core`**
-   * Базовая инфраструктура генераторов и анализаторов: `DiagnosticDescriptors` (`FFI0001`–`FFI0012`), value-equatable обёртка `EquatableArray<T>`, правила `AttributeRule`, спецификации `TypeGenerationSpec` / `TypeGenerationSpec<TContext>`, базовый генератор `TypeGenerator<TContext>`, анализатор `TypeAttributeAnalyzerBase`, структурно-сравнимая модель `TargetStructInfo` (включая условную эмиссию `[SkipLocalsInit]` и XML `<remarks>` с бинарным лейаутом) и `SymbolExtensions`.
+   * Базовая инфраструктура генераторов и анализаторов: `DiagnosticDescriptors` (`FFI0001`–`FFI0016`), value-equatable обёртка `EquatableArray<T>`, целочисленный хелпер `IntegerTypeInfo`, правила `AttributeRule`, спецификации `TypeGenerationSpec` / `TypeGenerationSpec<TContext>`, базовый генератор `TypeGenerator<TContext>`, анализатор `TypeAttributeAnalyzerBase`, структурно-сравнимая модель `TargetStructInfo` (включая условную эмиссию `[SkipLocalsInit]` и XML `<remarks>` с бинарным лейаутом) и `SymbolExtensions`.
 
 4. **`SharpFFI.Generators.CodeFixes`**
    * `TypeModifierCodeFixProvider` для автоматического добавления обязательных (`partial`, `readonly`) и удаления запрещённых модификаторов.
@@ -47,6 +47,7 @@
      - `InlineListGenerator`: обобщённые инлайн-списки `[InlineList(N)]` (`IInlineList<TSelf, T>`), генерируемые как тонкий `[AggressiveInlining]` фасад поверх `InlineList<T, __InlineBuffer>` (включая `ref readonly` расширения `AsReadOnlyUtf8View` / `AsReadOnlyUtf16View` для `<byte>` и `<char>`).
      - `HandleGenerator`: дескрипторы `[Handle]` / `[Handle<T>]` (включая `ref struct`), поддерживающие безветвевой `CompareTo`, `<`, `>`, `<=`, `>=`, `!`, `operator true` / `false` и безаллокационное форматирование.
      - `CUnionGenerator`: нетегированные `unmanaged` C-объединения `[CUnion]` (`LayoutKind.Explicit` + `[FieldOffset(0)]`, опциональные `Size` и `Pack`, совместимость с `<AllowUnsafeBlocks>false</AllowUnsafeBlocks>` и поддержка сырых указателей) на базе `partial`-свойств (включая `ref` / `ref readonly`), с фабриками `From*` / `FromBytes` / `TryFromBytes`, `As*Ref()`, `AsBytes` / `AsReadOnlyBytes`, `CopyTo` / `TryCopyTo`, байтовым `Equals` / `GetHashCode` (`SpanHashHelper`), `ISpanFormattable` и условным `IUtf8SpanFormattable`.
+     - `TaggedCUnionGenerator`: тегированные `unmanaged` C-объединения `[TaggedCUnion]` / `[TaggedCUnion<TTag>]` по вложенным `partial`-структурам вариантов (с `[UnionVariant]`, `public readonly` дискриминантом `Type`, автогенерируемым `VariantType` или внешним `enum`, `HasNone = true`, раскладками `Adjacent` и `Overlay`, оптимизацией 0-байтных маркер-вариантов, конструкторами, `From{Empty}()`, `TryGetValue`, `As*Ref` / `As*Unchecked`, семантическими `Equals`/`GetHashCode`/`ToString`/`TryFormat`) и автоматической non-boxing поддержкой C# 15 `[Union]` / `IUnion` (`0 B` GC) при компиляции под C# 15+ с доступными `UnionAttribute`/`IUnion`.
 
 6. **`SharpFFI.Generators.Cpp`** — проект-заглушка под будущую кодогенерацию для C++.
 7. **`SharpFFI.Demo`** — демонстрационное приложение (`net10.0` / `net11.0`).
@@ -58,7 +59,7 @@
 ## Принципы проектирования генераторов Roslyn
 
 * **`RegisterSourceOutput` vs `RegisterImplementationSourceOutput`**:
-  * `RegisterSourceOutput` применяется там, где генератор добавляет новые публичные члены, операторы или интерфейсы (`[Handle]`, `[InlineBuffer]`, `[InlineList]`, `[Inline*CString]`, `[CUnion]`).
+  * `RegisterSourceOutput` применяется там, где генератор добавляет новые публичные члены, операторы или интерфейсы (`[Handle]`, `[InlineBuffer]`, `[InlineList]`, `[Inline*CString]`, `[CUnion]`, `[TaggedCUnion]`).
   * `RegisterImplementationSourceOutput` зарезервирован для будущих генераторов, где пользователь сам объявляет сигнатуры `partial`-методов (например, тел P/Invoke-обёрток и C++ трамплинов), чтобы IDE не перегенерировала тела при каждом нажатии клавиши.
 * **Переиспользование `SharpFFI.Primitives.Helpers` вместо дублирования кода**: сложная логика (работа со спанами буферов, перекрывающиеся вставки, транскодирование и интерполяция) вынесена в `[EditorBrowsable(Never)]` хелперы `SharpFFI.Primitives.Helpers`, поэтому `.g.cs` файлы остаются тонкими и идентичными коду примитивов.
 * **Чистые value-equatable модели пайплайна**: в `TargetStructInfo` и `*Context` никогда не хранятся `ISymbol`, `SyntaxNode`, `Compilation` или `Location`, что гарантирует `O(1)` инкрементальное кэширование.

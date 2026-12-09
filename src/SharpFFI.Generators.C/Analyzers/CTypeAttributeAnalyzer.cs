@@ -11,4 +11,5 @@ public sealed class CTypeAttributeAnalyzer() : TypeAttributeAnalyzerBase(
     InlineBufferSpec.Instance,
     InlineListSpec.Instance,
     InlineUtf8CStringSpec.Instance,
-    InlineUtf16CStringSpec.Instance);
+    InlineUtf16CStringSpec.Instance,
+    TaggedCUnionSpec.Instance);

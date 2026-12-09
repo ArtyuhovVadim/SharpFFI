@@ -17,3 +17,7 @@ FFI0009 | Design   | Error    | Instance field is not allowed in union
 FFI0010 | Design   | Error    | Union declares no members
 FFI0011 | Design   | Error    | Union member type must be unmanaged
 FFI0012 | Design   | Error    | Union member must declare a getter
+FFI0013 | Design   | Error    | Invalid tagged union discriminator type
+FFI0014 | Design   | Error    | Invalid or duplicate tagged union variant discriminator
+FFI0015 | Design   | Error    | Tagged C-union declares no variants
+FFI0016 | Design   | Error    | Overlay union variant must start with discriminator field

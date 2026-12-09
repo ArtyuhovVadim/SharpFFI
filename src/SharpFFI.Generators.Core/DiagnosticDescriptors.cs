@@ -101,6 +101,38 @@ public static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor InvalidUnionTagTypeError = new(
+        id: "FFI0013",
+        title: "Invalid tagged union discriminator type",
+        messageFormat: "Type '{1}' is not a supported discriminator type for tagged union '{0}'; use an enum or byte, sbyte, short, ushort, int, uint, long, or ulong",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidUnionVariantTagError = new(
+        id: "FFI0014",
+        title: "Invalid or duplicate tagged union variant discriminator",
+        messageFormat: "Tagged union variant '{0}.{1}' has an invalid discriminator configuration: {2}",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor EmptyTaggedCUnionError = new(
+        id: "FFI0015",
+        title: "Tagged C-union declares no variants",
+        messageFormat: "Tagged C-union '{0}' must declare at least one nested 'partial' struct variant",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidOverlayVariantPrefixError = new(
+        id: "FFI0016",
+        title: "Overlay union variant must start with discriminator field",
+        messageFormat: "Overlay tagged union variant '{0}.{1}' must begin with a field of discriminator type '{2}' at offset 0",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     public static ImmutableArray<DiagnosticDescriptor> All { get; } =
     [
         InvalidInlineSizeError,
@@ -114,6 +146,10 @@ public static class DiagnosticDescriptors
         UnionFieldNotAllowedError,
         EmptyUnionError,
         NonUnmanagedUnionMemberError,
-        UnionMemberMissingGetterError
+        UnionMemberMissingGetterError,
+        InvalidUnionTagTypeError,
+        InvalidUnionVariantTagError,
+        EmptyTaggedCUnionError,
+        InvalidOverlayVariantPrefixError
     ];
 }

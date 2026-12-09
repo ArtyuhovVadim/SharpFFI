@@ -6,4 +6,4 @@
 
 ## 2. Дальнейшее развитие генераторов
 
-- [ ] Реализация следующих генераторов `SharpFFI.Generators.C` (`[TaggedUnion]`, `[Bitfield<T>]`, `[FunctionPointer]`, `[FunctionTable]`, `[CLibrary]` / `[CImport]`, `[CEnum]`, `[CStruct]`, `[CExport]`) и `SharpFFI.Generators.Cpp` (`[CppVTable]`, `[CppImplement]`, `[CppBridge]`) согласно дорожной карте в [`docs/ideas.md`](ideas.md).
+- [ ] Реализация следующих генераторов `SharpFFI.Generators.C` (`[Bitfield<T>]`, `[FunctionPointer]`, `[FunctionTable]`, `[CLibrary]` / `[CImport]`, `[CEnum]`, `[CStruct]`, `[CExport]`) и `SharpFFI.Generators.Cpp` (`[CppVTable]`, `[CppImplement]`, `[CppBridge]`) согласно дорожной карте в [`docs/ideas.md`](ideas.md).

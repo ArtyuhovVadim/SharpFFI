@@ -12,9 +12,9 @@
 ## Ключевые возможности
 
 * 🚀 **Zero-Allocation работа с памятью и форматирование**: прямая проекция буферов в `Span<T>` / `StringView` / `InlineListView<T>`, реализация `ISpanFormattable` и `IUtf8SpanFormattable` (включая `ref struct`) и безаллокационная интерполяция `TryWrite($"...")`.
-* 🔌 **Нативная интеграция с `[LibraryImport]`**: кастомные маршаллеры для управляемой `Utf8String` (zero-copy `fixed` пиннинг за `O(1)`) и `NativeUtf8CString` / `NativeUtf16CString` (защита `GC.KeepAlive` + zero-copy `ElementIn`), а также прямая передача blittable-структур (`Ptr<T>`, `ReadOnlyPtr<T>`, `PtrSpan<T>`, `ReadOnlyPtrSpan<T>`, `Utf8CString`, `Utf16CString`, `Bool8`, `Bool32`, `[Handle]`, `[InlineBuffer]`, `[InlineList]`, `[CUnion]`) без прослоек маршалинга и с zero-copy пиннингом `Span<T>` (при `[assembly: DisableRuntimeMarshalling]`).
+* 🔌 **Нативная интеграция с `[LibraryImport]`**: кастомные маршаллеры для управляемой `Utf8String` (zero-copy `fixed` пиннинг за `O(1)`) и `NativeUtf8CString` / `NativeUtf16CString` (защита `GC.KeepAlive` + zero-copy `ElementIn`), а также прямая передача blittable-структур (`Ptr<T>`, `ReadOnlyPtr<T>`, `PtrSpan<T>`, `ReadOnlyPtrSpan<T>`, `Utf8CString`, `Utf16CString`, `Bool8`, `Bool32`, `[Handle]`, `[InlineBuffer]`, `[InlineList]`, `[CUnion]`, `[TaggedCUnion]`) без прослоек маршалинга и с zero-copy пиннингом `Span<T>` (при `[assembly: DisableRuntimeMarshalling]`).
 * 🛡️ **Безопасность времени жизни и NativeAOT**: защита от висячих ссылок на стек (`CS8352`), строгие правила аллокаций при конвертации типов и полная совместимость с Trimming / NativeAOT (`IsAotCompatible`, `IsTrimmable`).
-* ⚡ **Инкрементальные генераторы и анализаторы Roslyn**: мгновенная кодогенерация с `O(1)` кэшированием в IDE, проверки `FFI0001`–`FFI0012` на этапе компиляции и автоисправления CodeFix.
+* ⚡ **Инкрементальные генераторы и анализаторы Roslyn**: мгновенная кодогенерация с `O(1)` кэшированием в IDE, проверки `FFI0001`–`FFI0016` на этапе компиляции и автоисправления CodeFix.
 * 📦 **Единая система примитивов и инлайн-типов**: строки UTF-8 и UTF-16 со сквозным транскодированием без промежуточного `string`, инлайн-буферы и инлайн-списки без аллокаций, типизированные дескрипторы и ABI-совместимые булевы типы.
 * 🎯 **Современный стек .NET**: таргетинг на `net10.0` и `net11.0` (C# 15, блоки `extension`) с аппаратной векторизацией (`Vector512` / `Vector256` / `Vector128`, `SearchValues`, `Ascii`, `Utf8`).
 
@@ -25,9 +25,9 @@
 ```text
 SharpFFI/
 ├── src/
-│   ├── SharpFFI.Annotations/          # Атрибуты ([InlineUtf8CString], [InlineUtf16CString], [InlineBuffer], [InlineList], [Handle], [CUnion])
+│   ├── SharpFFI.Annotations/          # Атрибуты ([InlineUtf8CString], [InlineUtf16CString], [InlineBuffer], [InlineList], [Handle], [CUnion], [TaggedCUnion])
 │   ├── SharpFFI.Primitives/           # Примитивы, инлайн-коллекции, хелперы и маршаллеры [LibraryImport]
-│   ├── SharpFFI.Generators.Core/      # Базовые модели генераторов, EquatableArray<T>, правила атрибутов и диагностики FFI0001–FFI0012
+│   ├── SharpFFI.Generators.Core/      # Базовые модели генераторов, EquatableArray<T>, правила атрибутов и диагностики FFI0001–FFI0016
 │   ├── SharpFFI.Generators.CodeFixes/ # CodeFix-провайдеры для Visual Studio и Rider
 │   ├── SharpFFI.Generators.C/         # C-генераторы и анализатор CTypeAttributeAnalyzer
 │   ├── SharpFFI.Generators.Cpp/       # Расширение генераторов под C++
@@ -151,7 +151,32 @@ addr.AsV6Ref()[15] = 0xFE;
 Console.WriteLine(addr); // "IpAddress(V4: 2130706433, V6: InlineBuffer16<Byte>[16], Low64: 2130706433)"
 ```
 
-### 6. Примитивы и `[LibraryImport]` в `SharpFFI.Primitives`
+### 6. Тегированные C-объединения (`[TaggedCUnion]` / `[TaggedCUnion<TTag>]` + C# 15 `[Union]`)
+
+Генерирует blittable `unmanaged`-объединение с `public readonly` полем дискриминанта `Type` (автогенерируемый `enum VariantType` или внешний C-`enum`, раскладки `Adjacent` и `Overlay`) по вложенным `partial`-структурам вариантов (с опциональным `[UnionVariant]` и автооптимизацией пустых 0-байтных маркер-структур). При компиляции под C# 15+ и рантаймом с `UnionAttribute`/`IUnion` (`net11.0`) автоматически генерирует non-boxing поддержку нативного C# 15 union (`0 B` GC в `switch` / `is`):
+
+```csharp
+using SharpFFI.Annotations;
+
+[TaggedCUnion]
+public readonly partial struct ServiceMessage
+{
+    public readonly partial struct SyncRequest;
+    public readonly partial record struct SyncResponse(uint ReceiveTimeMs, uint SendTimeMs);
+    public readonly partial struct Connect;
+}
+
+ServiceMessage msg = new ServiceMessage.SyncResponse(10, 20); // C# 15 (или new ServiceMessage(...))
+var info = msg switch
+{
+    ServiceMessage.SyncResponse r => $"sync {r.ReceiveTimeMs}..{r.SendTimeMs}",
+    ServiceMessage.Connect => "connect",
+    ServiceMessage.SyncRequest => "sync",
+    null => "none"
+};
+```
+
+### 7. Примитивы и `[LibraryImport]` в `SharpFFI.Primitives`
 
 * **`Ptr<T>` и `ReadOnlyPtr<T>` (`where T : unmanaged`)**: единый стандарт типизированных blittable-указателей (`T*` и `const T*`) во всём публичном API `SharpFFI` для generic-контейнеров, `Span<Ptr<T>>` и safe-кода (`FromPointer(nint / nuint)`, `AsRef()`, индексаторы, адресная арифметика, кросс-типовое сравнение `Ptr<T> <-> ReadOnlyPtr<T>`, `AsSpan`, `AsNullTerminatedSpan` для `argv`/таблиц и композиция `Ptr<WindowHandle>` для `T**`).
 * **`Utf8String`**: неизменяемая нуль-терминированная UTF-8 строка в куче GC размером в одну ссылку (`byte[Length + 1]`). Передаётся во входные параметры `[LibraryImport]` через zero-copy пиннинг без копирования и без `Dispose()`, поддерживает `.ToUtf8String()` со всех UTF-8 и UTF-16 примитивов.
@@ -199,22 +224,26 @@ view.Append(40);
 
 ---
 
-## Диагностики Roslyn (FFI0001–FFI0012)
+## Диагностики Roslyn (FFI0001–FFI0016)
 
 | ID | Название | Тип | Описание |
 | :--- | :--- | :---: | :--- |
 | **`FFI0001`** | `InvalidInlineSizeError` | **Error** | Длина или ёмкость в `[InlineBuffer]`, `[InlineList]`, `[InlineUtf8CString]` и `[InlineUtf16CString]` должна быть больше нуля. |
-| **`FFI0002`** | `ForbiddenModifierError` | **Error** | Запрещённый модификатор (`record` для всех типов, `ref` для инлайн-типов и `[CUnion]`, `readonly` для `[InlineBuffer]`/`[InlineList]`). Поддерживается CodeFix. |
-| **`FFI0003`** | `RequiredModifierMissingError` | **Error** | Отсутствует обязательный модификатор (`partial` для всех типов, `readonly` для `[Handle]`). Поддерживается CodeFix. |
+| **`FFI0002`** | `ForbiddenModifierError` | **Error** | Запрещённый модификатор (`record` для всех типов, `ref` для инлайн-типов и юнионов, `readonly` для `[InlineBuffer]`/`[InlineList]`). Поддерживается CodeFix. |
+| **`FFI0003`** | `RequiredModifierMissingError` | **Error** | Отсутствует обязательный модификатор (`partial` для всех типов и вариантов `[UnionVariant]`, `readonly` для `[Handle]`). Поддерживается CodeFix. |
 | **`FFI0004`** | `EnclosingTypeMustBePartialError` | **Error** | Внешний охватывающий тип для вложенной структуры должен быть `partial`. Поддерживается CodeFix. |
 | **`FFI0005`** | `InvalidHandleTypeError` | **Error** | Неподдерживаемый базовый тип в `[Handle<T>]` (разрешены `nint`, `nuint`, `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`). |
 | **`FFI0006`** | `InvalidTypeArityError` | **Error** | Неверное число generic-параметров типа (`[InlineBuffer(N)]` и `[InlineList(N)]` требуют 1, остальные — 0). |
 | **`FFI0007`** | `ConflictingAttributesError` | **Error** | Нельзя применять несколько генераторных атрибутов `SharpFFI` к одному типу. |
-| **`FFI0008`** | `InvalidUnionLayoutError` | **Error** | Некорректные `Size` / `Pack` в `[CUnion]` или ручной атрибут `[StructLayout]` на структуре юниона. |
-| **`FFI0009`** | `UnionFieldNotAllowedError` | **Error** | В `[CUnion]` запрещены обычные инстансные поля и не-`partial` автосвойства (варианты объявляются через `partial`-свойства). |
+| **`FFI0008`** | `InvalidUnionLayoutError` | **Error** | Некорректные `Size` / `Pack` в `[CUnion]` / `[TaggedCUnion]` или ручной атрибут `[StructLayout]` на структуре юниона. |
+| **`FFI0009`** | `UnionFieldNotAllowedError` | **Error** | В `[CUnion]` / `[TaggedCUnion]` запрещены обычные инстансные поля и не-`partial` автосвойства. |
 | **`FFI0010`** | `EmptyUnionError` | **Error** | В `[CUnion]` должно быть объявлено хотя бы одно инстансное `partial`-свойство. |
-| **`FFI0011`** | `NonUnmanagedUnionMemberError` | **Error** | Тип каждого варианта `[CUnion]` обязан быть `unmanaged`. |
+| **`FFI0011`** | `NonUnmanagedUnionMemberError` | **Error** | Тип каждого члена `[CUnion]` и каждого варианта `[TaggedCUnion]` обязан быть `unmanaged`. |
 | **`FFI0012`** | `UnionMemberMissingGetterError` | **Error** | Вариант `[CUnion]` обязан объявлять геттер (`get`). |
+| **`FFI0013`** | `InvalidUnionTagTypeError` | **Error** | Неподдерживаемый тип дискриминанта в `[TaggedCUnion<TTag>]` (разрешены `enum` и целые примитивы `byte`–`ulong`). |
+| **`FFI0014`** | `InvalidUnionVariantTagError` | **Error** | Некорректное, отсутствующее или дублирующееся значение дискриминанта варианта `[TaggedCUnion]`. |
+| **`FFI0015`** | `EmptyTaggedCUnionError` | **Error** | В `[TaggedCUnion]` должна быть объявлена хотя бы одна вложенная `partial`-структура варианта. |
+| **`FFI0016`** | `InvalidOverlayVariantPrefixError` | **Error** | В `TaggedCUnionLayout.Overlay` каждый непустой вариант обязан начинаться с поля типа дискриминанта на смещении `0`. |
 
 ---
 
