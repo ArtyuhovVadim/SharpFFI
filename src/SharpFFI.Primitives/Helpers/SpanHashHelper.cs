@@ -1,10 +1,16 @@
+using System.ComponentModel;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace SharpFFI.Primitives.Helpers;
 
-internal static class SpanHashHelper
+/// <summary>
+/// Provides fast non-cryptographic hashing helpers for contiguous byte spans.
+/// Intended for internal and source-generated code.
+/// </summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public static class SpanHashHelper
 {
     private const int EmptyLength = 0;
     private const int MinUintLength = sizeof(uint);
@@ -39,6 +45,9 @@ internal static class SpanHashHelper
 
     private static readonly ulong ProcessSeed = InitializeProcessSeed();
 
+    /// <summary>
+    /// Computes a fast hash code for the specified byte span.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int GetHashCode(ReadOnlySpan<byte> span)
     {

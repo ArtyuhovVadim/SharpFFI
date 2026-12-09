@@ -61,6 +61,46 @@ public static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor InvalidUnionLayoutError = new(
+        id: "FFI0008",
+        title: "Invalid union layout configuration",
+        messageFormat: "Union '{0}' has an invalid layout configuration: {1}",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor UnionFieldNotAllowedError = new(
+        id: "FFI0009",
+        title: "Instance field is not allowed in union",
+        messageFormat: "Union '{0}' cannot declare instance field or auto-property '{1}'; declare union members as 'partial' properties instead",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor EmptyUnionError = new(
+        id: "FFI0010",
+        title: "Union declares no members",
+        messageFormat: "Union '{0}' must declare at least one instance 'partial' property",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor NonUnmanagedUnionMemberError = new(
+        id: "FFI0011",
+        title: "Union member type must be unmanaged",
+        messageFormat: "Union member '{0}.{1}' has type '{2}', which is not an unmanaged type",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor UnionMemberMissingGetterError = new(
+        id: "FFI0012",
+        title: "Union member must declare a getter",
+        messageFormat: "Union member '{0}.{1}' must declare a 'get' accessor",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     public static ImmutableArray<DiagnosticDescriptor> All { get; } =
     [
         InvalidInlineSizeError,
@@ -69,6 +109,11 @@ public static class DiagnosticDescriptors
         EnclosingTypeMustBePartialError,
         InvalidHandleTypeError,
         InvalidTypeArityError,
-        ConflictingAttributesError
+        ConflictingAttributesError,
+        InvalidUnionLayoutError,
+        UnionFieldNotAllowedError,
+        EmptyUnionError,
+        NonUnmanagedUnionMemberError,
+        UnionMemberMissingGetterError
     ];
 }
