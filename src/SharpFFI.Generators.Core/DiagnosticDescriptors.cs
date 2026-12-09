@@ -133,6 +133,54 @@ public static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor InvalidBitfieldStorageTypeError = new(
+        id: "FFI0017",
+        title: "Invalid bitfield storage type",
+        messageFormat: "Type '{1}' is not a supported storage type for bitfield '{0}'; use byte, ushort, uint, or ulong",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor BitfieldFieldNotAllowedError = new(
+        id: "FFI0018",
+        title: "Manual field or layout attribute is not allowed in bitfield",
+        messageFormat: "Bitfield '{0}' cannot declare '{1}' manually; declare bitfield members as 'partial' properties with [Bits] instead",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor EmptyBitfieldError = new(
+        id: "FFI0019",
+        title: "Bitfield declares no bit properties",
+        messageFormat: "Bitfield '{0}' must declare at least one instance 'partial' property decorated with [Bits]",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidBitfieldMemberError = new(
+        id: "FFI0020",
+        title: "Invalid bitfield property declaration",
+        messageFormat: "Bitfield property '{0}.{1}' is invalid: {2}",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidBitfieldRangeError = new(
+        id: "FFI0021",
+        title: "Invalid bitfield width or offset",
+        messageFormat: "Bitfield property '{0}.{1}' has an invalid bit range: {2}",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor OverlappingBitfieldRangeError = new(
+        id: "FFI0022",
+        title: "Overlapping bitfield ranges",
+        messageFormat: "Bitfield property '{0}.{1}' (bits [{2}..{3})) overlaps with '{4}' (bits [{5}..{6})); set AllowOverlapping = true to allow aliased bit views",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     public static ImmutableArray<DiagnosticDescriptor> All { get; } =
     [
         InvalidInlineSizeError,
@@ -150,6 +198,12 @@ public static class DiagnosticDescriptors
         InvalidUnionTagTypeError,
         InvalidUnionVariantTagError,
         EmptyTaggedCUnionError,
-        InvalidOverlayVariantPrefixError
+        InvalidOverlayVariantPrefixError,
+        InvalidBitfieldStorageTypeError,
+        BitfieldFieldNotAllowedError,
+        EmptyBitfieldError,
+        InvalidBitfieldMemberError,
+        InvalidBitfieldRangeError,
+        OverlappingBitfieldRangeError
     ];
 }

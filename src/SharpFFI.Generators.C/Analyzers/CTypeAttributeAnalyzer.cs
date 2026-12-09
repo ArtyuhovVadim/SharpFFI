@@ -6,6 +6,7 @@ namespace SharpFFI.Generators.C.Analyzers;
 
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class CTypeAttributeAnalyzer() : TypeAttributeAnalyzerBase(
+    BitfieldSpec.Instance,
     CUnionSpec.Instance,
     HandleSpec.Instance,
     InlineBufferSpec.Instance,

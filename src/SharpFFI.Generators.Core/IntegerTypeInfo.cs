@@ -6,24 +6,25 @@ namespace SharpFFI.Generators.Core;
 public readonly record struct IntegerTypeInfo(
     SpecialType SpecialType,
     string Keyword,
+    int BitWidth,
     bool IsSigned,
     long MinValue,
     ulong MaxValue)
 {
-    public static readonly IntegerTypeInfo Byte = new(SpecialType.System_Byte, "byte", false, byte.MinValue, byte.MaxValue);
+    public static readonly IntegerTypeInfo Byte = new(SpecialType.System_Byte, "byte", 8, false, byte.MinValue, byte.MaxValue);
 
     public static bool TryCreate(ITypeSymbol type, out IntegerTypeInfo info)
     {
         info = type.SpecialType switch
         {
             SpecialType.System_Byte => Byte,
-            SpecialType.System_SByte => new(SpecialType.System_SByte, "sbyte", true, sbyte.MinValue, (ulong)sbyte.MaxValue),
-            SpecialType.System_Int16 => new(SpecialType.System_Int16, "short", true, short.MinValue, (ulong)short.MaxValue),
-            SpecialType.System_UInt16 => new(SpecialType.System_UInt16, "ushort", false, ushort.MinValue, ushort.MaxValue),
-            SpecialType.System_Int32 => new(SpecialType.System_Int32, "int", true, int.MinValue, (ulong)int.MaxValue),
-            SpecialType.System_UInt32 => new(SpecialType.System_UInt32, "uint", false, uint.MinValue, uint.MaxValue),
-            SpecialType.System_Int64 => new(SpecialType.System_Int64, "long", true, long.MinValue, (ulong)long.MaxValue),
-            SpecialType.System_UInt64 => new(SpecialType.System_UInt64, "ulong", false, (long)ulong.MinValue, ulong.MaxValue),
+            SpecialType.System_SByte => new IntegerTypeInfo(SpecialType.System_SByte, "sbyte", 8, true, sbyte.MinValue, (ulong)sbyte.MaxValue),
+            SpecialType.System_Int16 => new IntegerTypeInfo(SpecialType.System_Int16, "short", 16, true, short.MinValue, (ulong)short.MaxValue),
+            SpecialType.System_UInt16 => new IntegerTypeInfo(SpecialType.System_UInt16, "ushort", 16, false, ushort.MinValue, ushort.MaxValue),
+            SpecialType.System_Int32 => new IntegerTypeInfo(SpecialType.System_Int32, "int", 32, true, int.MinValue, (ulong)int.MaxValue),
+            SpecialType.System_UInt32 => new IntegerTypeInfo(SpecialType.System_UInt32, "uint", 32, false, uint.MinValue, uint.MaxValue),
+            SpecialType.System_Int64 => new IntegerTypeInfo(SpecialType.System_Int64, "long", 64, true, long.MinValue, (ulong)long.MaxValue),
+            SpecialType.System_UInt64 => new IntegerTypeInfo(SpecialType.System_UInt64, "ulong", 64, false, (long)ulong.MinValue, ulong.MaxValue),
             _ => default
         };
 
