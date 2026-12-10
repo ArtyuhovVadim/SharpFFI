@@ -21,12 +21,7 @@ public static class InteropMarshallerResolver
         out MethodMarshalPlan plan)
     {
         var ownerName = method.ContainingType is { } containing ? $"{containing.Name}.{method.Name}" : method.Name;
-        var allValid = true;
-
-        if (!TryResolveUnmanagedReturn(method, ownerName, locationOverride: null, reportDiagnostic, cancellationToken, out var returnTypeFullName))
-        {
-            allValid = false;
-        }
+        var allValid = TryResolveUnmanagedReturn(method, ownerName, locationOverride: null, reportDiagnostic, cancellationToken, out var returnTypeFullName);
 
         var paramsBuilder = ImmutableArray.CreateBuilder<ParameterMarshalPlan>(method.Parameters.Length);
         foreach (var parameter in method.Parameters)
@@ -69,12 +64,7 @@ public static class InteropMarshallerResolver
         CancellationToken cancellationToken,
         out ReverseMethodMarshalPlan plan)
     {
-        var allValid = true;
-
-        if (!TryResolveUnmanagedReturn(method, ownerName, locationOverride, reportDiagnostic, cancellationToken, out var returnTypeFullName))
-        {
-            allValid = false;
-        }
+        var allValid = TryResolveUnmanagedReturn(method, ownerName, locationOverride, reportDiagnostic, cancellationToken, out var returnTypeFullName);
 
         var paramsBuilder = ImmutableArray.CreateBuilder<ReverseParameterMarshalPlan>(method.Parameters.Length);
         foreach (var parameter in method.Parameters)
@@ -321,7 +311,7 @@ public static class InteropMarshallerResolver
                     continue;
                 }
 
-                if (!method.ReturnsByRef && !method.ReturnsByRefReadonly)
+                if (method is { ReturnsByRef: false, ReturnsByRefReadonly: false })
                 {
                     errorReason = $"'{named.GetShortName()}.GetPinnableReference()' must return 'ref T' or 'ref readonly T'";
                     return false;

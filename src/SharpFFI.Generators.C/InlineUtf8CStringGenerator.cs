@@ -170,6 +170,7 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                     return result;
                 }
 
+                [OverloadResolutionPriority(1)]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromPointer(ReadOnlyPtr<byte> pointer)
                 {
@@ -179,8 +180,9 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static {{name}} FromPointer(nint pointer) => FromPointer(ReadOnlyPtr<byte>.FromPointer(pointer));
+                public static {{name}} FromPointer(ReadOnlyPtr pointer) => FromPointer(pointer.Cast<byte>());
 
+                [OverloadResolutionPriority(1)]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromPointerLength(ReadOnlyPtr<byte> pointer, int length)
                 {
@@ -190,7 +192,7 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static {{name}} FromPointerLength(nint pointer, int length) => FromPointerLength(ReadOnlyPtr<byte>.FromPointer(pointer), length);
+                public static {{name}} FromPointerLength(ReadOnlyPtr pointer, int length) => FromPointerLength(pointer.Cast<byte>(), length);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromUtf8CString(Utf8CString value) => FromPointer(value.Pointer);
@@ -271,6 +273,7 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                     return result;
                 }
 
+                [OverloadResolutionPriority(1)]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromPointerTruncated(ReadOnlyPtr<byte> pointer)
                 {
@@ -280,8 +283,9 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static {{name}} FromPointerTruncated(nint pointer) => FromPointerTruncated(ReadOnlyPtr<byte>.FromPointer(pointer));
+                public static {{name}} FromPointerTruncated(ReadOnlyPtr pointer) => FromPointerTruncated(pointer.Cast<byte>());
 
+                [OverloadResolutionPriority(1)]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromPointerLengthTruncated(ReadOnlyPtr<byte> pointer, int length)
                 {
@@ -291,7 +295,7 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static {{name}} FromPointerLengthTruncated(nint pointer, int length) => FromPointerLengthTruncated(ReadOnlyPtr<byte>.FromPointer(pointer), length);
+                public static {{name}} FromPointerLengthTruncated(ReadOnlyPtr pointer, int length) => FromPointerLengthTruncated(pointer.Cast<byte>(), length);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromUtf8CStringTruncated(Utf8CString value) => FromPointerTruncated(value.Pointer);

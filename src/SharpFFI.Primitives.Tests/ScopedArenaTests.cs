@@ -20,7 +20,7 @@ public static class ScopedArenaTests
     private struct MockExtensionNode
     {
         public uint SType;
-        public ReadOnlyPtr<byte> PNext;
+        public ReadOnlyPtr PNext;
         public Bool32 Enabled;
     }
 
@@ -36,7 +36,7 @@ public static class ScopedArenaTests
     private struct MockDeviceCreateInfo
     {
         public uint SType;
-        public ReadOnlyPtr<byte> PNext;
+        public ReadOnlyPtr PNext;
         public ReadOnlyPtrSpan<MockQueueCreateInfo> Queues;
         public ReadOnlyPtrSpan<ReadOnlyUtf8CString> EnabledLayers;
         public ReadOnlyPtrSpan<ReadOnlyUtf8CString> EnabledExtensions;
@@ -79,8 +79,8 @@ public static class ScopedArenaTests
             return false;
 
         // Build pNext chain + nested queue spans + extension C-string tables without heap allocations
-        var ext2 = arena.Alloc(new MockExtensionNode { SType = 1002, PNext = ReadOnlyPtr<byte>.Null, Enabled = true });
-        var ext1 = arena.Alloc(new MockExtensionNode { SType = 1001, PNext = ext2.AsReadOnly().Cast<byte>(), Enabled = true });
+        var ext2 = arena.Alloc(new MockExtensionNode { SType = 1002, PNext = ReadOnlyPtr.Null, Enabled = true });
+        var ext1 = arena.Alloc(new MockExtensionNode { SType = 1001, PNext = ext2, Enabled = true });
 
         ReadOnlySpan<float> q0Prio = stackalloc float[] { 1.0f, 0.5f };
         ReadOnlySpan<float> q1Prio = stackalloc float[] { 0.75f };
@@ -97,7 +97,7 @@ public static class ScopedArenaTests
         var createInfo = arena.Alloc(new MockDeviceCreateInfo
         {
             SType = 1,
-            PNext = ext1.AsReadOnly().Cast<byte>(),
+            PNext = ext1,
             Queues = queues,
             EnabledLayers = layerTable,
             EnabledExtensions = arena.AllocUtf8Strings(extNames)
@@ -325,5 +325,28 @@ public static class ScopedArenaTests
             using var arena = new ScopedArena();
             _ = arena.CopySpan<int>([1, 2], alignment: 5);
         });
+
+        Assert.Throws<ArgumentException>(static () =>
+        {
+            using var arena = new ScopedArena();
+            _ = arena.AllocBytes(16, alignment: 3);
+        });
+    }
+
+    [Fact]
+    public static unsafe void AllocBytes_HandlesZeroLengthAlignmentAndZeroInit()
+    {
+        using var arena = new ScopedArena(stackalloc byte[256]);
+
+        Assert.Equal(Ptr.Null, arena.AllocBytes(0));
+
+        _ = arena.Alloc<byte>(0xFF);
+        var defaultAligned = arena.AllocBytes(16, clear: true);
+        Assert.False(defaultAligned.IsNull);
+        Assert.Equal(0UL, (nuint)defaultAligned % (nuint)sizeof(nint));
+        Assert.True(defaultAligned.Cast<byte>().AsReadOnlySpan(16).IndexOfAnyExcept((byte)0) < 0);
+
+        var simdAligned = arena.AllocBytes(32, clear: false, alignment: 32);
+        Assert.Equal(0UL, (nuint)simdAligned % 32);
     }
 }

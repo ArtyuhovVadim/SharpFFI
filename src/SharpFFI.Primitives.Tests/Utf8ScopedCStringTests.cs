@@ -371,11 +371,11 @@ public unsafe class Utf8ScopedCStringTests
 
         // Null preservation on FromPointer, FromUtf8CString, FromUtf16Pointer, FromUtf16CString
         Assert.True(Utf8ScopedCString.FromPointer(ReadOnlyPtr<byte>.Null, stackalloc byte[8]).IsNull);
-        Assert.True(Utf8ScopedCString.FromPointer(0, stackalloc byte[8]).IsNull);
+        Assert.True(Utf8ScopedCString.FromPointer(ReadOnlyPtr.Null, stackalloc byte[8]).IsNull);
         Assert.True(Utf8ScopedCString.FromUtf8CString(Utf8CString.Null, stackalloc byte[8]).IsNull);
         Assert.True(Utf8ScopedCString.FromUtf8CString(ReadOnlyUtf8CString.Null, stackalloc byte[8]).IsNull);
         Assert.True(Utf8ScopedCString.FromUtf16Pointer(ReadOnlyPtr<char>.Null, stackalloc byte[8]).IsNull);
-        Assert.True(Utf8ScopedCString.FromUtf16Pointer(0, stackalloc byte[8]).IsNull);
+        Assert.True(Utf8ScopedCString.FromUtf16Pointer(ReadOnlyPtr.Null, stackalloc byte[8]).IsNull);
         Assert.True(Utf8ScopedCString.FromUtf16CString(Utf16CString.Null, stackalloc byte[8]).IsNull);
         Assert.True(Utf8ScopedCString.FromUtf16CString(ReadOnlyUtf16CString.Null, stackalloc byte[8]).IsNull);
 
@@ -401,18 +401,18 @@ public unsafe class Utf8ScopedCStringTests
         ReadOnlyUtf8CString ro8 = mut8;
 
         using (var fromPtr = Utf8ScopedCString.FromPointer(ro8.Pointer, stackalloc byte[16]))
-        using (var fromNint = Utf8ScopedCString.FromPointer((nint)ro8.Pointer, stackalloc byte[3]))
+        using (var fromUntyped = Utf8ScopedCString.FromPointer((ReadOnlyPtr)ro8.Pointer, stackalloc byte[3]))
         using (var fromMutC = Utf8ScopedCString.FromUtf8CString(mut8, stackalloc byte[16]))
         using (var fromRoC = Utf8ScopedCString.FromUtf8CString(ro8, stackalloc byte[16]))
         using (var fromLen = Utf8ScopedCString.FromPointerLength(ro8.Pointer, 10, stackalloc byte[16]))
-        using (var fromNintLen = Utf8ScopedCString.FromPointerLength((nint)ro8.Pointer, 3, stackalloc byte[16]))
+        using (var fromUntypedLen = Utf8ScopedCString.FromPointerLength((ReadOnlyPtr)ro8.Pointer, 3, stackalloc byte[16]))
         {
             Assert.Equal("alpha", fromPtr.ToString());
-            Assert.Equal("alpha", fromNint.ToString());
+            Assert.Equal("alpha", fromUntyped.ToString());
             Assert.Equal("alpha", fromMutC.ToString());
             Assert.Equal("alpha", fromRoC.ToString());
             Assert.Equal("alpha", fromLen.ToString());
-            Assert.Equal("alp", fromNintLen.ToString());
+            Assert.Equal("alp", fromUntypedLen.ToString());
         }
 
         // Cross-encoding UTF-16 pointer & CString factories into UTF-8
@@ -421,18 +421,18 @@ public unsafe class Utf8ScopedCStringTests
         ReadOnlyUtf16CString ro16 = mut16;
 
         using (var fromWPtr = Utf8ScopedCString.FromUtf16Pointer(ro16.Pointer, stackalloc byte[16]))
-        using (var fromWNint = Utf8ScopedCString.FromUtf16Pointer((nint)ro16.Pointer, stackalloc byte[4]))
+        using (var fromWUntyped = Utf8ScopedCString.FromUtf16Pointer((ReadOnlyPtr)ro16.Pointer, stackalloc byte[4]))
         using (var fromWMutC = Utf8ScopedCString.FromUtf16CString(mut16, stackalloc byte[16]))
         using (var fromWRoC = Utf8ScopedCString.FromUtf16CString(ro16, stackalloc byte[16]))
         using (var fromWLen = Utf8ScopedCString.FromUtf16PointerLength(ro16.Pointer, 10, stackalloc byte[16]))
-        using (var fromWNintLen = Utf8ScopedCString.FromUtf16PointerLength((nint)ro16.Pointer, 3, stackalloc byte[16]))
+        using (var fromWUntypedLen = Utf8ScopedCString.FromUtf16PointerLength((ReadOnlyPtr)ro16.Pointer, 3, stackalloc byte[16]))
         {
             Assert.Equal("Мир!", fromWPtr.ToString());
-            Assert.Equal("Мир!", fromWNint.ToString());
+            Assert.Equal("Мир!", fromWUntyped.ToString());
             Assert.Equal("Мир!", fromWMutC.ToString());
             Assert.Equal("Мир!", fromWRoC.ToString());
             Assert.Equal("Мир!", fromWLen.ToString());
-            Assert.Equal("Мир", fromWNintLen.ToString());
+            Assert.Equal("Мир", fromWUntypedLen.ToString());
         }
     }
 }

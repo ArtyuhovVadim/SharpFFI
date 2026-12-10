@@ -35,15 +35,15 @@ public unsafe class Utf16StringViewTests
     {
         // Arrange & Act
         var viewNull = Utf16StringView.FromPointer((char*)null);
-        var viewNint = Utf16StringView.FromPointer((nint)0);
+        var viewUntyped = Utf16StringView.FromPointer(Ptr.Null);
         var viewCStr = Utf16StringView.FromUtf16CString(Utf16CString.Null);
 
         // Assert
         Assert.True(viewNull.IsEmpty);
         Assert.Equal(0, viewNull.Length);
 
-        Assert.True(viewNint.IsEmpty);
-        Assert.Equal(0, viewNint.Length);
+        Assert.True(viewUntyped.IsEmpty);
+        Assert.Equal(0, viewUntyped.Length);
 
         Assert.True(viewCStr.IsEmpty);
         Assert.Equal(0, viewCStr.Length);
@@ -159,7 +159,7 @@ public unsafe class Utf16StringViewTests
     }
 
     [Fact]
-    public void FromPointerLength_Nint_CreatesExpectedView()
+    public void FromPointerLength_UntypedPtr_CreatesExpectedView()
     {
         // Arrange
         char[] arr = ['a', 'b', 'c', 'd', 'e', 'f'];
@@ -167,7 +167,7 @@ public unsafe class Utf16StringViewTests
         // Act & Assert
         fixed (char* p = arr)
         {
-            var view = Utf16StringView.FromPointerLength((nint)p, 4);
+            var view = Utf16StringView.FromPointerLength(Ptr.FromPointer((void*)p), 4);
             Assert.Equal(4, view.Length);
             Assert.Equal("abcd", view.ToString());
         }

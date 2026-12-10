@@ -8,6 +8,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using SharpFFI.Annotations;
 using SharpFFI.Generators.C;
+using SharpFFI.Primitives;
 using SharpFFI.Primitives.Collections;
 using SharpFFI.Primitives.Utf16;
 using SharpFFI.Primitives.Utf8;
@@ -103,7 +104,7 @@ public class InlineUtf8CStringGeneratedTests
         // Value & cross-encoding CString factories
         using var nativeUtf8 = NativeUtf8CString.FromString("PtrTag");
         Assert.Equal("PtrTag", DeviceTag.FromPointer(nativeUtf8.Pointer).ToString());
-        Assert.Equal("Ptr", DeviceTag.FromPointerLength((nint)nativeUtf8.Pointer, 3).ToString());
+        Assert.Equal("Ptr", DeviceTag.FromPointerLength((ReadOnlyPtr)nativeUtf8.Pointer, 3).ToString());
         Assert.Equal("PtrTag", DeviceTag.FromUtf8CString(nativeUtf8).ToString());
 
         using var nativeUtf16 = NativeUtf16CString.FromString("WideTag");

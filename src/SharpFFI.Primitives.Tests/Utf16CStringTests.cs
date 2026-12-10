@@ -13,7 +13,7 @@ public unsafe class Utf16CStringTests
             default,
             Utf16CString.Null,
             Utf16CString.FromPointer((char*)null),
-            Utf16CString.FromPointer((nint)0)
+            Utf16CString.FromPointer(Ptr.Null)
         ];
 
         // Act & Assert
@@ -172,9 +172,9 @@ public unsafe class Utf16CStringTests
     {
         // Null pointer
         Assert.Equal(0, Utf16StringView.GetLength((char*)null));
-        Assert.Equal(0, Utf16StringView.GetLength((nint)0));
+        Assert.Equal(0, Utf16StringView.GetLength(ReadOnlyPtr.Null));
         Assert.Equal(0, Utf16StringView.GetHashCode((char*)null));
-        Assert.Equal(0, Utf16StringView.GetHashCode((nint)0));
+        Assert.Equal(0, Utf16StringView.GetHashCode(ReadOnlyPtr.Null));
 
         // Empty span vs empty null-terminated string
         var zero = '\0';
@@ -186,12 +186,12 @@ public unsafe class Utf16CStringTests
         fixed (char* p = chars)
         {
             Assert.Equal(13, Utf16StringView.GetLength(p));
-            Assert.Equal(13, Utf16StringView.GetLength((nint)p));
+            Assert.Equal(13, Utf16StringView.GetLength(ReadOnlyPtr.FromPointer((void*)p)));
             Assert.Equal(13, Utf16StringView.GetLength(chars.AsSpan()));
 
             var expectedHash = Utf16CString.FromPointer(p).GetHashCode();
             Assert.Equal(expectedHash, Utf16StringView.GetHashCode(p));
-            Assert.Equal(expectedHash, Utf16StringView.GetHashCode((nint)p));
+            Assert.Equal(expectedHash, Utf16StringView.GetHashCode(ReadOnlyPtr.FromPointer((void*)p)));
             Assert.Equal(expectedHash, Utf16StringView.GetHashCode(chars.AsSpan(0, 13)));
         }
 

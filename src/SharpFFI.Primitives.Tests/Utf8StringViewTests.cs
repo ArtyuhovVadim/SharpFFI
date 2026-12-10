@@ -35,15 +35,15 @@ public unsafe class Utf8StringViewTests
     {
         // Arrange & Act
         var viewNull = Utf8StringView.FromPointer((byte*)null);
-        var viewNint = Utf8StringView.FromPointer((nint)0);
+        var viewUntyped = Utf8StringView.FromPointer(Ptr.Null);
         var viewCStr = Utf8StringView.FromUtf8CString(Utf8CString.Null);
 
         // Assert
         Assert.True(viewNull.IsEmpty);
         Assert.Equal(0, viewNull.Length);
 
-        Assert.True(viewNint.IsEmpty);
-        Assert.Equal(0, viewNint.Length);
+        Assert.True(viewUntyped.IsEmpty);
+        Assert.Equal(0, viewUntyped.Length);
 
         Assert.True(viewCStr.IsEmpty);
         Assert.Equal(0, viewCStr.Length);
@@ -161,7 +161,7 @@ public unsafe class Utf8StringViewTests
     }
 
     [Fact]
-    public void FromPointerLength_Nint_CreatesExpectedView()
+    public void FromPointerLength_UntypedPtr_CreatesExpectedView()
     {
         // Arrange
         var arr = "abcdef"u8.ToArray();
@@ -169,7 +169,7 @@ public unsafe class Utf8StringViewTests
         // Act & Assert
         fixed (byte* p = arr)
         {
-            var view = Utf8StringView.FromPointerLength((nint)p, 4);
+            var view = Utf8StringView.FromPointerLength(Ptr.FromPointer((void*)p), 4);
             Assert.Equal(4, view.Length);
             Assert.Equal("abcd", view.ToString());
         }

@@ -95,6 +95,40 @@ public unsafe ref struct ScopedArena : IDisposable
         throw new ArgumentException("Alignment must be zero or a positive power of two.", "alignment");
 
     /// <summary>
+    /// Allocates an untyped block of <paramref name="byteCount"/> raw bytes in the arena and returns its stable <see cref="Ptr"/> (or <see cref="Ptr.Null"/> if <paramref name="byteCount"/> is <c>0</c>).
+    /// </summary>
+    /// <param name="byteCount">The number of bytes to allocate.</param>
+    /// <param name="clear"><see langword="true"/> to zero-initialize the allocated bytes; <see langword="false"/> (the default) to leave them uninitialized.</param>
+    /// <param name="alignment">An optional power-of-two byte alignment (<c>0</c> uses pointer-sized natural alignment <c>sizeof(nint)</c>; pass <c>1</c> for unaligned byte packing).</param>
+    /// <returns>A stable <see cref="Ptr"/> to the allocated block, or <see cref="Ptr.Null"/> when <paramref name="byteCount"/> is <c>0</c>.</returns>
+    /// <exception cref="ArgumentException"><paramref name="alignment"/> is non-zero and not a power of two.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Ptr AllocBytes(nuint byteCount, bool clear = false, nuint alignment = 0)
+    {
+        nuint effectiveAlignment;
+        if (alignment == 0)
+        {
+            effectiveAlignment = (nuint)sizeof(nint);
+        }
+        else
+        {
+            if (!BitOperations.IsPow2(alignment))
+                ThrowInvalidAlignment();
+
+            effectiveAlignment = alignment;
+        }
+
+        if (byteCount == 0)
+            return Ptr.Null;
+
+        var pointer = AllocRaw(byteCount, effectiveAlignment);
+        if (clear)
+            NativeMemory.Clear(pointer, byteCount);
+
+        return new Ptr(pointer);
+    }
+
+    /// <summary>
     /// Allocates a single <typeparamref name="T"/> slot in the arena and returns its stable <see cref="Ptr{T}"/>.
     /// </summary>
     /// <typeparam name="T">The unmanaged value type to allocate.</typeparam>

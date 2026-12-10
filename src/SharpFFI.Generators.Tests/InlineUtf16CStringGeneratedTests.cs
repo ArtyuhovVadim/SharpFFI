@@ -8,6 +8,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using SharpFFI.Annotations;
 using SharpFFI.Generators.C;
+using SharpFFI.Primitives;
 using SharpFFI.Primitives.Collections;
 using SharpFFI.Primitives.Utf16;
 using SharpFFI.Primitives.Utf8;
@@ -113,7 +114,7 @@ public class InlineUtf16CStringGeneratedTests
         // Value & cross-encoding CString factories
         using var nativeUtf16 = NativeUtf16CString.FromString("Tahoma");
         Assert.Equal("Tahoma", Win32FaceName.FromPointer(nativeUtf16.Pointer).ToString());
-        Assert.Equal("Taho", Win32FaceName.FromPointerLength((nint)nativeUtf16.Pointer, 4).ToString());
+        Assert.Equal("Taho", Win32FaceName.FromPointerLength((ReadOnlyPtr)nativeUtf16.Pointer, 4).ToString());
         Assert.Equal("Tahoma", Win32FaceName.FromUtf16CString(nativeUtf16).ToString());
 
         using var nativeUtf8 = NativeUtf8CString.FromString("Verdana");

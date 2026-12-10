@@ -35,15 +35,15 @@ public unsafe class ReadOnlyUtf16StringViewTests
     {
         // Arrange & Act
         var viewNull = ReadOnlyUtf16StringView.FromPointer((char*)null);
-        var viewNint = ReadOnlyUtf16StringView.FromPointer((nint)0);
+        var viewUntyped = ReadOnlyUtf16StringView.FromPointer(ReadOnlyPtr.Null);
         var viewCStr = ReadOnlyUtf16StringView.FromUtf16CString(ReadOnlyUtf16CString.Null);
 
         // Assert
         Assert.True(viewNull.IsEmpty);
         Assert.Equal(0, viewNull.Length);
 
-        Assert.True(viewNint.IsEmpty);
-        Assert.Equal(0, viewNint.Length);
+        Assert.True(viewUntyped.IsEmpty);
+        Assert.Equal(0, viewUntyped.Length);
 
         Assert.True(viewCStr.IsEmpty);
         Assert.Equal(0, viewCStr.Length);
@@ -128,7 +128,7 @@ public unsafe class ReadOnlyUtf16StringViewTests
     }
 
     [Fact]
-    public void FromPointerLength_Nint_CreatesExpectedView()
+    public void FromPointerLength_UntypedPtr_CreatesExpectedView()
     {
         // Arrange
         char[] arr = ['a', 'b', 'c', 'd', 'e', 'f'];
@@ -136,7 +136,7 @@ public unsafe class ReadOnlyUtf16StringViewTests
         // Act & Assert
         fixed (char* p = arr)
         {
-            var view = ReadOnlyUtf16StringView.FromPointerLength((nint)p, 4);
+            var view = ReadOnlyUtf16StringView.FromPointerLength(ReadOnlyPtr.FromPointer((void*)p), 4);
             Assert.Equal(4, view.Length);
             Assert.Equal("abcd", view.ToString());
         }

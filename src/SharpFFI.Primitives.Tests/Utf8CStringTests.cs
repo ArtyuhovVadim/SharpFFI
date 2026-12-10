@@ -13,7 +13,7 @@ public unsafe class Utf8CStringTests
             default,
             Utf8CString.Null,
             Utf8CString.FromPointer((byte*)null),
-            Utf8CString.FromPointer((nint)0)
+            Utf8CString.FromPointer(Ptr.Null)
         ];
 
         // Act & Assert
@@ -172,9 +172,9 @@ public unsafe class Utf8CStringTests
     {
         // Null pointer
         Assert.Equal(0, Utf8StringView.GetLength((byte*)null));
-        Assert.Equal(0, Utf8StringView.GetLength((nint)0));
+        Assert.Equal(0, Utf8StringView.GetLength(ReadOnlyPtr.Null));
         Assert.Equal(0, Utf8StringView.GetHashCode((byte*)null));
-        Assert.Equal(0, Utf8StringView.GetHashCode((nint)0));
+        Assert.Equal(0, Utf8StringView.GetHashCode(ReadOnlyPtr.Null));
 
         // Empty span vs empty null-terminated string
         byte zero = 0;
@@ -186,12 +186,12 @@ public unsafe class Utf8CStringTests
         fixed (byte* p = bytes)
         {
             Assert.Equal(13, Utf8StringView.GetLength(p));
-            Assert.Equal(13, Utf8StringView.GetLength((nint)p));
+            Assert.Equal(13, Utf8StringView.GetLength(ReadOnlyPtr.FromPointer((void*)p)));
             Assert.Equal(13, Utf8StringView.GetLength(bytes.AsSpan()));
 
             var expectedHash = Utf8CString.FromPointer(p).GetHashCode();
             Assert.Equal(expectedHash, Utf8StringView.GetHashCode(p));
-            Assert.Equal(expectedHash, Utf8StringView.GetHashCode((nint)p));
+            Assert.Equal(expectedHash, Utf8StringView.GetHashCode(ReadOnlyPtr.FromPointer((void*)p)));
             Assert.Equal(expectedHash, Utf8StringView.GetHashCode(bytes.AsSpan(0, 13)));
         }
 

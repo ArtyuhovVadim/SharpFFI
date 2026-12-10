@@ -44,11 +44,12 @@ public readonly unsafe struct ReadOnlyUtf8CString :
     /// <remarks>
     /// The caller is responsible for ensuring that the memory at <paramref name="pointer"/> remains valid, accessible, and pinned (if allocated on the managed GC heap) for the entire lifetime of this instance.
     /// </remarks>
+    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyUtf8CString FromPointer(ReadOnlyPtr<byte> pointer) => new(pointer);
 
     /// <summary>
-    /// Creates a <see cref="ReadOnlyUtf8CString"/> from an unmanaged integer pointer.
+    /// Creates a <see cref="ReadOnlyUtf8CString"/> from an untyped read-only pointer.
     /// </summary>
     /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
     /// <returns>A new <see cref="ReadOnlyUtf8CString"/> instance.</returns>
@@ -56,7 +57,7 @@ public readonly unsafe struct ReadOnlyUtf8CString :
     /// The caller is responsible for ensuring that the memory at <paramref name="pointer"/> remains valid, accessible, and pinned (if allocated on the managed GC heap) for the entire lifetime of this instance.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8CString FromPointer(nint pointer) => new(ReadOnlyPtr<byte>.FromPointer(pointer));
+    public static ReadOnlyUtf8CString FromPointer(ReadOnlyPtr pointer) => new(pointer.Cast<byte>());
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ReadOnlyUtf8CString(ReadOnlyPtr<byte> pointer) => Pointer = pointer;

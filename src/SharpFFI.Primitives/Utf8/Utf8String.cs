@@ -128,6 +128,7 @@ public readonly unsafe struct Utf8String :
     /// <returns>A new <see cref="Utf8String"/> instance.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null and <paramref name="length"/> is greater than 0.</exception>
+    [OverloadResolutionPriority(1)]
     public static Utf8String FromPointerLength(ReadOnlyPtr<byte> pointer, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
@@ -141,32 +142,33 @@ public readonly unsafe struct Utf8String :
     }
 
     /// <summary>
-    /// Creates a new <see cref="Utf8String"/> by copying <paramref name="length"/> bytes from the specified unmanaged integer pointer.
+    /// Creates a new <see cref="Utf8String"/> by copying <paramref name="length"/> bytes from an untyped read-only pointer.
     /// </summary>
     /// <param name="pointer">The pointer to the start of the UTF-8 bytes.</param>
     /// <param name="length">The number of bytes to copy.</param>
     /// <returns>A new <see cref="Utf8String"/> instance.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Utf8String FromPointerLength(nint pointer, int length) =>
-        FromPointerLength(ReadOnlyPtr<byte>.FromPointer(pointer), length);
+    public static Utf8String FromPointerLength(ReadOnlyPtr pointer, int length) =>
+        FromPointerLength(pointer.Cast<byte>(), length);
 
     /// <summary>
     /// Creates a new <see cref="Utf8String"/> by copying bytes from a null-terminated pointer up to the first null byte.
     /// </summary>
     /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
     /// <returns>A new <see cref="Utf8String"/> instance, or <see cref="Empty"/> if <paramref name="pointer"/> is null or empty.</returns>
+    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Utf8String FromPointer(ReadOnlyPtr<byte> pointer) =>
         pointer.IsNull ? Empty : FromUtf8Span(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer));
 
     /// <summary>
-    /// Creates a new <see cref="Utf8String"/> by copying bytes from a null-terminated unmanaged integer pointer up to the first null byte.
+    /// Creates a new <see cref="Utf8String"/> by copying bytes from a null-terminated untyped read-only pointer up to the first null byte.
     /// </summary>
     /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
-    /// <returns>A new <see cref="Utf8String"/> instance, or <see cref="Empty"/> if <paramref name="pointer"/> is 0 or empty.</returns>
+    /// <returns>A new <see cref="Utf8String"/> instance, or <see cref="Empty"/> if <paramref name="pointer"/> is null or empty.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Utf8String FromPointer(nint pointer) =>
-        FromPointer(ReadOnlyPtr<byte>.FromPointer(pointer));
+    public static Utf8String FromPointer(ReadOnlyPtr pointer) =>
+        FromPointer(pointer.Cast<byte>());
 
     /// <summary>
     /// Creates a new <see cref="Utf8String"/> by copying a <see cref="Utf8CString"/> up to its null terminator.
@@ -192,6 +194,7 @@ public readonly unsafe struct Utf8String :
     /// <returns>A new <see cref="Utf8String"/> instance.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null and <paramref name="length"/> is greater than 0.</exception>
+    [OverloadResolutionPriority(1)]
     public static Utf8String FromUtf16PointerLength(ReadOnlyPtr<char> pointer, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
@@ -205,32 +208,33 @@ public readonly unsafe struct Utf8String :
     }
 
     /// <summary>
-    /// Creates a new <see cref="Utf8String"/> by encoding <paramref name="length"/> UTF-16 characters from the specified unmanaged integer pointer.
+    /// Creates a new <see cref="Utf8String"/> by encoding <paramref name="length"/> UTF-16 characters from an untyped read-only pointer.
     /// </summary>
     /// <param name="pointer">The pointer to the start of the UTF-16 characters.</param>
     /// <param name="length">The number of UTF-16 characters to encode.</param>
     /// <returns>A new <see cref="Utf8String"/> instance.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Utf8String FromUtf16PointerLength(nint pointer, int length) =>
-        FromUtf16PointerLength(ReadOnlyPtr<char>.FromPointer(pointer), length);
+    public static Utf8String FromUtf16PointerLength(ReadOnlyPtr pointer, int length) =>
+        FromUtf16PointerLength(pointer.Cast<char>(), length);
 
     /// <summary>
     /// Creates a new <see cref="Utf8String"/> by encoding characters from a null-terminated UTF-16 pointer up to the first null character.
     /// </summary>
     /// <param name="pointer">The pointer to the null-terminated UTF-16 string.</param>
     /// <returns>A new <see cref="Utf8String"/> instance, or <see cref="Empty"/> if <paramref name="pointer"/> is null or empty.</returns>
+    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Utf8String FromUtf16Pointer(ReadOnlyPtr<char> pointer) =>
         pointer.IsNull ? Empty : FromUtf16Span(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer));
 
     /// <summary>
-    /// Creates a new <see cref="Utf8String"/> by encoding characters from a null-terminated UTF-16 unmanaged integer pointer up to the first null character.
+    /// Creates a new <see cref="Utf8String"/> by encoding characters from a null-terminated UTF-16 untyped read-only pointer up to the first null character.
     /// </summary>
     /// <param name="pointer">The pointer to the null-terminated UTF-16 string.</param>
-    /// <returns>A new <see cref="Utf8String"/> instance, or <see cref="Empty"/> if <paramref name="pointer"/> is 0 or empty.</returns>
+    /// <returns>A new <see cref="Utf8String"/> instance, or <see cref="Empty"/> if <paramref name="pointer"/> is null or empty.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Utf8String FromUtf16Pointer(nint pointer) =>
-        FromUtf16Pointer(ReadOnlyPtr<char>.FromPointer(pointer));
+    public static Utf8String FromUtf16Pointer(ReadOnlyPtr pointer) =>
+        FromUtf16Pointer(pointer.Cast<char>());
 
     /// <summary>
     /// Creates a new <see cref="Utf8String"/> by encoding a <see cref="Utf16CString"/> up to its null terminator.

@@ -101,6 +101,7 @@ public ref struct Utf8ScopedCString :
     /// <returns>A new <see cref="Utf8ScopedCString"/> instance.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null while <paramref name="length"/> is greater than 0.</exception>
+    [OverloadResolutionPriority(1)]
     public static Utf8ScopedCString FromPointerLength(ReadOnlyPtr<byte> pointer, int length, Span<byte> pinnedBuffer = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
@@ -114,15 +115,15 @@ public ref struct Utf8ScopedCString :
     }
 
     /// <summary>
-    /// Creates a new <see cref="Utf8ScopedCString"/> by copying <paramref name="length"/> UTF-8 bytes from an unmanaged integer pointer.
+    /// Creates a new <see cref="Utf8ScopedCString"/> by copying <paramref name="length"/> UTF-8 bytes from an untyped read-only pointer.
     /// </summary>
     /// <param name="pointer">The pointer to the start of the UTF-8 bytes.</param>
     /// <param name="length">The non-negative number of bytes to copy.</param>
     /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
     /// <returns>A new <see cref="Utf8ScopedCString"/> instance.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Utf8ScopedCString FromPointerLength(nint pointer, int length, Span<byte> pinnedBuffer = default) =>
-        FromPointerLength(ReadOnlyPtr<byte>.FromPointer(pointer), length, pinnedBuffer);
+    public static Utf8ScopedCString FromPointerLength(ReadOnlyPtr pointer, int length, Span<byte> pinnedBuffer = default) =>
+        FromPointerLength(pointer.Cast<byte>(), length, pinnedBuffer);
 
     /// <summary>
     /// Copies a null-terminated UTF-8 pointer into a <see cref="Utf8ScopedCString"/>, preserving <see cref="Null"/> when <paramref name="pointer"/> is null.
@@ -130,19 +131,20 @@ public ref struct Utf8ScopedCString :
     /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
     /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
     /// <returns>A new <see cref="Utf8ScopedCString"/>, or <see cref="Null"/> if <paramref name="pointer"/> is null.</returns>
+    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Utf8ScopedCString FromPointer(ReadOnlyPtr<byte> pointer, Span<byte> pinnedBuffer = default) =>
         pointer.IsNull ? Null : FromUtf8SpanNoEmbeddedNull(pointer.AsNullTerminatedSpan(), pinnedBuffer);
 
     /// <summary>
-    /// Copies a null-terminated UTF-8 unmanaged integer pointer into a <see cref="Utf8ScopedCString"/>, preserving <see cref="Null"/> when <paramref name="pointer"/> is <c>0</c>.
+    /// Copies a null-terminated UTF-8 untyped read-only pointer into a <see cref="Utf8ScopedCString"/>, preserving <see cref="Null"/> when <paramref name="pointer"/> is null.
     /// </summary>
     /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
     /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
-    /// <returns>A new <see cref="Utf8ScopedCString"/>, or <see cref="Null"/> if <paramref name="pointer"/> is <c>0</c>.</returns>
+    /// <returns>A new <see cref="Utf8ScopedCString"/>, or <see cref="Null"/> if <paramref name="pointer"/> is null.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Utf8ScopedCString FromPointer(nint pointer, Span<byte> pinnedBuffer = default) =>
-        FromPointer(ReadOnlyPtr<byte>.FromPointer(pointer), pinnedBuffer);
+    public static Utf8ScopedCString FromPointer(ReadOnlyPtr pointer, Span<byte> pinnedBuffer = default) =>
+        FromPointer(pointer.Cast<byte>(), pinnedBuffer);
 
     /// <summary>
     /// Copies a <see cref="Utf8CString"/> into a <see cref="Utf8ScopedCString"/>, preserving <see cref="Null"/> when <paramref name="value"/> is null.
@@ -173,6 +175,7 @@ public ref struct Utf8ScopedCString :
     /// <returns>A new <see cref="Utf8ScopedCString"/> instance.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null while <paramref name="length"/> is greater than 0.</exception>
+    [OverloadResolutionPriority(1)]
     public static Utf8ScopedCString FromUtf16PointerLength(ReadOnlyPtr<char> pointer, int length, Span<byte> pinnedBuffer = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
@@ -186,15 +189,15 @@ public ref struct Utf8ScopedCString :
     }
 
     /// <summary>
-    /// Encodes <paramref name="length"/> UTF-16 characters starting at an unmanaged integer pointer into a <see cref="Utf8ScopedCString"/>.
+    /// Encodes <paramref name="length"/> UTF-16 characters starting at an untyped read-only pointer into a <see cref="Utf8ScopedCString"/>.
     /// </summary>
     /// <param name="pointer">The pointer to the start of the UTF-16 characters.</param>
     /// <param name="length">The non-negative number of UTF-16 characters to encode.</param>
     /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
     /// <returns>A new <see cref="Utf8ScopedCString"/> instance.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Utf8ScopedCString FromUtf16PointerLength(nint pointer, int length, Span<byte> pinnedBuffer = default) =>
-        FromUtf16PointerLength(ReadOnlyPtr<char>.FromPointer(pointer), length, pinnedBuffer);
+    public static Utf8ScopedCString FromUtf16PointerLength(ReadOnlyPtr pointer, int length, Span<byte> pinnedBuffer = default) =>
+        FromUtf16PointerLength(pointer.Cast<char>(), length, pinnedBuffer);
 
     /// <summary>
     /// Encodes a null-terminated UTF-16 pointer into UTF-8, preserving <see cref="Null"/> when <paramref name="pointer"/> is null.
@@ -202,19 +205,20 @@ public ref struct Utf8ScopedCString :
     /// <param name="pointer">The pointer to the null-terminated UTF-16 string.</param>
     /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
     /// <returns>A new <see cref="Utf8ScopedCString"/>, or <see cref="Null"/> if <paramref name="pointer"/> is null.</returns>
+    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Utf8ScopedCString FromUtf16Pointer(ReadOnlyPtr<char> pointer, Span<byte> pinnedBuffer = default) =>
         pointer.IsNull ? Null : FromUtf16SpanNoEmbeddedNull(pointer.AsNullTerminatedSpan(), pinnedBuffer);
 
     /// <summary>
-    /// Encodes a null-terminated UTF-16 unmanaged integer pointer into UTF-8, preserving <see cref="Null"/> when <paramref name="pointer"/> is <c>0</c>.
+    /// Encodes a null-terminated UTF-16 untyped read-only pointer into UTF-8, preserving <see cref="Null"/> when <paramref name="pointer"/> is null.
     /// </summary>
     /// <param name="pointer">The pointer to the null-terminated UTF-16 string.</param>
     /// <param name="pinnedBuffer">An optional destination buffer (typically <c>stackalloc</c>).</param>
-    /// <returns>A new <see cref="Utf8ScopedCString"/>, or <see cref="Null"/> if <paramref name="pointer"/> is <c>0</c>.</returns>
+    /// <returns>A new <see cref="Utf8ScopedCString"/>, or <see cref="Null"/> if <paramref name="pointer"/> is null.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Utf8ScopedCString FromUtf16Pointer(nint pointer, Span<byte> pinnedBuffer = default) =>
-        FromUtf16Pointer(ReadOnlyPtr<char>.FromPointer(pointer), pinnedBuffer);
+    public static Utf8ScopedCString FromUtf16Pointer(ReadOnlyPtr pointer, Span<byte> pinnedBuffer = default) =>
+        FromUtf16Pointer(pointer.Cast<char>(), pinnedBuffer);
 
     /// <summary>
     /// Encodes a <see cref="Utf16CString"/> into UTF-8, preserving <see cref="Null"/> when <paramref name="value"/> is null.

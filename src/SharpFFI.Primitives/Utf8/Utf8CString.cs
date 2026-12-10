@@ -44,11 +44,12 @@ public readonly unsafe struct Utf8CString :
     /// <remarks>
     /// The caller is responsible for ensuring that the memory at <paramref name="pointer"/> remains valid, accessible, and pinned (if allocated on the managed GC heap) for the entire lifetime of this instance.
     /// </remarks>
+    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Utf8CString FromPointer(Ptr<byte> pointer) => new(pointer);
 
     /// <summary>
-    /// Creates a <see cref="Utf8CString"/> from an unmanaged integer pointer.
+    /// Creates a <see cref="Utf8CString"/> from an untyped mutable pointer.
     /// </summary>
     /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
     /// <returns>A new <see cref="Utf8CString"/> instance.</returns>
@@ -56,7 +57,7 @@ public readonly unsafe struct Utf8CString :
     /// The caller is responsible for ensuring that the memory at <paramref name="pointer"/> remains valid, accessible, and pinned (if allocated on the managed GC heap) for the entire lifetime of this instance.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Utf8CString FromPointer(nint pointer) => new(Ptr<byte>.FromPointer(pointer));
+    public static Utf8CString FromPointer(Ptr pointer) => new(pointer.Cast<byte>());
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Utf8CString(Ptr<byte> pointer) => Pointer = pointer;

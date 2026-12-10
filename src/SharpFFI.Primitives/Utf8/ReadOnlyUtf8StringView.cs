@@ -52,11 +52,12 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView :
     /// <remarks>
     /// The caller is responsible for ensuring that the memory at <paramref name="pointer"/> remains valid, accessible, and pinned (if allocated on the managed GC heap) for the entire lifetime of this view.
     /// </remarks>
+    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyUtf8StringView FromPointerLength(ReadOnlyPtr<byte> pointer, int length) => new(pointer.AsReadOnlySpan(length));
 
     /// <summary>
-    /// Creates a <see cref="ReadOnlyUtf8StringView"/> from an unmanaged integer pointer and explicit byte length.
+    /// Creates a <see cref="ReadOnlyUtf8StringView"/> from an untyped read-only pointer and explicit byte length.
     /// </summary>
     /// <param name="pointer">The pointer to the start of the UTF-8 bytes.</param>
     /// <param name="length">The number of bytes in the view.</param>
@@ -65,8 +66,8 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView :
     /// The caller is responsible for ensuring that the memory at <paramref name="pointer"/> remains valid, accessible, and pinned (if allocated on the managed GC heap) for the entire lifetime of this view.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8StringView FromPointerLength(nint pointer, int length) =>
-        FromPointerLength(ReadOnlyPtr<byte>.FromPointer(pointer), length);
+    public static ReadOnlyUtf8StringView FromPointerLength(ReadOnlyPtr pointer, int length) =>
+        FromPointerLength(pointer.Cast<byte>(), length);
 
     /// <summary>
     /// Creates a <see cref="ReadOnlyUtf8StringView"/> from a null-terminated read-only UTF-8 byte pointer by scanning for the null terminator.
@@ -76,12 +77,13 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView :
     /// <remarks>
     /// The caller is responsible for ensuring that the memory at <paramref name="pointer"/> remains valid, accessible, and pinned (if allocated on the managed GC heap) for the entire lifetime of this view.
     /// </remarks>
+    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyUtf8StringView FromPointer(ReadOnlyPtr<byte> pointer) =>
         new(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer));
 
     /// <summary>
-    /// Creates a <see cref="ReadOnlyUtf8StringView"/> from a null-terminated unmanaged integer pointer by scanning for the null terminator.
+    /// Creates a <see cref="ReadOnlyUtf8StringView"/> from a null-terminated untyped read-only pointer by scanning for the null terminator.
     /// </summary>
     /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
     /// <returns>A new <see cref="ReadOnlyUtf8StringView"/> instance.</returns>
@@ -89,8 +91,8 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView :
     /// The caller is responsible for ensuring that the memory at <paramref name="pointer"/> remains valid, accessible, and pinned (if allocated on the managed GC heap) for the entire lifetime of this view.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8StringView FromPointer(nint pointer) =>
-        FromPointer(ReadOnlyPtr<byte>.FromPointer(pointer));
+    public static ReadOnlyUtf8StringView FromPointer(ReadOnlyPtr pointer) =>
+        FromPointer(pointer.Cast<byte>());
 
     /// <summary>
     /// Creates a <see cref="ReadOnlyUtf8StringView"/> from a <see cref="Utf8CString"/> by scanning for the null terminator.
@@ -163,16 +165,17 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView :
     /// </summary>
     /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
     /// <returns>The number of bytes up to the null terminator, or 0 if <paramref name="pointer"/> is null.</returns>
+    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int GetLength(ReadOnlyPtr<byte> pointer) => Utf8StringView.GetLength(pointer);
 
     /// <summary>
-    /// Computes the length in bytes of a null-terminated UTF-8 string at the specified pointer.
+    /// Computes the length in bytes of a null-terminated UTF-8 string at the specified untyped pointer.
     /// </summary>
-    /// <param name="pointer">The unmanaged integer pointer to the null-terminated UTF-8 string.</param>
-    /// <returns>The number of bytes up to the null terminator, or 0 if <paramref name="pointer"/> is 0.</returns>
+    /// <param name="pointer">The untyped pointer to the null-terminated UTF-8 string.</param>
+    /// <returns>The number of bytes up to the null terminator, or 0 if <paramref name="pointer"/> is null.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int GetLength(nint pointer) => Utf8StringView.GetLength(pointer);
+    public static int GetLength(ReadOnlyPtr pointer) => Utf8StringView.GetLength(pointer);
 
     /// <summary>
     /// Computes the length in bytes of a UTF-8 string within the specified span up to the first null terminator.
@@ -195,16 +198,17 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView :
     /// </summary>
     /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
     /// <returns>A 32-bit signed integer hash code, or 0 if <paramref name="pointer"/> is null.</returns>
+    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int GetHashCode(ReadOnlyPtr<byte> pointer) => Utf8StringView.GetHashCode(pointer);
 
     /// <summary>
-    /// Computes a 32-bit hash code for the null-terminated UTF-8 string at the specified pointer.
+    /// Computes a 32-bit hash code for the null-terminated UTF-8 string at the specified untyped pointer.
     /// </summary>
-    /// <param name="pointer">The unmanaged integer pointer to the null-terminated UTF-8 string.</param>
-    /// <returns>A 32-bit signed integer hash code, or 0 if <paramref name="pointer"/> is 0.</returns>
+    /// <param name="pointer">The untyped pointer to the null-terminated UTF-8 string.</param>
+    /// <returns>A 32-bit signed integer hash code, or 0 if <paramref name="pointer"/> is null.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int GetHashCode(nint pointer) => Utf8StringView.GetHashCode(pointer);
+    public static int GetHashCode(ReadOnlyPtr pointer) => Utf8StringView.GetHashCode(pointer);
 
     /// <summary>
     /// Forms a slice out of the current view starting at a specified index.
