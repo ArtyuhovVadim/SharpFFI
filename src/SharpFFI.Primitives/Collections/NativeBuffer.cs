@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 
 namespace SharpFFI.Primitives.Collections;
 
@@ -48,9 +49,11 @@ public static class NativeBuffer
 /// <remarks>
 /// <b>Memory layout (managed owner class + unmanaged <see cref="NativeMemory"/> block):</b>
 /// owns <c>Length * sizeof(T)</c> contiguous unmanaged bytes allocated via <see cref="NativeMemory.Alloc(nuint)"/> (<c>Alignment == 0</c>) or <see cref="NativeMemory.AlignedAlloc"/> (<c>Alignment &gt; 0</c>), automatically matching <see cref="NativeMemory.Free"/> / <see cref="NativeMemory.AlignedFree"/> on disposal or finalization.
+/// Marshals via <see cref="NativeBufferMarshaller{T}"/> directly as <see cref="Pointer"/> (<c>T*</c>) with zero copying and <see cref="GC.KeepAlive"/> lifetime protection.
 /// Unwrapped projections (<see cref="Pointer"/>, <see cref="AsSpan()"/>, <see cref="AsReadOnlySpan()"/>, <see cref="AsPtrSpan()"/>, <see cref="AsReadOnlyPtrSpan()"/>, <see cref="Slice(int, int)"/>) do not root this instance; keep it alive (e.g. via <see langword="using"/>) while those views are in use.
 /// </remarks>
 [DebuggerDisplay("Length = {Length}, Alignment = {Alignment}, IsDisposed = {IsDisposed}")]
+[NativeMarshalling(typeof(NativeBufferMarshaller<>))]
 public sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
 {
     private readonly nuint _alignment;

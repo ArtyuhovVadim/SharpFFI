@@ -12,7 +12,7 @@
 ## Ключевые возможности
 
 * 🚀 **Zero-Allocation работа с памятью и форматирование**: прямая проекция буферов в `Span<T>` / `StringView` / `InlineListView<T>`, реализация `ISpanFormattable` и `IUtf8SpanFormattable` (включая `ref struct`) и безаллокационная интерполяция `TryWrite($"...")`.
-* 🔌 **Нативная интеграция с `[LibraryImport]`**: кастомные маршаллеры для управляемой `Utf8String` (zero-copy `fixed` пиннинг за `O(1)`) и `NativeUtf8CString` / `NativeUtf16CString` (защита `GC.KeepAlive` + zero-copy `ElementIn`), а также прямая передача blittable-структур (`Ptr<T>`, `ReadOnlyPtr<T>`, `PtrSpan<T>`, `ReadOnlyPtrSpan<T>`, `Utf8CString`, `Utf16CString`, `Bool8`, `Bool32`, `[Handle]`, `[InlineBuffer]`, `[InlineList]`, `[CUnion]`, `[TaggedCUnion]`, `[Bitfield<T>]`) без прослоек маршалинга и с zero-copy пиннингом `Span<T>` (при `[assembly: DisableRuntimeMarshalling]`).
+* 🔌 **Нативная интеграция с `[LibraryImport]`**: кастомные маршаллеры для управляемой `Utf8String` (zero-copy `fixed` пиннинг за `O(1)`), `NativeUtf8CString` / `NativeUtf16CString` и `NativeBuffer<T>` (защита `GC.KeepAlive` + zero-copy `ElementIn`), а также прямая передача blittable-структур (`Ptr<T>`, `ReadOnlyPtr<T>`, `PtrSpan<T>`, `ReadOnlyPtrSpan<T>`, `Utf8CString`, `Utf16CString`, `Bool8`, `Bool32`, `[Handle]`, `[InlineBuffer]`, `[InlineList]`, `[CUnion]`, `[TaggedCUnion]`, `[Bitfield<T>]`) без прослоек маршалинга и с zero-copy пиннингом `Span<T>` (при `[assembly: DisableRuntimeMarshalling]`).
 * 🛡️ **Безопасность времени жизни и NativeAOT**: защита от висячих ссылок на стек (`CS8352`), строгие правила аллокаций при конвертации типов и полная совместимость с Trimming / NativeAOT (`IsAotCompatible`, `IsTrimmable`).
 * ⚡ **Инкрементальные генераторы и анализаторы Roslyn**: мгновенная кодогенерация с `O(1)` кэшированием в IDE, проверки `FFI0001`–`FFI0022` на этапе компиляции и автоисправления CodeFix.
 * 📦 **Единая система примитивов и инлайн-типов**: строки UTF-8 и UTF-16 со сквозным транскодированием без промежуточного `string`, инлайн-буферы и инлайн-списки без аллокаций, типизированные дескрипторы и ABI-совместимые булевы типы.
@@ -275,7 +275,7 @@ view.Append(40);
 ## Производительность и бенчмарки
 
 * **0 байт скрытых аллокаций (`0 B` GC)** на всех неаллоцирующих путях: `ScopedCString`, `ScopedBuffer<T>` и `ScopedArena` (включая fallback в `NativeMemory`), `Ptr<T>.AsNullTerminatedSpan()`, инлайн-строки и коллекции, `TryFormat`, `TryWrite`, SIMD-разбиение строк (`Vector512` / `Vector256` / `Vector128`), перечислители `Rune`/`char` и 64-битное хеширование (`SpanHashHelper`).
-* **Zero-copy интероп в `[LibraryImport]`**: входной пиннинг `Utf8StringMarshaller` выполняется за `O(1)` (`~0.9 ns`, в **6×–43× быстрее** копирующего `System.Runtime.InteropServices.Marshalling.Utf8StringMarshaller`), а `NativeUtf8CStringMarshaller` / `NativeUtf16CStringMarshaller` передают указатель с защитой от финализации за `~1.0 ns`.
+* **Zero-copy интероп в `[LibraryImport]`**: входной пиннинг `Utf8StringMarshaller` выполняется за `O(1)` (`~0.9 ns`, в **6×–43× быстрее** копирующего `System.Runtime.InteropServices.Marshalling.Utf8StringMarshaller`), а `NativeUtf8CStringMarshaller` / `NativeUtf16CStringMarshaller` и `NativeBufferMarshaller<T>` передают указатель с защитой от финализации за `~1.0 ns`.
 * Подробные таблицы замеров и команды запуска приведены в [`docs/performance.md`](docs/performance.md).
 
 ---
