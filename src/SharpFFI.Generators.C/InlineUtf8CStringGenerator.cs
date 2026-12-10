@@ -71,16 +71,16 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                 "[StructLayout(LayoutKind.Sequential)]",
                 target.SkipLocalsInitAttribute
             ],
-            typeHeader: $$"""
-                readonly partial struct {{name}} :
-                    IEquatable<{{name}}>,
-                    IComparable<{{name}}>,
+            typeHeader: $"""
+                readonly partial struct {name} :
+                    IEquatable<{name}>,
+                    IComparable<{name}>,
                     IComparable,
-                    IComparisonOperators<{{name}}, {{name}}, bool>,
+                    IComparisonOperators<{name}, {name}, bool>,
                     ISpanFormattable,
                     IUtf8SpanFormattable,
-                    ISpanParsable<{{name}}>,
-                    IUtf8SpanParsable<{{name}}>
+                    ISpanParsable<{name}>,
+                    IUtf8SpanParsable<{name}>
                 """,
             members:
             [
@@ -107,17 +107,17 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                 "[StructLayout(LayoutKind.Sequential)]",
                 target.SkipLocalsInitAttribute
             ],
-            typeHeader: $$"""
-                partial struct {{name}} :
+            typeHeader: $"""
+                partial struct {name} :
                     IInlineUtf8Buffer,
-                    IEquatable<{{name}}>,
-                    IComparable<{{name}}>,
+                    IEquatable<{name}>,
+                    IComparable<{name}>,
                     IComparable,
-                    IComparisonOperators<{{name}}, {{name}}, bool>,
+                    IComparisonOperators<{name}, {name}, bool>,
                     ISpanFormattable,
                     IUtf8SpanFormattable,
-                    ISpanParsable<{{name}}>,
-                    IUtf8SpanParsable<{{name}}>
+                    ISpanParsable<{name}>,
+                    IUtf8SpanParsable<{name}>
                 """,
             members:
             [
@@ -380,24 +380,24 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
     }
 
     private static string GetStaticMethods(string name) =>
-        $$"""
+        $"""
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                static {{name}} IParsable<{{name}}>.Parse(string s, IFormatProvider? provider) => FromString(s);
+                static {name} IParsable<{name}>.Parse(string s, IFormatProvider? provider) => FromString(s);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                static bool IParsable<{{name}}>.TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out {{name}} result) => TryFromString(s, out result);
+                static bool IParsable<{name}>.TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out {name} result) => TryFromString(s, out result);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                static {{name}} ISpanParsable<{{name}}>.Parse(ReadOnlySpan<char> s, IFormatProvider? provider) => FromUtf16Span(s);
+                static {name} ISpanParsable<{name}>.Parse(ReadOnlySpan<char> s, IFormatProvider? provider) => FromUtf16Span(s);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                static bool ISpanParsable<{{name}}>.TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out {{name}} result) => TryFromUtf16Span(s, out result);
+                static bool ISpanParsable<{name}>.TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out {name} result) => TryFromUtf16Span(s, out result);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                static {{name}} IUtf8SpanParsable<{{name}}>.Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => FromUtf8Span(utf8Text);
+                static {name} IUtf8SpanParsable<{name}>.Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider) => FromUtf8Span(utf8Text);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                static bool IUtf8SpanParsable<{{name}}>.TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out {{name}} result) => TryFromUtf8Span(utf8Text, out result);
+                static bool IUtf8SpanParsable<{name}>.TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out {name} result) => TryFromUtf8Span(utf8Text, out result);
                 """;
 
     private static string GetInstanceMethods(string rawName, string name, int capacity, bool isReadOnly)
@@ -442,14 +442,14 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
 
         var mutableSpanProjections = isReadOnly
             ? string.Empty
-            : $$"""
+            : $"""
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public Span<byte> AsSpan() => SpanBufferHelper.AsSpan(ref _buffer._item0, Length);
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public Span<byte> AsBufferSpan() => SpanBufferHelper.AsSpan(ref _buffer._item0, {{capacity}});
+                public Span<byte> AsBufferSpan() => SpanBufferHelper.AsSpan(ref _buffer._item0, {capacity});
 
 
                 """;
@@ -587,42 +587,42 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
     }
 
     private static string GetOperatorMembers(string name) =>
-        $$"""
+        $"""
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static bool operator ==(in {{name}} left, in {{name}} right) => left.Equals(in right);
+            public static bool operator ==(in {name} left, in {name} right) => left.Equals(in right);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static bool operator !=(in {{name}} left, in {{name}} right) => !left.Equals(in right);
+            public static bool operator !=(in {name} left, in {name} right) => !left.Equals(in right);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static bool operator <(in {{name}} left, in {{name}} right) => left.CompareTo(in right) < 0;
+            public static bool operator <(in {name} left, in {name} right) => left.CompareTo(in right) < 0;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static bool operator >(in {{name}} left, in {{name}} right) => left.CompareTo(in right) > 0;
+            public static bool operator >(in {name} left, in {name} right) => left.CompareTo(in right) > 0;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static bool operator <=(in {{name}} left, in {{name}} right) => left.CompareTo(in right) <= 0;
+            public static bool operator <=(in {name} left, in {name} right) => left.CompareTo(in right) <= 0;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static bool operator >=(in {{name}} left, in {{name}} right) => left.CompareTo(in right) >= 0;
+            public static bool operator >=(in {name} left, in {name} right) => left.CompareTo(in right) >= 0;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            static bool IEqualityOperators<{{name}}, {{name}}, bool>.operator ==({{name}} left, {{name}} right) => left.Equals(in right);
+            static bool IEqualityOperators<{name}, {name}, bool>.operator ==({name} left, {name} right) => left.Equals(in right);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            static bool IEqualityOperators<{{name}}, {{name}}, bool>.operator !=({{name}} left, {{name}} right) => !left.Equals(in right);
+            static bool IEqualityOperators<{name}, {name}, bool>.operator !=({name} left, {name} right) => !left.Equals(in right);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            static bool IComparisonOperators<{{name}}, {{name}}, bool>.operator <({{name}} left, {{name}} right) => left.CompareTo(in right) < 0;
+            static bool IComparisonOperators<{name}, {name}, bool>.operator <({name} left, {name} right) => left.CompareTo(in right) < 0;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            static bool IComparisonOperators<{{name}}, {{name}}, bool>.operator >({{name}} left, {{name}} right) => left.CompareTo(in right) > 0;
+            static bool IComparisonOperators<{name}, {name}, bool>.operator >({name} left, {name} right) => left.CompareTo(in right) > 0;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            static bool IComparisonOperators<{{name}}, {{name}}, bool>.operator <=({{name}} left, {{name}} right) => left.CompareTo(in right) <= 0;
+            static bool IComparisonOperators<{name}, {name}, bool>.operator <=({name} left, {name} right) => left.CompareTo(in right) <= 0;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            static bool IComparisonOperators<{{name}}, {{name}}, bool>.operator >=({{name}} left, {{name}} right) => left.CompareTo(in right) >= 0;
+            static bool IComparisonOperators<{name}, {name}, bool>.operator >=({name} left, {name} right) => left.CompareTo(in right) >= 0;
             """;
 
     private static string GetInlineBufferDefinition(int capacity) =>

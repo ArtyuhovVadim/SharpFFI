@@ -1,6 +1,6 @@
 namespace SharpFFI.Demo;
 
-public static unsafe class Program
+public static class Program
 {
     public static void Main() => Console.WriteLine("Hello, World!");
 }

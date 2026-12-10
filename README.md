@@ -12,9 +12,9 @@
 ## Ключевые возможности
 
 * 🚀 **Zero-Allocation работа с памятью и форматирование**: прямая проекция буферов в `Span<T>` / `StringView` / `InlineListView<T>`, реализация `ISpanFormattable` и `IUtf8SpanFormattable` (включая `ref struct`) и безаллокационная интерполяция `TryWrite($"...")`.
-* 🔌 **Нативная интеграция с `[LibraryImport]`**: кастомные маршаллеры для управляемой `Utf8String` (zero-copy `fixed` пиннинг за `O(1)`), `NativeUtf8CString` / `NativeUtf16CString` и `NativeBuffer<T>` (защита `GC.KeepAlive` + zero-copy `ElementIn`), а также прямая передача blittable-структур (`Ptr<T>`, `ReadOnlyPtr<T>`, `PtrSpan<T>`, `ReadOnlyPtrSpan<T>`, `Utf8CString`, `Utf16CString`, `Bool8`, `Bool32`, `[Handle]`, `[InlineBuffer]`, `[InlineList]`, `[CUnion]`, `[TaggedCUnion]`, `[Bitfield<T>]`) без прослоек маршалинга и с zero-copy пиннингом `Span<T>` (при `[assembly: DisableRuntimeMarshalling]`).
+* 🔌 **Нативная интеграция с `[LibraryImport]`**: кастомные маршаллеры для управляемой `Utf8String` (zero-copy `fixed` пиннинг за `O(1)`), `NativeUtf8CString` / `NativeUtf16CString` и `NativeBuffer<T>` (защита `GC.KeepAlive` + zero-copy `ElementIn`), а также прямая передача blittable-структур (`Ptr<T>`, `ReadOnlyPtr<T>`, `PtrSpan<T>`, `ReadOnlyPtrSpan<T>`, `Utf8CString`, `Utf16CString`, `Bool8`, `Bool32`, `[Handle]`, `[InlineBuffer]`, `[InlineList]`, `[CUnion]`, `[TaggedCUnion]`, `[Bitfield<T>]`, `[FunctionPointer]`) без прослоек маршалинга и с zero-copy пиннингом `Span<T>` (при `[assembly: DisableRuntimeMarshalling]`).
 * 🛡️ **Безопасность времени жизни и NativeAOT**: защита от висячих ссылок на стек (`CS8352`), строгие правила аллокаций при конвертации типов и полная совместимость с Trimming / NativeAOT (`IsAotCompatible`, `IsTrimmable`).
-* ⚡ **Инкрементальные генераторы и анализаторы Roslyn**: мгновенная кодогенерация с `O(1)` кэшированием в IDE, проверки `FFI0001`–`FFI0022` на этапе компиляции и автоисправления CodeFix.
+* ⚡ **Инкрементальные генераторы и анализаторы Roslyn**: мгновенная кодогенерация с `O(1)` кэшированием в IDE, проверки `FFI0001`–`FFI0031` на этапе компиляции и автоисправления CodeFix.
 * 📦 **Единая система примитивов и инлайн-типов**: строки UTF-8 и UTF-16 со сквозным транскодированием без промежуточного `string`, инлайн-буферы и инлайн-списки без аллокаций, типизированные дескрипторы и ABI-совместимые булевы типы.
 * 🎯 **Современный стек .NET**: таргетинг на `net10.0` и `net11.0` (C# 15, блоки `extension`) с аппаратной векторизацией (`Vector512` / `Vector256` / `Vector128`, `SearchValues`, `Ascii`, `Utf8`).
 
@@ -25,9 +25,9 @@
 ```text
 SharpFFI/
 ├── src/
-│   ├── SharpFFI.Annotations/          # Атрибуты ([InlineUtf8CString], [InlineUtf16CString], [InlineBuffer], [InlineList], [Handle], [CUnion], [TaggedCUnion], [Bitfield<T>])
+│   ├── SharpFFI.Annotations/          # Атрибуты ([InlineUtf8CString], [InlineUtf16CString], [InlineBuffer], [InlineList], [Handle], [CUnion], [TaggedCUnion], [Bitfield<T>], [FunctionPointer], [FunctionCallback<TFn>])
 │   ├── SharpFFI.Primitives/           # Примитивы, инлайн-коллекции, хелперы и маршаллеры [LibraryImport]
-│   ├── SharpFFI.Generators.Core/      # Базовые модели генераторов, EquatableArray<T>, IntegerTypeInfo, правила атрибутов и диагностики FFI0001–FFI0022
+│   ├── SharpFFI.Generators.Core/      # Базовые модели генераторов, подсистема Marshalling, правила атрибутов и диагностики FFI0001–FFI0031
 │   ├── SharpFFI.Generators.CodeFixes/ # CodeFix-провайдеры для Visual Studio и Rider
 │   ├── SharpFFI.Generators.C/         # C-генераторы и анализатор CTypeAttributeAnalyzer
 │   ├── SharpFFI.Generators.Cpp/       # Расширение генераторов под C++
@@ -195,9 +195,74 @@ public partial struct SamplerFlags
 var flags = new SamplerFlags { IsAnisotropic = true, MipLodBias = -4, MaxAnisotropy = 16 };
 ```
 
-### 8. Примитивы и `[LibraryImport]` в `SharpFFI.Primitives`
+### 8. Указатели на функции и нативные коллбеки (`[FunctionPointer]` и `[FunctionCallback<TFn>]`)
 
-* **`Ptr<T>` и `ReadOnlyPtr<T>` (`where T : unmanaged`)**: единый стандарт типизированных blittable-указателей (`T*` и `const T*`) во всём публичном API `SharpFFI` для generic-контейнеров, `Span<Ptr<T>>` и safe-кода (`FromPointer(nint / nuint)`, `AsRef()`, индексаторы, адресная арифметика, кросс-типовое сравнение `Ptr<T> <-> ReadOnlyPtr<T>`, `AsSpan`, `AsNullTerminatedSpan` для `argv`/таблиц и композиция `Ptr<WindowHandle>` для `T**`).
+Два генератора чётко разделяют **тип-контракт указателя** и **конкретную реализацию C#-коллбека** без двойного маршалинга и с `0 B` аллокаций GC:
+
+* **`[FunctionPointer]` (контракт ABI / вызов C# → Си, аналог `typedef` в Си или `delegate` в C#):**
+  blittable-структура размером `sizeof(nint)` поверх `delegate* unmanaged[...]` по одному `partial`-методу `Invoke`. Описывается в биндинге один раз: передаётся и возвращается напрямую в `[LibraryImport]` (`byValue`, `ref`, `out`, `Span<MyFn>`), хранится в полях структур и `InlineBuffer<T>`, поддерживает `SuppressGCTransition`, generic-параметры `where T : unmanaged`, zero-copy `fixed`-пиннинг на входе (`Span<T>` / `ReadOnlySpan<T>`, `Utf8String`, `NativeBuffer<T>`, `T[]`, `string` и любые типы с `GetPinnableReference()`) и вызов указателей, полученных из Си (`fn.Invoke(...)` с проверкой на `null` и безветвевой `fn.InvokeUnchecked(...)`), без `unsafe` и без скрытых аллокаций/`Free()`.
+* **`[FunctionCallback<TFn>]` (реализация коллбека Си → C# с compile-time мономорфизацией дженериков):**
+  структура без состояния со статическим методом `Invoke` (обычным или generic `Invoke<T>`). Генератор считывает конвенцию вызова и `unmanaged`-контракт прямо из `TFn`, создаёт скрытые точки входа `[UnmanagedCallersOnly]` (нативный код прыгает напрямую в трамплин без вызова `TFn.Invoke`), свойство `Instance` и `implicit operator TFn` — без `unsafe`, дублирования `CallConv*` и ручного взятия адресов `&` в клиентском коде:
+
+```csharp
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using SharpFFI.Annotations;
+using SharpFFI.Primitives;
+
+// 1. Контракт указателя функции (пишется один раз в обёртке над C API):
+[FunctionPointer(CallingConvention = UnmanagedCallingConvention.Cdecl)]
+public readonly partial struct QSortCompareFn<T> where T : unmanaged
+{
+    public partial int Invoke(in T left, in T right);
+}
+
+internal static partial class CStdLib
+{
+    [LibraryImport("ucrtbase", EntryPoint = "qsort")]
+    private static partial void NativeQSort(Span<byte> basePtr, nuint count, nuint size, Ptr compare);
+
+    public static void QSort<T>(Span<T> items, QSortCompareFn<T> compare) where T : unmanaged
+    {
+        if (!compare)
+        {
+            throw new ArgumentNullException(nameof(compare));
+        }
+
+        if (items.Length > 1)
+        {
+            NativeQSort(MemoryMarshal.AsBytes(items), (nuint)items.Length, (nuint)Unsafe.SizeOf<T>(), compare.Address);
+        }
+    }
+}
+
+// 2. Реализация коллбека на стороне пользователя (один generic Invoke мономорфизируется под int и float):
+[FunctionCallback<QSortCompareFn<int>>]
+[FunctionCallback<QSortCompareFn<float>>]
+public readonly partial struct AscendingComparer
+{
+    public static int Invoke<T>(in T left, in T right) where T : IComparable<T> =>
+        left.CompareTo(right);
+}
+
+// Вызов без unsafe, без [UnmanagedCallersOnly] и с 0 B аллокаций:
+Span<int> ints = [42, -7, 19, 0, 100, 3];
+CStdLib.QSort(ints, AscendingComparer.Instance);
+
+Span<float> floats = [3.5f, -1.25f, 0.0f, 9.75f, 2.0f];
+CStdLib.QSort(floats, AscendingComparer.Instance);
+```
+
+* **Где объявляются generic-параметры и констрейнты:**
+  * В **`[FunctionPointer]`** параметр `<T>` объявляется **на самой структуре** (`QSortCompareFn<T> where T : unmanaged`, допускаются любые дополнительные интерфейсные ограничения вроде `IBinaryInteger<T>` или `IInlineBuffer<T, byte>`), а не на методе `Invoke`: один 8-байтный указатель в памяти указывает на функцию под конкретный тип `T`, поэтому `T` обязан быть частью типа самой переменной (иначе тип стирался бы до аналога `void*`).
+  * В **`[FunctionCallback<TFn>]`** сама структура остаётся **не-generic** (так как CLR запрещает `[UnmanagedCallersOnly]` внутри generic-типов, `CS8895`), а параметр `<T>` объявляется **на методе `static Invoke<T>(...)`**: генератор проверяет констрейнты `where` и создаёт отдельную машинную точку входа `[UnmanagedCallersOnly]` и отдельный `implicit operator` под каждый перечисленный атрибут `[FunctionCallback<TFn>]`.
+* **Поддерживаемые типы параметров и возврата:**
+  * В **`[FunctionPointer]`** и **`[FunctionCallback<TFn>]`**: любые `unmanaged`-типы C ABI (по значению и `in` / `ref` / `out` / `ref readonly`, включая все примитивы и структуры `SharpFFI`, а также `GCHandle` и обобщённые `GCHandle<T>` / `PinnedGCHandle<T>` / `WeakGCHandle<T>` из `.NET 10+` для строго типизированного `void* user_data`).
+  * Дополнительно на вход **`[FunctionPointer]`** (`RefKind.None`): безаллокационный `fixed`-пиннинг любых 1D-массивов `T[]` (`T : unmanaged`) и типов с `ref [readonly] T GetPinnableReference()` (`Span<T>`, `ReadOnlySpan<T>`, `Utf8String`, `*StringView`, `ScopedBuffer<T>`, `NativeBuffer<T>` с автоматическим `GC.KeepAlive`, `string` и пользовательские буферы).
+
+### 9. Примитивы и `[LibraryImport]` в `SharpFFI.Primitives`
+
+* **`Ptr` / `ReadOnlyPtr` (`void*` / `const void*`) и `Ptr<T>` / `ReadOnlyPtr<T>` (`T*` / `const T*`, `where T : unmanaged`)**: единый стандарт blittable-указателей во всём публичном API `SharpFFI` для generic-контейнеров, `Span<Ptr<T>>` и safe-кода (`FromPointer(void* / nint / nuint)`, `Cast<T>()`, `AsRef()`, индексаторы, адресная арифметика, кросс-типовое сравнение `Ptr <-> ReadOnlyPtr`, неявное расширение `Ptr<T> -> Ptr -> ReadOnlyPtr`, `AsSpan`, `AsNullTerminatedSpan` для `argv`/таблиц и композиция `Ptr<WindowHandle>` для `T**`).
 * **`Utf8String`**: неизменяемая нуль-терминированная UTF-8 строка в куче GC размером в одну ссылку (`byte[Length + 1]`). Передаётся во входные параметры `[LibraryImport]` через zero-copy пиннинг без копирования и без `Dispose()`, поддерживает `.ToUtf8String()` со всех UTF-8 и UTF-16 примитивов.
 * **`Utf8StringView` / `Utf16StringView` (+ `ReadOnly*`)**: `ref struct` представления с полным набором методов `MemoryExtensions` (`IndexOf*`, `Contains*`, `StartsWith` / `EndsWith`, `Trim*`, `Split*`, `EnumerateLines`, `ToUpper*` / `ToLower*`, `Replace*`, `TryWrite`).
 * **`Utf8CString` / `ReadOnlyUtf8CString` и `Utf16CString` / `ReadOnlyUtf16CString`**: blittable невладеющие обёртки над `Ptr<byte>` / `ReadOnlyPtr<byte>` и `Ptr<char>` / `ReadOnlyPtr<char>` (`char*` / `wchar_t*`) для прямой передачи, возврата и in-place пиннинга `Span<T>` в `[LibraryImport]`.
@@ -243,16 +308,16 @@ view.Append(40);
 
 ---
 
-## Диагностики Roslyn (FFI0001–FFI0022)
+## Диагностики Roslyn (FFI0001–FFI0030)
 
 | ID | Название | Тип | Описание |
 | :--- | :--- | :---: | :--- |
 | **`FFI0001`** | `InvalidInlineSizeError` | **Error** | Длина или ёмкость в `[InlineBuffer]`, `[InlineList]`, `[InlineUtf8CString]` и `[InlineUtf16CString]` должна быть больше нуля. |
-| **`FFI0002`** | `ForbiddenModifierError` | **Error** | Запрещённый модификатор (`record` для инлайн-типов, `[Handle]`, `[CUnion]` и `[Bitfield<T>]`, `ref` для инлайн-типов, юнионов и `[Bitfield<T>]`, `readonly` для `[InlineBuffer]`/`[InlineList]`). Поддерживается CodeFix. |
-| **`FFI0003`** | `RequiredModifierMissingError` | **Error** | Отсутствует обязательный модификатор (`partial` для всех типов и вариантов `[UnionVariant]`, `readonly` для `[Handle]`). Поддерживается CodeFix. |
+| **`FFI0002`** | `ForbiddenModifierError` | **Error** | Запрещённый модификатор (`record` для инлайн-типов, `[Handle]`, `[CUnion]`, `[Bitfield<T>]`, `[FunctionPointer]` и `[FunctionCallback<TFn>]`, `ref` для инлайн-типов, юнионов, `[Bitfield<T>]`, `[FunctionPointer]` и `[FunctionCallback<TFn>]`, `readonly` для `[InlineBuffer]`/`[InlineList]`). Поддерживается CodeFix. |
+| **`FFI0003`** | `RequiredModifierMissingError` | **Error** | Отсутствует обязательный модификатор (`partial` для всех типов и вариантов `[UnionVariant]`, `readonly` для `[Handle]`, `[FunctionPointer]` и `[FunctionCallback<TFn>]`). Поддерживается CodeFix. |
 | **`FFI0004`** | `EnclosingTypeMustBePartialError` | **Error** | Внешний охватывающий тип для вложенной структуры должен быть `partial`. Поддерживается CodeFix. |
 | **`FFI0005`** | `InvalidHandleTypeError` | **Error** | Неподдерживаемый базовый тип в `[Handle<T>]` (разрешены `nint`, `nuint`, `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`). |
-| **`FFI0006`** | `InvalidTypeArityError` | **Error** | Неверное число generic-параметров типа (`[InlineBuffer(N)]` и `[InlineList(N)]` требуют 1, остальные — 0). |
+| **`FFI0006`** | `InvalidTypeArityError` | **Error** | Неверное число generic-параметров типа (`[InlineBuffer(N)]` и `[InlineList(N)]` требуют 1, `[FunctionPointer]` — произвольное, остальные включая `[FunctionCallback<TFn>]` — 0). |
 | **`FFI0007`** | `ConflictingAttributesError` | **Error** | Нельзя применять несколько генераторных атрибутов `SharpFFI` к одному типу. |
 | **`FFI0008`** | `InvalidUnionLayoutError` | **Error** | Некорректные `Size` / `Pack` в `[CUnion]` / `[TaggedCUnion]` или ручной атрибут `[StructLayout]` на структуре юниона. |
 | **`FFI0009`** | `UnionFieldNotAllowedError` | **Error** | В `[CUnion]` / `[TaggedCUnion]` запрещены обычные инстансные поля и не-`partial` автосвойства. |
@@ -269,6 +334,14 @@ view.Append(40);
 | **`FFI0020`** | `InvalidBitfieldMemberError` | **Error** | Некорректное объявление свойства `[Bits]` (неподдерживаемый тип, `ref`, отсутствие `get`, конфликт с `RawValue`, отсутствие `partial`). |
 | **`FFI0021`** | `InvalidBitfieldRangeError` | **Error** | Некорректные `Width` или `Offset` в `[Bits]` (выход за пределы хранилища `T` или разрядности типа свойства). |
 | **`FFI0022`** | `OverlappingBitfieldRangeError` | **Error** | Пересечение битовых диапазонов свойств в `[Bitfield<T>]` при `AllowOverlapping = false`. |
+| **`FFI0023`** | `UnsafeBlocksRequiredError` | **Error** | Для генератора (например, `[FunctionPointer]`) требуется `<AllowUnsafeBlocks>true</AllowUnsafeBlocks>` в проекте. |
+| **`FFI0024`** | `DisableRuntimeMarshallingRequiredError` | **Error** | Для генератора вызовов требуется `[assembly: DisableRuntimeMarshalling]` на целевой сборке. |
+| **`FFI0025`** | `UnsupportedInteropTypeError` | **Error** | Тип параметра или возвращаемого значения не поддерживается в `unmanaged` C ABI (или не поддерживает `fixed`-пиннинг на входе `[FunctionPointer]`). |
+| **`FFI0026`** | `FunctionPointerMemberNotAllowedError` | **Error** | В `[FunctionPointer]` запрещены ручные инстансные поля, автосвойства и `[StructLayout]`. |
+| **`FFI0027`** | `InvalidFunctionPointerInvokeMethodError` | **Error** | В `[FunctionPointer]` должен быть объявлен ровно один нестатический не-generic `partial`-метод `Invoke`. |
+| **`FFI0028`** | `FunctionCallbackMemberNotAllowedError` | **Error** | В `[FunctionCallback<TFn>]` запрещены ручные инстансные поля, автосвойства и `[StructLayout]`. |
+| **`FFI0029`** | `InvalidFunctionCallbackTargetError` | **Error** | Целевой тип `TFn` в `[FunctionCallback<TFn>]` не является `[FunctionPointer]`, использует `SuppressGCTransition = true`, недоступен или дублируется на структуре. |
+| **`FFI0030`** | `InvalidFunctionCallbackInvokeMethodError` | **Error** | Отсутствует или некорректен `static`-метод `Invoke` в `[FunctionCallback<TFn>]` (несовпадение сигнатуры или generic-констрейнтов с `TFn.Invoke`). |
 
 ---
 

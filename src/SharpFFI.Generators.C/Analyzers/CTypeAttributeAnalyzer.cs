@@ -8,6 +8,8 @@ namespace SharpFFI.Generators.C.Analyzers;
 public sealed class CTypeAttributeAnalyzer() : TypeAttributeAnalyzerBase(
     BitfieldSpec.Instance,
     CUnionSpec.Instance,
+    FunctionCallbackSpec.Instance,
+    FunctionPointerSpec.Instance,
     HandleSpec.Instance,
     InlineBufferSpec.Instance,
     InlineListSpec.Instance,

@@ -414,4 +414,71 @@ public static partial class PtrTests
             Assert.Equal(2, mutEntries.AsNullTerminatedSpan().Length);
         }
     }
+
+    [Fact]
+    public static unsafe void UntypedPtrAndReadOnlyPtr_SupportConversionsByteOffsetsComparisonsAndFormatting()
+    {
+        Assert.Equal(sizeof(nint), sizeof(Ptr));
+        Assert.Equal(sizeof(nint), sizeof(ReadOnlyPtr));
+
+        var nullPtr = Ptr.Null;
+        var nullRo = ReadOnlyPtr.Null;
+        Assert.True(nullPtr.IsNull);
+        Assert.True(nullRo.IsNull);
+        Assert.True(!nullPtr);
+        Assert.True(!nullRo);
+        Assert.False(nullPtr ? true : false);
+        Assert.False(nullRo ? true : false);
+        Assert.Equal("0x0", nullPtr.ToString());
+        Assert.Equal("0x0", nullRo.ToString());
+
+        Span<int> items = [10, 20, 30];
+        fixed (int* rawBase = items)
+        {
+            // Generic inference Ptr.FromPointer(T*) still returns typed Ptr<int>, while typed Ptr<int> implicitly widens to untyped Ptr / ReadOnlyPtr
+            Ptr<int> typedMut = Ptr.FromPointer(rawBase);
+            ReadOnlyPtr<int> typedRo = ReadOnlyPtr.FromPointer(rawBase);
+
+            Ptr untypedMut = typedMut;
+            ReadOnlyPtr untypedRoFromMut = typedMut;
+            ReadOnlyPtr untypedRoFromTypedRo = typedRo;
+            ReadOnlyPtr untypedRoFromUntypedMut = untypedMut;
+
+            Assert.Equal(untypedMut, Ptr.FromPointer((void*)rawBase));
+            Assert.True(untypedMut == untypedRoFromMut);
+            Assert.True(untypedRoFromTypedRo == untypedRoFromUntypedMut);
+            Assert.True(untypedMut == (void*)rawBase);
+
+            // Byte-offset shifting + Cast<T>() / explicit cast back to typed Ptr<int>
+            var secondUntyped = untypedMut.AddByteOffset(sizeof(int));
+            Assert.True(secondUntyped > untypedMut);
+            Assert.Equal(20, secondUntyped.Cast<int>().AsRef());
+            Assert.Equal(20, ((Ptr<int>)secondUntyped).AsRef());
+            Assert.Equal(10, secondUntyped.SubtractByteOffset(sizeof(int)).AsReadOnly().Cast<int>().AsRef());
+            Assert.Equal(20, ((ReadOnlyPtr<int>)secondUntyped.AsReadOnly()).AsRef());
+
+            // High-bit address roundtrip in checked mode
+            checked
+            {
+                nuint high = ((nuint)1 << (sizeof(nuint) * 8 - 1)) | 0xABCDu;
+                nint signedHigh = unchecked((nint)high);
+
+                var p1 = Ptr.FromPointer(signedHigh);
+                var p2 = (Ptr)high;
+                var ro1 = ReadOnlyPtr.FromPointer(signedHigh);
+                Assert.Equal(p1, p2);
+                Assert.True(p1.Equals(ro1));
+                Assert.True(p1.Equals((object)ro1));
+                Assert.Equal(signedHigh, (nint)p1);
+                Assert.Equal(high, (nuint)ro1);
+
+                Span<char> chars = stackalloc char[32];
+                Span<byte> utf8 = stackalloc byte[32];
+                Assert.True(p1.TryFormat(chars, out var cw));
+                Assert.True(ro1.TryFormat(utf8, out var bw));
+                Assert.Equal(p1.ToString(), new string(chars[..cw]));
+                Assert.Equal(p1.ToString(), System.Text.Encoding.UTF8.GetString(utf8[..bw]));
+            }
+        }
+    }
 }

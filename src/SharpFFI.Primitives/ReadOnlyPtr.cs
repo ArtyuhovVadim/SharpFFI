@@ -60,7 +60,7 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     /// <param name="address">The native memory address.</param>
     /// <returns>A <see cref="ReadOnlyPtr{T}"/> pointing to <paramref name="address"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyPtr<T> FromPointer(nint address) => new((T*)address);
+    public static ReadOnlyPtr<T> FromPointer(nint address) => new(unchecked((T*)address));
 
     /// <summary>
     /// Creates a <see cref="ReadOnlyPtr{T}"/> from an unsigned native integer address.
@@ -516,16 +516,34 @@ public readonly unsafe struct ReadOnlyPtr<T> :
     public static bool operator >=(ReadOnlyPtr<T> left, Ptr<T> right) => left.Pointer >= right.Value;
 
     /// <summary>
+    /// Implicitly widens a <see cref="ReadOnlyPtr{T}"/> to an untyped <see cref="ReadOnlyPtr"/> (<c>const T*</c> to <c>const void*</c>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static implicit operator ReadOnlyPtr(ReadOnlyPtr<T> pointer) => new(pointer.Pointer);
+
+    /// <summary>
     /// Implicitly wraps a raw <c>T*</c> pointer in a <see cref="ReadOnlyPtr{T}"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static implicit operator ReadOnlyPtr<T>(T* pointer) => new(pointer);
 
     /// <summary>
+    /// Explicitly reinterprets an untyped <see cref="ReadOnlyPtr"/> as a typed <see cref="ReadOnlyPtr{T}"/> (<c>const void*</c> to <c>const T*</c>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static explicit operator ReadOnlyPtr<T>(ReadOnlyPtr pointer) => new((T*)pointer.Pointer);
+
+    /// <summary>
+    /// Explicitly reinterprets an untyped <see cref="Ptr"/> as a typed <see cref="ReadOnlyPtr{T}"/> (<c>void*</c> to <c>const T*</c>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static explicit operator ReadOnlyPtr<T>(Ptr pointer) => new((T*)pointer.Value);
+
+    /// <summary>
     /// Explicitly converts a <see cref="ReadOnlyPtr{T}"/> to a signed native integer address.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static explicit operator nint(ReadOnlyPtr<T> pointer) => (nint)pointer.Pointer;
+    public static explicit operator nint(ReadOnlyPtr<T> pointer) => unchecked((nint)pointer.Pointer);
 
     /// <summary>
     /// Explicitly converts a <see cref="ReadOnlyPtr{T}"/> to an unsigned native integer address.
@@ -535,16 +553,345 @@ public readonly unsafe struct ReadOnlyPtr<T> :
 }
 
 /// <summary>
-/// Provides factory methods with generic type inference for creating <see cref="ReadOnlyPtr{T}"/> instances.
+/// Represents a non-owning, blittable untyped read-only pointer (<c>const void*</c>) usable in generic types, spans, FFI structs, and safe code.
 /// </summary>
-public static unsafe class ReadOnlyPtr
+/// <remarks>
+/// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable):</b>
+/// <c>sizeof == sizeof(nint)</c>, <c>alignof == sizeof(nint)</c>, single field <c>[0..sizeof(nint)): void* Pointer</c> (C / C++ ABI equivalent: <c>const void*</c>).
+/// If pointing into the managed GC heap, the target object must remain pinned for the entire lifetime of this instance.
+/// </remarks>
+[DebuggerDisplay("{ToString(),raw}")]
+[StructLayout(LayoutKind.Sequential)]
+public readonly unsafe struct ReadOnlyPtr :
+    IEquatable<ReadOnlyPtr>,
+    IEquatable<Ptr>,
+    IComparable<ReadOnlyPtr>,
+    IComparable<Ptr>,
+    IComparable,
+    IComparisonOperators<ReadOnlyPtr, ReadOnlyPtr, bool>,
+    ISpanFormattable,
+    IUtf8SpanFormattable
 {
     /// <summary>
-    /// Wraps a raw unmanaged pointer in a read-only typed <see cref="ReadOnlyPtr{T}"/>.
+    /// The underlying raw untyped pointer.
+    /// </summary>
+    public readonly void* Pointer;
+
+    /// <summary>
+    /// Gets a <see cref="ReadOnlyPtr"/> whose underlying address is <see langword="null"/> (<c>0</c>).
+    /// </summary>
+    public static ReadOnlyPtr Null => default;
+
+    /// <summary>
+    /// Creates a <see cref="ReadOnlyPtr"/> from a raw untyped <c>const void*</c> pointer.
+    /// </summary>
+    /// <param name="pointer">The untyped pointer to wrap.</param>
+    /// <returns>A <see cref="ReadOnlyPtr"/> wrapping <paramref name="pointer"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyPtr FromPointer(void* pointer) => new(pointer);
+
+    /// <summary>
+    /// Creates a <see cref="ReadOnlyPtr"/> from a signed native integer address.
+    /// </summary>
+    /// <param name="address">The native memory address.</param>
+    /// <returns>A <see cref="ReadOnlyPtr"/> pointing to <paramref name="address"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyPtr FromPointer(nint address) => new(unchecked((void*)address));
+
+    /// <summary>
+    /// Creates a <see cref="ReadOnlyPtr"/> from an unsigned native integer address.
+    /// </summary>
+    /// <param name="address">The unsigned native memory address.</param>
+    /// <returns>A <see cref="ReadOnlyPtr"/> pointing to <paramref name="address"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyPtr FromPointer(nuint address) => new((void*)address);
+
+    /// <summary>
+    /// Initializes a new <see cref="ReadOnlyPtr"/> wrapping the specified raw untyped pointer.
+    /// </summary>
+    /// <param name="pointer">The raw untyped pointer to wrap.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtr(void* pointer) => Pointer = pointer;
+
+    /// <summary>
+    /// Gets a value indicating whether the pointer is <see langword="null"/> (<c>0</c>).
+    /// </summary>
+    public bool IsNull
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => Pointer is null;
+    }
+
+    /// <summary>
+    /// Wraps a raw unmanaged typed pointer in a read-only <see cref="ReadOnlyPtr{T}"/>.
     /// </summary>
     /// <typeparam name="T">The pointed-to unmanaged element type.</typeparam>
     /// <param name="pointer">The raw pointer to wrap.</param>
     /// <returns>A <see cref="ReadOnlyPtr{T}"/> wrapping <paramref name="pointer"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyPtr<T> FromPointer<T>(T* pointer) where T : unmanaged => new(pointer);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public override bool Equals(object? obj) =>
+        (obj is ReadOnlyPtr other && Pointer == other.Pointer) ||
+        (obj is Ptr mutOther && Pointer == mutOther.Value);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public override int GetHashCode() => ((nuint)Pointer).GetHashCode();
+
+    /// <summary>
+    /// Formats the pointer address as an uppercase hexadecimal string prefixed with <c>0x</c> (e.g., <c>0x7FF81234</c>, or <c>0x0</c> for <see cref="Null"/>).
+    /// </summary>
+    /// <returns>The hexadecimal string representation of the address.</returns>
+    public override string ToString() => $"0x{(nuint)Pointer:X}";
+
+    /// <summary>
+    /// Reinterprets this untyped pointer as a read-only <see cref="ReadOnlyPtr{T}"/> to an unmanaged type.
+    /// </summary>
+    /// <typeparam name="T">The target unmanaged element type.</typeparam>
+    /// <returns>A <see cref="ReadOnlyPtr{T}"/> pointing to the same memory address.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtr<T> Cast<T>() where T : unmanaged => new((T*)Pointer);
+
+    /// <summary>
+    /// Returns a new <see cref="ReadOnlyPtr"/> offset by <paramref name="byteOffset"/> raw bytes.
+    /// </summary>
+    /// <param name="byteOffset">The signed byte offset to add to <see cref="Pointer"/>.</param>
+    /// <returns>A <see cref="ReadOnlyPtr"/> shifted by <paramref name="byteOffset"/> bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtr AddByteOffset(nint byteOffset) => new((byte*)Pointer + byteOffset);
+
+    /// <summary>
+    /// Returns a new <see cref="ReadOnlyPtr"/> offset backward by <paramref name="byteOffset"/> raw bytes.
+    /// </summary>
+    /// <param name="byteOffset">The signed byte offset to subtract from <see cref="Pointer"/>.</param>
+    /// <returns>A <see cref="ReadOnlyPtr"/> shifted backward by <paramref name="byteOffset"/> bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPtr SubtractByteOffset(nint byteOffset) => new((byte*)Pointer - byteOffset);
+
+    /// <summary>
+    /// Determines whether this pointer and <paramref name="other"/> refer to the same memory address.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool Equals(ReadOnlyPtr other) => Pointer == other.Pointer;
+
+    /// <summary>
+    /// Determines whether this pointer and <paramref name="other"/> refer to the same memory address.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool Equals(Ptr other) => Pointer == other.Value;
+
+    /// <summary>
+    /// Compares the unsigned memory address of this pointer with <paramref name="other"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int CompareTo(ReadOnlyPtr other) => ((nuint)Pointer).CompareTo((nuint)other.Pointer);
+
+    /// <summary>
+    /// Compares the unsigned memory address of this pointer with <paramref name="other"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int CompareTo(Ptr other) => ((nuint)Pointer).CompareTo((nuint)other.Value);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int CompareTo(object? obj) => obj switch
+    {
+        null => 1,
+        ReadOnlyPtr other => CompareTo(other),
+        Ptr mutOther => CompareTo(mutOther),
+        _ => throw new ArgumentException($"Object must be of type {nameof(ReadOnlyPtr)} or {nameof(Ptr)}", nameof(obj))
+    };
+
+    /// <summary>
+    /// Formats the pointer address using the specified format string (or <c>0x{Address:X}</c> when <paramref name="format"/> is empty).
+    /// </summary>
+    public string ToString(string? format, IFormatProvider? formatProvider = null) =>
+        string.IsNullOrEmpty(format) ? $"0x{(nuint)Pointer:X}" : ((nuint)Pointer).ToString(format, formatProvider);
+
+    /// <summary>
+    /// Attempts to format the pointer address into the destination UTF-16 character span without heap allocations.
+    /// </summary>
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
+    {
+        if (!format.IsEmpty)
+            return ((nuint)Pointer).TryFormat(destination, out charsWritten, format, provider);
+
+        if (destination.Length >= 3 && ((nuint)Pointer).TryFormat(destination[2..], out var hexChars, "X", provider))
+        {
+            destination[0] = '0';
+            destination[1] = 'x';
+            charsWritten = hexChars + 2;
+            return true;
+        }
+
+        charsWritten = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Attempts to format the pointer address directly into the destination UTF-8 byte span without heap allocations.
+    /// </summary>
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
+    {
+        if (!format.IsEmpty)
+            return ((nuint)Pointer).TryFormat(utf8Destination, out bytesWritten, format, provider);
+
+        if (utf8Destination.Length >= 3 && ((nuint)Pointer).TryFormat(utf8Destination[2..], out var hexBytes, "X", provider))
+        {
+            utf8Destination[0] = (byte)'0';
+            utf8Destination[1] = (byte)'x';
+            bytesWritten = hexBytes + 2;
+            return true;
+        }
+
+        bytesWritten = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="value"/> is <see cref="Null"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator !(ReadOnlyPtr value) => value.Pointer is null;
+
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="value"/> is non-null.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator true(ReadOnlyPtr value) => value.Pointer is not null;
+
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="value"/> is <see cref="Null"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator false(ReadOnlyPtr value) => value.Pointer is null;
+
+    /// <summary>
+    /// Determines whether two <see cref="ReadOnlyPtr"/> instances hold the same memory address.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator ==(ReadOnlyPtr left, ReadOnlyPtr right) => left.Pointer == right.Pointer;
+
+    /// <summary>
+    /// Determines whether two <see cref="ReadOnlyPtr"/> instances hold different memory addresses.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator !=(ReadOnlyPtr left, ReadOnlyPtr right) => left.Pointer != right.Pointer;
+
+    /// <summary>
+    /// Determines whether a <see cref="ReadOnlyPtr"/> and a <see cref="Ptr"/> hold the same memory address.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator ==(ReadOnlyPtr left, Ptr right) => left.Pointer == right.Value;
+
+    /// <summary>
+    /// Determines whether a <see cref="ReadOnlyPtr"/> and a <see cref="Ptr"/> hold different memory addresses.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator !=(ReadOnlyPtr left, Ptr right) => left.Pointer != right.Value;
+
+    /// <summary>
+    /// Determines whether a <see cref="ReadOnlyPtr"/> and a raw <c>void*</c> pointer hold the same memory address.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator ==(ReadOnlyPtr left, void* right) => left.Pointer == right;
+
+    /// <summary>
+    /// Determines whether a <see cref="ReadOnlyPtr"/> and a raw <c>void*</c> pointer hold different memory addresses.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator !=(ReadOnlyPtr left, void* right) => left.Pointer != right;
+
+    /// <summary>
+    /// Determines whether a raw <c>void*</c> pointer and a <see cref="ReadOnlyPtr"/> hold the same memory address.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator ==(void* left, ReadOnlyPtr right) => left == right.Pointer;
+
+    /// <summary>
+    /// Determines whether a raw <c>void*</c> pointer and a <see cref="ReadOnlyPtr"/> hold different memory addresses.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator !=(void* left, ReadOnlyPtr right) => left != right.Pointer;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is less than <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <(ReadOnlyPtr left, ReadOnlyPtr right) => left.Pointer < right.Pointer;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is greater than <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >(ReadOnlyPtr left, ReadOnlyPtr right) => left.Pointer > right.Pointer;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is less than or equal to <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <=(ReadOnlyPtr left, ReadOnlyPtr right) => left.Pointer <= right.Pointer;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is greater than or equal to <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >=(ReadOnlyPtr left, ReadOnlyPtr right) => left.Pointer >= right.Pointer;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is less than <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <(ReadOnlyPtr left, Ptr right) => left.Pointer < right.Value;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is greater than <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >(ReadOnlyPtr left, Ptr right) => left.Pointer > right.Value;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is less than or equal to <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <=(ReadOnlyPtr left, Ptr right) => left.Pointer <= right.Value;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is greater than or equal to <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >=(ReadOnlyPtr left, Ptr right) => left.Pointer >= right.Value;
+
+    /// <summary>
+    /// Implicitly wraps a raw <c>const void*</c> pointer in a <see cref="ReadOnlyPtr"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static implicit operator ReadOnlyPtr(void* pointer) => new(pointer);
+
+    /// <summary>
+    /// Explicitly converts a <see cref="ReadOnlyPtr"/> to a signed native integer address.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static explicit operator nint(ReadOnlyPtr pointer) => unchecked((nint)pointer.Pointer);
+
+    /// <summary>
+    /// Explicitly converts a <see cref="ReadOnlyPtr"/> to an unsigned native integer address.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static explicit operator nuint(ReadOnlyPtr pointer) => (nuint)pointer.Pointer;
+
+    /// <summary>
+    /// Explicitly converts a signed native integer address to a <see cref="ReadOnlyPtr"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static explicit operator ReadOnlyPtr(nint address) => FromPointer(address);
+
+    /// <summary>
+    /// Explicitly converts an unsigned native integer address to a <see cref="ReadOnlyPtr"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static explicit operator ReadOnlyPtr(nuint address) => FromPointer(address);
 }

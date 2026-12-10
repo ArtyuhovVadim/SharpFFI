@@ -17,5 +17,8 @@ public abstract class TypeGenerationSpec<TContext> : TypeGenerationSpec where TC
 
     public virtual bool IsSemanticValid(GeneratorAttributeSyntaxContext generatorContext, in TContext context, CancellationToken token) => true;
 
-    public abstract TContext CreateContext(GeneratorAttributeSyntaxContext generatorContext, TargetStructInfo target);
+    public virtual TContext CreateContext(GeneratorAttributeSyntaxContext generatorContext, TargetStructInfo target, CancellationToken token) =>
+        CreateContext(generatorContext, target);
+
+    public virtual TContext CreateContext(GeneratorAttributeSyntaxContext generatorContext, TargetStructInfo target) => default;
 }

@@ -1,4 +1,6 @@
+using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace SharpFFI.Generators.Core;
@@ -6,15 +8,45 @@ namespace SharpFFI.Generators.Core;
 public static class SymbolExtensions
 {
     public const string TypeGeneratorBaseMetadataName = "SharpFFI.Annotations.TypeGeneratorAttribute";
+    public const string StructLayoutAttributeFullName = "System.Runtime.InteropServices.StructLayoutAttribute";
 
     private const string TypeGeneratorAttributeName = "TypeGeneratorAttribute";
     private const string AnnotationsNamespace = "SharpFFI.Annotations";
 
-    private static readonly SymbolDisplayFormat NullableFullyQualifiedFormat = SymbolDisplayFormat.FullyQualifiedFormat.AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+    private static readonly SymbolDisplayFormat NullableFullyQualifiedFormat =
+        SymbolDisplayFormat.FullyQualifiedFormat.AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
-    public static string GetShortName(this ITypeSymbol symbol) => symbol.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+    public static string GetShortName(this ITypeSymbol symbol) =>
+        symbol.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
 
-    public static string GetFullyQualifiedName(this ITypeSymbol symbol) => symbol.ToDisplayString(NullableFullyQualifiedFormat);
+    public static string GetFullyQualifiedName(this ITypeSymbol symbol) =>
+        symbol.ToDisplayString(NullableFullyQualifiedFormat);
+
+    public static string EscapeIdentifier(string name) =>
+        SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None ? $"@{name}" : name;
+
+    public static string IndentBlock(string body, string indent = "    ")
+    {
+        var sb = new StringBuilder(body.Length + 64);
+        using var reader = new StringReader(body);
+        var first = true;
+
+        while (reader.ReadLine() is { } line)
+        {
+            if (!first)
+            {
+                sb.AppendLine();
+            }
+
+            first = false;
+            if (!string.IsNullOrWhiteSpace(line))
+            {
+                sb.Append(indent).Append(line);
+            }
+        }
+
+        return sb.ToString();
+    }
 
     public static int GetIntArgument(this AttributeData attribute) =>
         attribute.ConstructorArguments.Length > 0 && attribute.ConstructorArguments[0].Value is int value ? value : 0;
@@ -43,7 +75,9 @@ public static class SymbolExtensions
             foreach (var arg in args)
             {
                 if (arg.NameEquals?.Name.Identifier.ValueText == argumentName)
+                {
                     return arg.GetLocation();
+                }
             }
 
             return attrSyntax.GetLocation();
@@ -62,14 +96,31 @@ public static class SymbolExtensions
         _ => "private"
     };
 
-    public static bool HasSingleGeneratorAttribute(this INamedTypeSymbol symbol)
+    public static bool HasValidGeneratorAttributes(this INamedTypeSymbol symbol, bool allowMultipleSameKind = false)
     {
-        var count = 0;
+        INamedTypeSymbol? firstDef = null;
 
-        if (symbol.GetAttributes().Any(attribute => attribute.AttributeClass.IsTypeGeneratorAttribute() && ++count > 1))
-            return false;
+        foreach (var attribute in symbol.GetAttributes())
+        {
+            if (!attribute.AttributeClass.IsTypeGeneratorAttribute())
+            {
+                continue;
+            }
 
-        return count == 1;
+            var currentDef = attribute.AttributeClass!.OriginalDefinition;
+            if (firstDef is null)
+            {
+                firstDef = currentDef;
+                continue;
+            }
+
+            if (!allowMultipleSameKind || !SymbolEqualityComparer.Default.Equals(firstDef, currentDef))
+            {
+                return false;
+            }
+        }
+
+        return firstDef is not null;
     }
 
     public static bool IsTypeGeneratorAttribute(this INamedTypeSymbol? attributeClass)
@@ -83,5 +134,70 @@ public static class SymbolExtensions
         }
 
         return false;
+    }
+
+    public static IEnumerable<AttributeData> EnumerateStructLayoutAttributes(this INamedTypeSymbol symbol)
+    {
+        foreach (var attr in symbol.GetAttributes())
+        {
+            if (attr.AttributeClass?.ToDisplayString() == StructLayoutAttributeFullName &&
+                !IsGeneratedSyntaxReference(attr.ApplicationSyntaxReference))
+            {
+                yield return attr;
+            }
+        }
+    }
+
+    public static bool HasStructLayoutAttribute(this INamedTypeSymbol symbol) =>
+        symbol.EnumerateStructLayoutAttributes().Any();
+
+    public static bool HasUserInstanceStateMembers(this INamedTypeSymbol symbol) =>
+        symbol.EnumerateUserInstanceStateMembers().Any();
+
+    public static IEnumerable<ISymbol> EnumerateUserInstanceStateMembers(this INamedTypeSymbol symbol)
+    {
+        foreach (var member in symbol.GetMembers())
+        {
+            if (member is not IFieldSymbol { IsStatic: false, IsConst: false } field)
+            {
+                continue;
+            }
+
+            var target = !field.IsImplicitlyDeclared
+                ? (ISymbol)field
+                : field.AssociatedSymbol as IPropertySymbol ?? (ISymbol?)(field.AssociatedSymbol as IEventSymbol);
+
+            if (target is not null && !target.DeclaringSyntaxReferences.All(IsGeneratedSyntaxReference))
+            {
+                yield return target;
+            }
+        }
+    }
+
+    public static List<IMethodSymbol> FindOrdinaryMethods(this INamedTypeSymbol symbol, string methodName)
+    {
+        var list = new List<IMethodSymbol>(1);
+        foreach (var member in symbol.GetMembers(methodName))
+        {
+            if (member is IMethodSymbol { MethodKind: MethodKind.Ordinary } method && !method.IsImplicitlyDeclared)
+            {
+                list.Add(method);
+            }
+        }
+
+        return list;
+    }
+
+    private static bool IsGeneratedSyntaxReference(SyntaxReference? syntaxReference)
+    {
+        if (syntaxReference is null)
+        {
+            return false;
+        }
+
+        var path = syntaxReference.SyntaxTree.FilePath;
+        return !string.IsNullOrEmpty(path) &&
+               (path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase) ||
+                path.EndsWith(".generated.cs", StringComparison.OrdinalIgnoreCase));
     }
 }

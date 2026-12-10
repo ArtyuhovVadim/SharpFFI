@@ -181,6 +181,70 @@ public static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor UnsafeBlocksRequiredError = new(
+        id: "FFI0023",
+        title: "Unsafe code blocks must be enabled",
+        messageFormat: "Type '{0}' decorated with [{1}] requires '<AllowUnsafeBlocks>true</AllowUnsafeBlocks>' in the project configuration",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor DisableRuntimeMarshallingRequiredError = new(
+        id: "FFI0024",
+        title: "DisableRuntimeMarshalling assembly attribute is required",
+        messageFormat: "Type '{0}' decorated with [{1}] requires '[assembly: DisableRuntimeMarshalling]' on the target assembly",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor UnsupportedInteropTypeError = new(
+        id: "FFI0025",
+        title: "Type is not supported for unmanaged interop",
+        messageFormat: "'{1}' in '{0}' has type '{2}' which is not supported: {3}",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor FunctionPointerMemberNotAllowedError = new(
+        id: "FFI0026",
+        title: "Manual field or layout attribute is not allowed in function pointer",
+        messageFormat: "Function pointer '{0}' cannot declare '{1}' manually; declare only a single instance 'partial' method named 'Invoke'",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidFunctionPointerInvokeMethodError = new(
+        id: "FFI0027",
+        title: "Invalid or missing Invoke partial method in function pointer",
+        messageFormat: "Function pointer '{0}' must declare a single non-static, non-generic 'partial' method named 'Invoke': {1}",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor FunctionCallbackMemberNotAllowedError = new(
+        id: "FFI0028",
+        title: "Manual field or layout attribute is not allowed in function callback",
+        messageFormat: "Function callback '{0}' cannot declare '{1}' manually; callbacks are stateless and must declare only a single 'static' method named 'Invoke'",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidFunctionCallbackTargetError = new(
+        id: "FFI0029",
+        title: "Invalid target function pointer type in [FunctionCallback]",
+        messageFormat: "Target type '{1}' in [FunctionCallback] on '{0}' is invalid: {2}",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidFunctionCallbackInvokeMethodError = new(
+        id: "FFI0030",
+        title: "Invalid or missing static Invoke method in function callback",
+        messageFormat: "Function callback '{0}' has an invalid 'Invoke' declaration: {1}",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     public static ImmutableArray<DiagnosticDescriptor> All { get; } =
     [
         InvalidInlineSizeError,
@@ -204,6 +268,14 @@ public static class DiagnosticDescriptors
         EmptyBitfieldError,
         InvalidBitfieldMemberError,
         InvalidBitfieldRangeError,
-        OverlappingBitfieldRangeError
+        OverlappingBitfieldRangeError,
+        UnsafeBlocksRequiredError,
+        DisableRuntimeMarshallingRequiredError,
+        UnsupportedInteropTypeError,
+        FunctionPointerMemberNotAllowedError,
+        InvalidFunctionPointerInvokeMethodError,
+        FunctionCallbackMemberNotAllowedError,
+        InvalidFunctionCallbackTargetError,
+        InvalidFunctionCallbackInvokeMethodError
     ];
 }

@@ -27,3 +27,11 @@ FFI0019 | Design   | Error    | Bitfield declares no bit properties
 FFI0020 | Design   | Error    | Invalid bitfield property declaration
 FFI0021 | Design   | Error    | Invalid bitfield width or offset
 FFI0022 | Design   | Error    | Overlapping bitfield ranges
+FFI0023 | Design   | Error    | Unsafe code blocks must be enabled
+FFI0024 | Design   | Error    | DisableRuntimeMarshalling assembly attribute is required
+FFI0025 | Design   | Error    | Type is not supported for unmanaged interop
+FFI0026 | Design   | Error    | Manual field or layout attribute is not allowed in function pointer
+FFI0027 | Design   | Error    | Invalid or missing Invoke partial method in function pointer
+FFI0028 | Design   | Error    | Manual field or layout attribute is not allowed in function callback
+FFI0029 | Design   | Error    | Invalid target function pointer type in [FunctionCallback]
+FFI0030 | Design   | Error    | Invalid or missing static Invoke method in function callback

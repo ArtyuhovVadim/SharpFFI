@@ -23,7 +23,7 @@ public readonly record struct TargetStructInfo(
         new(
             Namespace: symbol.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() : string.Empty,
             EnclosingScopes: BuildEnclosingScopes(symbol),
-            RawName: symbol.Name,
+            RawName: SymbolExtensions.EscapeIdentifier(symbol.Name),
             DeclarationName: symbol.GetShortName(),
             DisplayName: BuildInterpolatedDisplayName(symbol),
             HintName: BuildHintName(symbol),
@@ -40,9 +40,13 @@ public readonly record struct TargetStructInfo(
         while (reader.ReadLine() is { } line)
         {
             if (string.IsNullOrWhiteSpace(line))
+            {
                 sb.AppendLine();
+            }
             else
+            {
                 sb.Append(' ', depth * 4).AppendLine(line);
+            }
         }
     }
 
@@ -58,7 +62,9 @@ public readonly record struct TargetStructInfo(
     private static string BuildEnclosingScopes(INamedTypeSymbol symbol)
     {
         if (symbol.ContainingType is null)
+        {
             return string.Empty;
+        }
 
         var scopes = new Stack<string>();
 
@@ -82,7 +88,7 @@ public readonly record struct TargetStructInfo(
     private static string BuildInterpolatedDisplayName(INamedTypeSymbol symbol) =>
         symbol.TypeParameters.IsEmpty
             ? symbol.Name
-            : $"{symbol.Name}<{string.Join(", ", symbol.TypeParameters.Select(static p => $"{{typeof({p.Name}).Name}}"))}>";
+            : $"{symbol.Name}<{string.Join(", ", symbol.TypeParameters.Select(static p => $"{{typeof({SymbolExtensions.EscapeIdentifier(p.Name)}).Name}}"))}>";
 
     private static string BuildHintName(INamedTypeSymbol symbol)
     {
@@ -124,12 +130,16 @@ public readonly record struct TargetStructInfo(
         var depth = AppendOpeningScopes(sb);
 
         if (!HasUserRemarks && !string.IsNullOrWhiteSpace(docComment))
+        {
             AppendIndentedLines(sb, docComment!, depth);
+        }
 
         foreach (var attribute in attributes)
         {
             if (!string.IsNullOrWhiteSpace(attribute))
+            {
                 AppendIndentedLines(sb, attribute, depth);
+            }
         }
 
         AppendIndentedLines(sb, typeHeader, depth);
@@ -141,10 +151,14 @@ public readonly record struct TargetStructInfo(
         foreach (var block in members)
         {
             if (string.IsNullOrWhiteSpace(block))
+            {
                 continue;
+            }
 
             if (hasWrittenBlock)
+            {
                 sb.AppendLine();
+            }
 
             AppendIndentedLines(sb, block, memberDepth);
             hasWrittenBlock = true;
@@ -188,7 +202,9 @@ public readonly record struct TargetStructInfo(
     private int AppendOpeningScopes(StringBuilder sb)
     {
         if (string.IsNullOrEmpty(EnclosingScopes))
+        {
             return 0;
+        }
 
         var depth = 0;
         using var scopeReader = new StringReader(EnclosingScopes);

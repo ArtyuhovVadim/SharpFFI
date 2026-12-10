@@ -251,10 +251,10 @@ public sealed class HandleGenerator() : TypeGenerator<HandleContext>(HandleSpec.
                 target.SkipLocalsInitAttribute
             ],
             extraDirectives: "#pragma warning disable CS0809",
-            typeHeader: $$"""
-                readonly ref partial struct {{name}} :
-                    IEquatable<{{name}}>,
-                    IComparable<{{name}}>,
+            typeHeader: $"""
+                readonly ref partial struct {name} :
+                    IEquatable<{name}>,
+                    IComparable<{name}>,
                     ISpanFormattable,
                     IUtf8SpanFormattable
                 """,

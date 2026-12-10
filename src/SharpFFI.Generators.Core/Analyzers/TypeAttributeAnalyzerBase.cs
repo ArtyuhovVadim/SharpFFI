@@ -12,7 +12,9 @@ public abstract class TypeAttributeAnalyzerBase(params TypeGenerationSpec[] spec
 
     private static void Analyze(
         SymbolAnalysisContext context,
-        Dictionary<INamedTypeSymbol, (TypeGenerationSpec Spec, AttributeRule Rule)> rulesBySymbol)
+        Dictionary<INamedTypeSymbol, (TypeGenerationSpec Spec, AttributeRule Rule)> rulesBySymbol,
+        bool allowUnsafe,
+        bool hasDisableRuntimeMarshalling)
     {
         var symbol = (INamedTypeSymbol)context.Symbol;
         AttributeData? firstAttribute = null;
@@ -20,92 +22,195 @@ public abstract class TypeAttributeAnalyzerBase(params TypeGenerationSpec[] spec
         foreach (var attribute in symbol.GetAttributes())
         {
             if (attribute.AttributeClass is not { } attributeClass || !attributeClass.IsTypeGeneratorAttribute())
+            {
                 continue;
+            }
 
             var isFirst = firstAttribute is null;
             firstAttribute ??= attribute;
 
             if (!rulesBySymbol.TryGetValue(attributeClass.OriginalDefinition, out var entry))
+            {
                 continue;
+            }
 
             if (GetTargetDeclaration(attribute, symbol, context.CancellationToken) is not { } syntax)
+            {
                 continue;
+            }
 
             var attributeName = attributeClass.GetShortName();
 
             if (!isFirst)
-                ReportConflictingAttribute(context, attribute, syntax, symbol.Name, firstAttribute.AttributeClass!.GetShortName(), attributeName);
+            {
+                var isSameAllowMultiple = entry.Rule.AllowsMultiple &&
+                    SymbolEqualityComparer.Default.Equals(firstAttribute.AttributeClass!.OriginalDefinition, attributeClass.OriginalDefinition);
 
-            CheckModifiers(context, syntax, symbol.Name, attributeName, entry.Rule);
-            CheckEnclosingTypes(context, syntax, symbol.Name);
+                if (!isSameAllowMultiple)
+                {
+                    ReportConflictingAttribute(context, attribute, syntax, symbol.Name, firstAttribute.AttributeClass!.GetShortName(), attributeName);
+                }
+
+                continue;
+            }
+
+            if (entry.Rule.RequiresAllowUnsafe && !allowUnsafe)
+            {
+                var location = attribute.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken)?.GetLocation()
+                    ?? syntax.Identifier.GetLocation();
+                context.ReportDiagnostic(Diagnostic.Create(
+                    DiagnosticDescriptors.UnsafeBlocksRequiredError,
+                    location,
+                    symbol.Name,
+                    attributeName));
+            }
+
+            if (entry.Rule.RequiresDisableRuntimeMarshalling && !hasDisableRuntimeMarshalling)
+            {
+                var location = attribute.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken)?.GetLocation()
+                    ?? syntax.Identifier.GetLocation();
+                context.ReportDiagnostic(Diagnostic.Create(
+                    DiagnosticDescriptors.DisableRuntimeMarshallingRequiredError,
+                    location,
+                    symbol.Name,
+                    attributeName));
+            }
+
+            CheckModifiersAndDeclarations(context, symbol, syntax, attributeName, entry.Rule);
 
             if (entry.Rule.ExpectedArity is { } expectedArity)
+            {
                 CheckArity(context, syntax, symbol, attributeName, expectedArity);
+            }
 
             entry.Spec.Analyze(context, attribute);
         }
     }
 
-    private static void CheckModifiers(
+    private static void CheckModifiersAndDeclarations(
         SymbolAnalysisContext context,
-        TypeDeclarationSyntax syntax,
-        string typeName,
+        INamedTypeSymbol symbol,
+        TypeDeclarationSyntax primarySyntax,
         string attributeName,
         AttributeRule rule)
     {
-        if (syntax is RecordDeclarationSyntax recordSyntax)
-        {
-            context.ReportDiagnostic(Diagnostic.Create(
-                DiagnosticDescriptors.ForbiddenModifierError,
-                recordSyntax.Keyword.GetLocation(),
-                typeName,
-                attributeName,
-                recordSyntax.Keyword.ValueText));
-        }
+        var typeName = symbol.Name;
+        var checkedParents = new HashSet<SyntaxNode>();
 
-        foreach (var modifier in syntax.Modifiers)
+        foreach (var syntaxRef in symbol.DeclaringSyntaxReferences)
         {
-            if (rule.ForbiddenModifiers.Contains(modifier.Kind()))
+            if (syntaxRef.GetSyntax(context.CancellationToken) is not TypeDeclarationSyntax partSyntax)
+            {
+                continue;
+            }
+
+            if (partSyntax is RecordDeclarationSyntax recordSyntax)
             {
                 context.ReportDiagnostic(Diagnostic.Create(
                     DiagnosticDescriptors.ForbiddenModifierError,
-                    modifier.GetLocation(),
+                    recordSyntax.Keyword.GetLocation(),
                     typeName,
                     attributeName,
-                    modifier.ValueText));
+                    recordSyntax.Keyword.ValueText));
+            }
+
+            foreach (var modifier in partSyntax.Modifiers)
+            {
+                if (modifier.IsKind(SyntaxKind.FileKeyword) || rule.ForbiddenModifiers.Contains(modifier.Kind()))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        DiagnosticDescriptors.ForbiddenModifierError,
+                        modifier.GetLocation(),
+                        typeName,
+                        attributeName,
+                        modifier.ValueText));
+                }
+            }
+
+            if (rule.RequiredModifiers.Contains(SyntaxKind.PartialKeyword) && !partSyntax.Modifiers.Any(SyntaxKind.PartialKeyword))
+            {
+                ReportMissingModifier(context, partSyntax, typeName, attributeName, SyntaxKind.PartialKeyword);
+            }
+
+            for (var parent = partSyntax.Parent as TypeDeclarationSyntax; parent is not null; parent = parent.Parent as TypeDeclarationSyntax)
+            {
+                if (!checkedParents.Add(parent))
+                {
+                    continue;
+                }
+
+                if (!parent.Modifiers.Any(SyntaxKind.PartialKeyword))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        DiagnosticDescriptors.EnclosingTypeMustBePartialError,
+                        parent.Identifier.GetLocation(),
+                        parent.Identifier.ValueText,
+                        typeName));
+                }
+
+                foreach (var parentModifier in parent.Modifiers)
+                {
+                    if (parentModifier.IsKind(SyntaxKind.FileKeyword))
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(
+                            DiagnosticDescriptors.ForbiddenModifierError,
+                            parentModifier.GetLocation(),
+                            parent.Identifier.ValueText,
+                            attributeName,
+                            parentModifier.ValueText));
+                    }
+                }
+
+                if (rule.ForbidsEnclosingTypeParameters && parent.TypeParameterList is { Parameters.Count: > 0 } parentTypeParams)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        DiagnosticDescriptors.InvalidTypeArityError,
+                        parentTypeParams.GetLocation(),
+                        parent.Identifier.ValueText,
+                        attributeName,
+                        0,
+                        parentTypeParams.Parameters.Count));
+                }
             }
         }
 
         foreach (var required in rule.RequiredModifiers)
         {
-            if (!syntax.Modifiers.Any(required))
+            if (required == SyntaxKind.PartialKeyword)
             {
-                var modifierText = SyntaxFacts.GetText(required);
-                var properties = ImmutableDictionary<string, string?>.Empty.Add(AttributeRule.RequiredModifierPropertyName, modifierText);
-                context.ReportDiagnostic(Diagnostic.Create(
-                    DiagnosticDescriptors.RequiredModifierMissingError,
-                    syntax.Identifier.GetLocation(),
-                    properties,
-                    typeName,
-                    attributeName,
-                    modifierText));
+                continue;
+            }
+
+            var isPresent = required switch
+            {
+                SyntaxKind.ReadOnlyKeyword => symbol.IsReadOnly,
+                SyntaxKind.RefKeyword => symbol.IsRefLikeType,
+                _ => primarySyntax.Modifiers.Any(required)
+            };
+
+            if (!isPresent)
+            {
+                ReportMissingModifier(context, primarySyntax, typeName, attributeName, required);
             }
         }
     }
 
-    private static void CheckEnclosingTypes(SymbolAnalysisContext context, TypeDeclarationSyntax syntax, string typeName)
+    private static void ReportMissingModifier(
+        SymbolAnalysisContext context,
+        TypeDeclarationSyntax syntax,
+        string typeName,
+        string attributeName,
+        SyntaxKind required)
     {
-        for (var parent = syntax.Parent as TypeDeclarationSyntax; parent is not null; parent = parent.Parent as TypeDeclarationSyntax)
-        {
-            if (!parent.Modifiers.Any(SyntaxKind.PartialKeyword))
-            {
-                context.ReportDiagnostic(Diagnostic.Create(
-                    DiagnosticDescriptors.EnclosingTypeMustBePartialError,
-                    parent.Identifier.GetLocation(),
-                    parent.Identifier.ValueText,
-                    typeName));
-            }
-        }
+        var modifierText = SyntaxFacts.GetText(required);
+        var properties = ImmutableDictionary<string, string?>.Empty.Add(AttributeRule.RequiredModifierPropertyName, modifierText);
+        context.ReportDiagnostic(Diagnostic.Create(
+            DiagnosticDescriptors.RequiredModifierMissingError,
+            syntax.Identifier.GetLocation(),
+            properties,
+            typeName,
+            attributeName,
+            modifierText));
     }
 
     private static void CheckArity(
@@ -117,7 +222,9 @@ public abstract class TypeAttributeAnalyzerBase(params TypeGenerationSpec[] spec
     {
         var actualArity = symbol.TypeParameters.Length;
         if (actualArity == expectedArity)
+        {
             return;
+        }
 
         var location = syntax.TypeParameterList?.GetLocation() ?? syntax.Identifier.GetLocation();
         context.ReportDiagnostic(Diagnostic.Create(
@@ -160,7 +267,9 @@ public abstract class TypeAttributeAnalyzerBase(params TypeGenerationSpec[] spec
         context.RegisterCompilationStartAction(compilationContext =>
         {
             if (compilationContext.Compilation.GetTypeByMetadataName(SymbolExtensions.TypeGeneratorBaseMetadataName) is null)
+            {
                 return;
+            }
 
             var rulesBySymbol = new Dictionary<INamedTypeSymbol, (TypeGenerationSpec Spec, AttributeRule Rule)>(SymbolEqualityComparer.Default);
             foreach (var spec in specs)
@@ -168,14 +277,23 @@ public abstract class TypeAttributeAnalyzerBase(params TypeGenerationSpec[] spec
                 foreach (var rule in spec.Rules)
                 {
                     if (compilationContext.Compilation.GetTypeByMetadataName(rule.AttributeFullName) is { } attributeSymbol)
+                    {
                         rulesBySymbol[attributeSymbol] = (spec, rule);
+                    }
                 }
             }
 
             if (rulesBySymbol.Count == 0)
+            {
                 return;
+            }
 
-            compilationContext.RegisterSymbolAction(ctx => Analyze(ctx, rulesBySymbol), SymbolKind.NamedType);
+            var allowUnsafe = compilationContext.Compilation.Options is CSharpCompilationOptions { AllowUnsafe: true };
+            var hasDisableRuntimeMarshalling = AttributeRule.HasDisableRuntimeMarshalling(compilationContext.Compilation);
+
+            compilationContext.RegisterSymbolAction(
+                ctx => Analyze(ctx, rulesBySymbol, allowUnsafe, hasDisableRuntimeMarshalling),
+                SymbolKind.NamedType);
         });
     }
 }
