@@ -94,6 +94,36 @@ public readonly partial struct TestParamsSpanFn
     public partial int Invoke(int count, params ReadOnlySpan<int> items);
 }
 
+[FunctionPointer]
+public readonly partial struct TestNativeIntDefaultsFn
+{
+    public partial nint Invoke(nint left = -5, nuint right = 42);
+}
+
+public partial class TestProtectedScopeHost
+{
+    protected struct ProtectedPayload
+    {
+        public int Value;
+    }
+
+    [FunctionPointer]
+    public readonly partial struct PublicFnWithProtectedParam
+    {
+        private partial int Invoke(ProtectedPayload payload);
+
+        public static unsafe PublicFnWithProtectedParam CreateDefault()
+        {
+            [UnmanagedCallersOnly]
+            static int DoublePayload(ProtectedPayload p) => p.Value * 2;
+
+            return FromPointer(&DoublePayload);
+        }
+
+        public int Call(int x) => Invoke(new ProtectedPayload { Value = x });
+    }
+}
+
 public static partial class TestGenericOuter<T> where T : unmanaged
 {
     public struct NestedNode
@@ -376,6 +406,23 @@ public partial class FunctionPointerGeneratedAndAnalyzerTests
             {
                 public partial void Invoke(object unmarshalled);
             }
+
+            public struct Int128Holder
+            {
+                public System.Int128 Value;
+            }
+
+            public unsafe struct PointerThenByValueInt128
+            {
+                public Int128Holder* PtrFirst;
+                public Int128Holder EmbeddedSecond;
+            }
+
+            [FunctionPointer]
+            public readonly partial struct SneakyInt128ByValueFn
+            {
+                public partial void Invoke(PointerThenByValueInt128 arg);
+            }
             """;
 
         var diags = await GetAnalyzerDiagnosticsAsync(badDefsSource);
@@ -384,7 +431,7 @@ public partial class FunctionPointerGeneratedAndAnalyzerTests
         Assert.Contains(diags, static d => d.Id == "FFI0002"); // ForbiddenRefFn
         Assert.Equal(2, diags.Count(static d => d.Id == "FFI0026")); // [StructLayout] + ManualPtr
         Assert.Equal(5, diags.Count(static d => d.Id == "FFI0027")); // EmptyNoInvokeFn (1) + static + generic (2) + 2 duplicate overloads (2)
-        Assert.Contains(diags, static d => d.Id == "FFI0025"); // object unmarshalled
+        Assert.Equal(2, diags.Count(static d => d.Id == "FFI0025")); // object unmarshalled + PointerThenByValueInt128
 
         Assert.Empty(RunGenerators(badDefsSource, new FunctionPointerGenerator()).GeneratedTrees);
     }
@@ -446,6 +493,18 @@ public partial class FunctionPointerGeneratedAndAnalyzerTests
 
         var hexOnly = collisionFn.ToString("X");
         Assert.Equal(((nuint)collisionFn.Address).ToString("X"), hexOnly);
+
+        // 4. nint / nuint default parameters in Invoke and InvokeUnchecked + protected nested parameter accessibility
+        [UnmanagedCallersOnly]
+        static nint NativeAddPtrInts(nint a, nuint b) => a + (nint)b;
+
+        var nintFn = new TestNativeIntDefaultsFn(&NativeAddPtrInts);
+        Assert.Equal((nint)37, nintFn.Invoke());
+        Assert.Equal((nint)37, nintFn.InvokeUnchecked());
+        Assert.Equal((nint)52, nintFn.InvokeUnchecked(10));
+
+        var protFn = TestProtectedScopeHost.PublicFnWithProtectedParam.CreateDefault();
+        Assert.Equal(46, protFn.Call(23));
     }
 
     [Fact]

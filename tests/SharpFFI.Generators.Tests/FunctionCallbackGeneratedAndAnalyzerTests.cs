@@ -98,6 +98,48 @@ public readonly partial struct TestSameAssemblyGeneratedHandleComparer
         left.CompareTo(right);
 }
 
+[FunctionCallback<TestCallbackClampFn<int>>]
+public readonly partial struct TestMultiPartClampCallback;
+
+[FunctionCallback<TestCallbackClampFn<float>>]
+public readonly partial struct TestMultiPartClampCallback
+{
+    public static T Invoke<T>(T value, in T min, in T max) where T : unmanaged, IComparable<T> => value switch
+    {
+        _ when value.CompareTo(min) < 0 => min,
+        _ when value.CompareTo(max) > 0 => max,
+        _ => value
+    };
+}
+
+public static partial class TestPrivateParamInteropHost
+{
+    private struct PrivatePacket
+    {
+        public int Value;
+    }
+
+    [FunctionPointer(CallingConvention = UnmanagedCallingConvention.Cdecl)]
+    public readonly partial struct PublicSecretFn
+    {
+        private partial int Invoke(PrivatePacket packet);
+
+        public int Execute(int x) => Invoke(new PrivatePacket { Value = x });
+    }
+
+    [FunctionCallback<PublicSecretFn>]
+    private readonly partial struct SiblingSecretCallback
+    {
+        private static int Invoke(PrivatePacket packet) => packet.Value * 3;
+    }
+
+    public static int RoundTrip(int x)
+    {
+        PublicSecretFn fn = SiblingSecretCallback.Instance;
+        return fn.Execute(x);
+    }
+}
+
 public class FunctionCallbackGeneratedAndAnalyzerTests
 {
     [Fact]
@@ -183,6 +225,13 @@ public class FunctionCallbackGeneratedAndAnalyzerTests
         Assert.True(cbA.Equals((object)cbB));
         Assert.Equal(0, cbA.GetHashCode());
         Assert.Equal("TestSameAssemblyGeneratedHandleComparer", cbA.ToString());
+
+        // Multi-part partial [FunctionCallback] declarations + sibling private-ctor fallback
+        TestCallbackClampFn<int> multiInt = TestMultiPartClampCallback.Instance;
+        TestCallbackClampFn<float> multiFloat = TestMultiPartClampCallback.Instance;
+        Assert.Equal(10, multiInt.Invoke(2, 10, 20));
+        Assert.Equal(5.5f, multiFloat.Invoke(9.0f, 1.0f, 5.5f));
+        Assert.Equal(42, TestPrivateParamInteropHost.RoundTrip(14));
     }
 
     [Fact]
@@ -201,6 +250,17 @@ public class FunctionCallbackGeneratedAndAnalyzerTests
             public readonly partial struct ExternalStepFn
             {
                 public partial int Invoke(in int current, int delta);
+            }
+
+            internal struct ExternalInternalPayload
+            {
+                public int Secret;
+            }
+
+            [FunctionPointer]
+            public readonly partial struct ExternalHiddenInvokeFn
+            {
+                internal partial int Invoke(ExternalInternalPayload secret);
             }
             """;
 
@@ -248,6 +308,38 @@ public class FunctionCallbackGeneratedAndAnalyzerTests
         consumerDriver.RunGeneratorsAndUpdateCompilation(consumerComp, out var finalConsumerComp, out var genDiags, ct);
         Assert.Empty(genDiags);
         Assert.Empty(finalConsumerComp.GetDiagnostics(ct).Where(static d => d.Severity == DiagnosticSeverity.Error));
+
+        const string invalidHiddenConsumerSource = """
+            using ExternalLib;
+            using SharpFFI.Primitives.Annotations;
+
+            [assembly: System.Runtime.CompilerServices.DisableRuntimeMarshalling]
+
+            namespace AppConsumer;
+
+            [FunctionCallback<ExternalHiddenInvokeFn>]
+            public readonly partial struct BadHiddenTargetCallback
+            {
+                public static int Invoke(int secret) => secret;
+            }
+            """;
+
+        var invalidConsumerComp = CSharpCompilation.Create(
+            assemblyName: "InvalidConsumerAssembly",
+            syntaxTrees: [CSharpSyntaxTree.ParseText(invalidHiddenConsumerSource, cancellationToken: ct)],
+            references: [.. References, libRef],
+            options: new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary,
+                allowUnsafe: true,
+                nullableContextOptions: NullableContextOptions.Enable));
+
+        var invalidDiags = await invalidConsumerComp
+            .WithAnalyzers([new TypeAttributeAnalyzer()])
+            .GetAnalyzerDiagnosticsAsync(ct);
+        Assert.Contains(invalidDiags, static d => d.Id == "FFI0029");
+
+        GeneratorDriver invalidDriver = CSharpGeneratorDriver.Create([new FunctionCallbackGenerator().AsSourceGenerator()]);
+        Assert.Empty(invalidDriver.RunGenerators(invalidConsumerComp, ct).GetRunResult().GeneratedTrees);
     }
 
     [Fact]
@@ -449,6 +541,36 @@ public class FunctionCallbackGeneratedAndAnalyzerTests
             [Handle]
             [FunctionPointer]
             public readonly partial struct ConflictingNoCascadeStruct;
+
+            [Handle<uint>]
+            public readonly partial struct GeneratedHandleNotDisposable;
+
+            [FunctionPointer]
+            public readonly partial struct GeneratedHandleFn
+            {
+                public partial void Invoke(GeneratedHandleNotDisposable h);
+            }
+
+            [FunctionCallback<GeneratedHandleFn>]
+            public readonly partial struct UnsatisfiedGeneratedConstraintCb
+            {
+                public static void Invoke<T>(T h) where T : IDisposable => h.Dispose();
+            }
+
+            public partial class ProtectedVsInternalHost
+            {
+                [FunctionPointer]
+                protected readonly partial struct ProtectedOnlyFn
+                {
+                    public partial void Invoke();
+                }
+
+                [FunctionCallback<ProtectedOnlyFn>]
+                internal readonly partial struct InternalCbTargetingProtectedFn
+                {
+                    public static void Invoke() { }
+                }
+            }
             """;
 
         var diags = await GetAnalyzerDiagnosticsAsync(badDefsSource);
@@ -459,9 +581,9 @@ public class FunctionCallbackGeneratedAndAnalyzerTests
         Assert.Single(diags, static d => d.Id == "FFI0007"); // ConflictingNoCascadeStruct (without cascading FFI0027!)
         Assert.DoesNotContain(diags, static d => d.Id == "FFI0027");
         Assert.Equal(2, diags.Count(static d => d.Id == "FFI0028")); // [StructLayout] + Captured
-        Assert.Equal(4, diags.Count(static d => d.Id == "FFI0029")); // PlainNotFnPtr + SuppressGcFn + DuplicateTargetCb + PublicCbTargetingInternalFn
+        Assert.Equal(5, diags.Count(static d => d.Id == "FFI0029")); // PlainNotFnPtr + SuppressGcFn + DuplicateTargetCb + PublicCbTargetingInternalFn + InternalCbTargetingProtectedFn
         Assert.Equal(2, diags.Count(static d => d.Id == "FFI0025")); // UnsupportedSpanCb + UnsupportedUtf8StringCb
-        Assert.Equal(4, diags.Count(static d => d.Id == "FFI0030")); // InstanceInvokeCb + MismatchedSignatureCb + UnsatisfiedConstraintCb + VoidUnificationCb
+        Assert.Equal(5, diags.Count(static d => d.Id == "FFI0030")); // InstanceInvokeCb + MismatchedSignatureCb + UnsatisfiedConstraintCb + VoidUnificationCb + UnsatisfiedGeneratedConstraintCb
 
         Assert.Empty(RunGenerators(badDefsSource, new FunctionCallbackGenerator()).GeneratedTrees);
     }

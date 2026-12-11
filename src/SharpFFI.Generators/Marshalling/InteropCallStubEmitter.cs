@@ -10,14 +10,22 @@ internal static class InteropCallStubEmitter
         UnmanagedCallingConventionKind callingConvention,
         bool suppressGcTransition)
     {
-        var conventionClause = (callingConvention, suppressGcTransition) switch
+        var conventionClause = FormatCallingConventionClause(callingConvention, suppressGcTransition);
+        var typeArgs = new string[plan.Parameters.Length + 1];
+        for (var i = 0; i < plan.Parameters.Length; i++)
         {
-            (UnmanagedCallingConventionKind.PlatformDefault, false) => string.Empty,
-            (UnmanagedCallingConventionKind.PlatformDefault, true) => "[SuppressGCTransition]",
-            (var conv, false) => $"[{conv}]",
-            (var conv, true) => $"[{conv}, SuppressGCTransition]"
-        };
+            typeArgs[i] = plan.Parameters[i].UnmanagedTypeFullName;
+        }
 
+        typeArgs[plan.Parameters.Length] = plan.ReturnTypeFullName;
+        return $"delegate* unmanaged{conventionClause}<{string.Join(", ", typeArgs)}>";
+    }
+
+    public static string FormatReverseFunctionPointerType(
+        in ReverseMethodMarshalPlan plan,
+        UnmanagedCallingConventionKind callingConvention)
+    {
+        var conventionClause = FormatCallingConventionClause(callingConvention, suppressGcTransition: false);
         var typeArgs = new string[plan.Parameters.Length + 1];
         for (var i = 0; i < plan.Parameters.Length; i++)
         {
@@ -175,6 +183,14 @@ internal static class InteropCallStubEmitter
         var call = $"{managedInvokeTarget}({string.Join(", ", args)})";
         return plan.ReturnsVoid ? $"{call};" : $"return {call};";
     }
+
+    private static string FormatCallingConventionClause(UnmanagedCallingConventionKind callingConvention, bool suppressGcTransition) => (callingConvention, suppressGcTransition) switch
+    {
+        (UnmanagedCallingConventionKind.PlatformDefault, false) => string.Empty,
+        (UnmanagedCallingConventionKind.PlatformDefault, true) => "[SuppressGCTransition]",
+        (var conv, false) => $"[{conv}]",
+        (var conv, true) => $"[{conv}, SuppressGCTransition]"
+    };
 
     private static void AppendKeepAliveCalls(StringBuilder sb, EquatableArray<ParameterMarshalPlan> parameters)
     {

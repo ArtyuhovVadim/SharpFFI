@@ -19,18 +19,34 @@ internal static class InteropMarshallerResolver
         Compilation compilation,
         Action<Diagnostic>? reportDiagnostic,
         CancellationToken cancellationToken,
-        out MethodMarshalPlan plan)
+        out MethodMarshalPlan plan) =>
+        TryBuildMethodPlan(method, compilation, reportDiagnostic, cancellationToken, out plan, out _);
+
+    public static bool TryBuildMethodPlan(
+        IMethodSymbol method,
+        Compilation compilation,
+        Action<Diagnostic>? reportDiagnostic,
+        CancellationToken cancellationToken,
+        out MethodMarshalPlan plan,
+        out ImmutableArray<ITypeSymbol> unmanagedSignatureTypes)
     {
         var ownerName = method.ContainingType is { } containing ? $"{containing.Name}.{method.Name}" : method.Name;
         var allValid = TryResolveUnmanagedReturn(method, ownerName, locationOverride: null, reportDiagnostic, cancellationToken, out var returnTypeFullName);
+
+        var abiTypesBuilder = ImmutableArray.CreateBuilder<ITypeSymbol>(method.Parameters.Length + 1);
+        if (!method.ReturnsVoid)
+        {
+            abiTypesBuilder.Add(method.ReturnType);
+        }
 
         var paramsBuilder = ImmutableArray.CreateBuilder<ParameterMarshalPlan>(method.Parameters.Length);
         foreach (var parameter in method.Parameters)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (TryResolveForwardParameter(parameter, method.ContainingType, compilation, ownerName, reportDiagnostic, cancellationToken, out var paramPlan))
+            if (TryResolveForwardParameter(parameter, method.ContainingType, compilation, ownerName, reportDiagnostic, cancellationToken, out var paramPlan, out var abiParamType))
             {
                 paramsBuilder.Add(paramPlan);
+                abiTypesBuilder.Add(abiParamType);
             }
             else
             {
@@ -41,6 +57,7 @@ internal static class InteropMarshallerResolver
         if (!allValid)
         {
             plan = default;
+            unmanagedSignatureTypes = ImmutableArray<ITypeSymbol>.Empty;
             return false;
         }
 
@@ -54,6 +71,7 @@ internal static class InteropMarshallerResolver
             ReturnsVoid: method.ReturnsVoid,
             ReturnTypeFullName: returnTypeFullName,
             Parameters: new EquatableArray<ParameterMarshalPlan>(paramsBuilder.ToImmutable()));
+        unmanagedSignatureTypes = abiTypesBuilder.ToImmutable();
         return true;
     }
 
@@ -103,9 +121,7 @@ internal static class InteropMarshallerResolver
         out string returnTypeFullName)
     {
         returnTypeFullName = "void";
-        var returnLocation = reportDiagnostic is not null
-            ? (locationOverride ?? GetReturnLocation(method, cancellationToken))
-            : Location.None;
+        var returnLocation = reportDiagnostic is not null ? locationOverride ?? GetReturnLocation(method, cancellationToken) : Location.None;
 
         if (method.ReturnsByRef || method.ReturnsByRefReadonly)
         {
@@ -148,12 +164,12 @@ internal static class InteropMarshallerResolver
         string ownerName,
         Action<Diagnostic>? reportDiagnostic,
         CancellationToken cancellationToken,
-        out ParameterMarshalPlan plan)
+        out ParameterMarshalPlan plan,
+        out ITypeSymbol unmanagedAbiType)
     {
         plan = default;
-        var location = reportDiagnostic is not null
-            ? (parameter.Locations.FirstOrDefault() ?? Location.None)
-            : Location.None;
+        unmanagedAbiType = parameter.Type;
+        var location = reportDiagnostic is not null ? parameter.Locations.FirstOrDefault() ?? Location.None : Location.None;
 
         if (HasForbiddenMarshalAttribute(parameter.GetAttributes(), out var forbiddenAttr))
         {
@@ -197,6 +213,7 @@ internal static class InteropMarshallerResolver
         if (TryResolveFixedPinnable(paramType, containingType, compilation, out var pinnedElementType, out var requiresKeepAlive, out var pinError) &&
             pinnedElementType is not null)
         {
+            unmanagedAbiType = pinnedElementType;
             plan = new ParameterMarshalPlan(
                 Name: parameter.Name,
                 EscapedName: escapedName,
@@ -221,9 +238,7 @@ internal static class InteropMarshallerResolver
         out ReverseParameterMarshalPlan plan)
     {
         plan = default;
-        var location = reportDiagnostic is not null
-            ? (locationOverride ?? parameter.Locations.FirstOrDefault() ?? Location.None)
-            : Location.None;
+        var location = reportDiagnostic is not null ? locationOverride ?? parameter.Locations.FirstOrDefault() ?? Location.None : Location.None;
 
         if (HasForbiddenMarshalAttribute(parameter.GetAttributes(), out var forbiddenAttr))
         {
@@ -340,21 +355,23 @@ internal static class InteropMarshallerResolver
 
     private static bool ValidateClrUnmanagedAbiType(ITypeSymbol type, bool isByValue, out string reason)
     {
-        var visited = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
-        return ValidateClrUnmanagedAbiTypeCore(type, isByValue, visited, out reason);
+        var visitedByValue = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+        var visitedByPointer = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+        return ValidateClrUnmanagedAbiTypeCore(type, isByValue, visitedByValue, visitedByPointer, out reason);
     }
 
     private static bool ValidateClrUnmanagedAbiTypeCore(
         ITypeSymbol type,
         bool isByValue,
-        HashSet<ITypeSymbol> visited,
+        HashSet<ITypeSymbol> visitedByValue,
+        HashSet<ITypeSymbol> visitedByPointer,
         out string reason)
     {
         reason = string.Empty;
 
         if (type is IPointerTypeSymbol ptr)
         {
-            return ValidateClrUnmanagedAbiTypeCore(ptr.PointedAtType, isByValue: false, visited, out reason);
+            return ValidateClrUnmanagedAbiTypeCore(ptr.PointedAtType, isByValue: false, visitedByValue, visitedByPointer, out reason);
         }
 
         if (type.TypeKind is TypeKind.FunctionPointer or TypeKind.Enum or TypeKind.TypeParameter)
@@ -390,7 +407,14 @@ internal static class InteropMarshallerResolver
             return false;
         }
 
-        if (!visited.Add(named))
+        if (isByValue)
+        {
+            if (!visitedByValue.Add(named))
+            {
+                return true;
+            }
+        }
+        else if (visitedByValue.Contains(named) || !visitedByPointer.Add(named))
         {
             return true;
         }
@@ -398,7 +422,7 @@ internal static class InteropMarshallerResolver
         foreach (var member in named.GetMembers())
         {
             if (member is IFieldSymbol { IsStatic: false, IsConst: false } field &&
-                !ValidateClrUnmanagedAbiTypeCore(field.Type, isByValue, visited, out reason))
+                !ValidateClrUnmanagedAbiTypeCore(field.Type, isByValue, visitedByValue, visitedByPointer, out reason))
             {
                 return false;
             }
@@ -505,10 +529,11 @@ internal static class InteropMarshallerResolver
     }
 
     private static string FormatDisplayType(ITypeSymbol type) =>
-        string.Concat(type.ToDisplayParts(SymbolDisplayFormat.MinimallyQualifiedFormat).Select(static part =>
-            part.Kind == SymbolDisplayPartKind.TypeParameterName
-                ? $"{{typeof({SymbolExtensions.EscapeIdentifier(part.ToString())}).Name}}"
-                : part.ToString()));
+        string.Concat(type.ToDisplayParts(SymbolDisplayFormat.MinimallyQualifiedFormat).Select(static part => part.Kind switch
+        {
+            SymbolDisplayPartKind.TypeParameterName => $"{{typeof({SymbolExtensions.EscapeIdentifier(part.ToString())}).Name}}",
+            _ => part.ToString()
+        }));
 
     private static (string PartialSignature, string FullSignature) FormatParameterSignatures(
         IParameterSymbol parameter,
@@ -545,12 +570,13 @@ internal static class InteropMarshallerResolver
             return useDefault ? " = default" : " = default!";
         }
 
-        if (parameter.Type.TypeKind == TypeKind.Enum)
+        return (parameter.Type.TypeKind, parameter.Type.SpecialType) switch
         {
-            return $" = unchecked(({parameter.Type.GetFullyQualifiedName()})({FormatPrimitiveConstant(val)}))";
-        }
-
-        return $" = {FormatPrimitiveConstant(val)}";
+            (TypeKind.Enum, _) => $" = unchecked(({parameter.Type.GetFullyQualifiedName()})({FormatPrimitiveConstant(val)}))",
+            (_, SpecialType.System_IntPtr) => $" = unchecked((nint)({FormatPrimitiveConstant(val)}))",
+            (_, SpecialType.System_UIntPtr) => $" = unchecked((nuint)({FormatPrimitiveConstant(val)}))",
+            _ => $" = {FormatPrimitiveConstant(val)}"
+        };
     }
 
     private static string FormatPrimitiveConstant(object value) => value switch
@@ -570,15 +596,11 @@ internal static class InteropMarshallerResolver
         _ => SymbolDisplay.FormatPrimitive(value, quoteStrings: true, useHexadecimalNumbers: false) ?? "default"
     };
 
-    private static Location GetReturnLocation(IMethodSymbol method, CancellationToken cancellationToken)
+    private static Location GetReturnLocation(IMethodSymbol method, CancellationToken cancellationToken) => method.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) switch
     {
-        if (method.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) is MethodDeclarationSyntax syntax)
-        {
-            return syntax.ReturnType.GetLocation();
-        }
-
-        return method.Locations.FirstOrDefault() ?? Location.None;
-    }
+        MethodDeclarationSyntax syntax => syntax.ReturnType.GetLocation(),
+        _ => method.Locations.FirstOrDefault() ?? Location.None
+    };
 
     private static void ReportUnsupported(
         Action<Diagnostic>? reportDiagnostic,

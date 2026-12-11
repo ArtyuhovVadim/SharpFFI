@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -9,7 +10,6 @@ namespace SharpFFI.Generators.Generators;
 
 public readonly record struct FunctionPointerContext(
     TargetStructInfo Target,
-    string StructAccessibility,
     string FnPtrMemberAccessibility,
     bool EmitFnPtrOperators,
     UnmanagedCallingConventionKind CallingConvention,
@@ -53,88 +53,120 @@ public sealed class FunctionPointerSpec : TypeGenerationSpec<FunctionPointerCont
         return (convention, suppressGcTransition);
     }
 
-    internal static bool IsTypeAtLeastAsAccessibleAs(ITypeSymbol candidate, ISymbol referenceSymbol)
+    internal static bool IsSameOrNestedWithin(INamedTypeSymbol inner, INamedTypeSymbol outer)
     {
-        var requiredRank = GetEffectiveAccessibilityRank(referenceSymbol);
-        return GetTypeEffectiveAccessibilityRank(candidate) >= requiredRank;
-    }
-
-    private static int GetEffectiveAccessibilityRank(ISymbol symbol)
-    {
-        var rank = MapAccessibilityRank(symbol.DeclaredAccessibility);
-        for (var parent = symbol.ContainingType; parent is not null; parent = parent.ContainingType)
+        var targetOuter = outer.OriginalDefinition;
+        for (var current = inner; current is not null; current = current.ContainingType)
         {
-            rank = Math.Min(rank, MapAccessibilityRank(parent.DeclaredAccessibility));
+            if (SymbolEqualityComparer.Default.Equals(current.OriginalDefinition, targetOuter))
+            {
+                return true;
+            }
         }
 
-        return rank;
+        return false;
     }
 
-    private static int GetTypeEffectiveAccessibilityRank(ITypeSymbol type)
+    internal static bool IsTypeAtLeastAsAccessibleAs(ITypeSymbol candidate, INamedTypeSymbol referenceStruct, Compilation compilation)
+    {
+        var requiredDomain = AccessibilityDomain.ForNamedType(referenceStruct, compilation);
+        return IsTypeSupersetOfDomain(candidate, in requiredDomain, compilation);
+    }
+
+    internal static bool AreSignatureTypesAccessibleWithin(IMethodSymbol method, INamedTypeSymbol callerType, Compilation compilation)
+    {
+        if (!method.ReturnsVoid && !IsTypeAccessibleWithin(method.ReturnType, callerType, compilation))
+        {
+            return false;
+        }
+
+        foreach (var parameter in method.Parameters)
+        {
+            if (!IsTypeAccessibleWithin(parameter.Type, callerType, compilation))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    internal static (string MemberAccessibility, bool EmitOperators) ResolveFnPtrAccessibilities(
+        INamedTypeSymbol structSymbol,
+        ImmutableArray<ITypeSymbol> unmanagedAbiTypes,
+        Compilation compilation)
+    {
+        var structDomain = AccessibilityDomain.ForNamedType(structSymbol, compilation);
+        if (AreAllTypesSupersetOfDomain(unmanagedAbiTypes, in structDomain, compilation))
+        {
+            return ("public", true);
+        }
+
+        var internalDomain = structDomain.WithRequiresAssembly();
+        if (AreAllTypesSupersetOfDomain(unmanagedAbiTypes, in internalDomain, compilation))
+        {
+            return ("internal", false);
+        }
+
+        return ("private", false);
+    }
+
+    private static bool IsTypeAccessibleWithin(ITypeSymbol type, INamedTypeSymbol callerType, Compilation compilation)
     {
         switch (type)
         {
             case ITypeParameterSymbol:
-                return 5;
+                return true;
             case IPointerTypeSymbol ptr:
-                return GetTypeEffectiveAccessibilityRank(ptr.PointedAtType);
+                return IsTypeAccessibleWithin(ptr.PointedAtType, callerType, compilation);
             case IArrayTypeSymbol arr:
-                return GetTypeEffectiveAccessibilityRank(arr.ElementType);
+                return IsTypeAccessibleWithin(arr.ElementType, callerType, compilation);
             case IFunctionPointerTypeSymbol fnPtr:
-                var minRank = GetTypeEffectiveAccessibilityRank(fnPtr.Signature.ReturnType);
-                foreach (var p in fnPtr.Signature.Parameters)
+                if (!fnPtr.Signature.ReturnsVoid && !IsTypeAccessibleWithin(fnPtr.Signature.ReturnType, callerType, compilation))
                 {
-                    minRank = Math.Min(minRank, GetTypeEffectiveAccessibilityRank(p.Type));
+                    return false;
                 }
 
-                return minRank;
+                foreach (var param in fnPtr.Signature.Parameters)
+                {
+                    if (!IsTypeAccessibleWithin(param.Type, callerType, compilation))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
             case INamedTypeSymbol named:
-                var rank = GetEffectiveAccessibilityRank(named);
+                if (!compilation.IsSymbolAccessibleWithin(named, callerType))
+                {
+                    return false;
+                }
+
                 for (var current = named; current is not null; current = current.ContainingType)
                 {
                     foreach (var arg in current.TypeArguments)
                     {
-                        rank = Math.Min(rank, GetTypeEffectiveAccessibilityRank(arg));
+                        if (!IsTypeAccessibleWithin(arg, callerType, compilation))
+                        {
+                            return false;
+                        }
                     }
                 }
 
-                return rank;
+                return true;
             default:
-                return 5;
+                return true;
         }
     }
 
-    private static int MapAccessibilityRank(Accessibility accessibility) => accessibility switch
+    private static bool AreAllTypesSupersetOfDomain(
+        ImmutableArray<ITypeSymbol> types,
+        in AccessibilityDomain requiredDomain,
+        Compilation compilation)
     {
-        Accessibility.Public => 5,
-        Accessibility.ProtectedOrInternal => 4,
-        Accessibility.Internal or Accessibility.Protected => 3,
-        Accessibility.ProtectedAndInternal => 2,
-        _ => 1
-    };
-
-    private static string NarrowerAccessibility(string structAccessibility, string invokeAccessibility, bool signatureAccessibleToStruct)
-    {
-        if (signatureAccessibleToStruct)
+        foreach (var type in types)
         {
-            return "public";
-        }
-
-        return invokeAccessibility == "private" || structAccessibility == "private"
-            ? "private"
-            : "internal";
-    }
-
-    private static bool IsSignatureAccessibleToStruct(IMethodSymbol invoke, INamedTypeSymbol structSymbol)
-    {
-        if (!invoke.ReturnsVoid && !IsTypeAtLeastAsAccessibleAs(invoke.ReturnType, structSymbol))
-        {
-            return false;
-        }
-
-        foreach (var parameter in invoke.Parameters)
-        {
-            if (!IsTypeAtLeastAsAccessibleAs(parameter.Type, structSymbol))
+            if (!IsTypeSupersetOfDomain(type, in requiredDomain, compilation))
             {
                 return false;
             }
@@ -143,22 +175,83 @@ public sealed class FunctionPointerSpec : TypeGenerationSpec<FunctionPointerCont
         return true;
     }
 
-    private static bool IsSignaturePublic(IMethodSymbol invoke)
+    private static bool IsTypeSupersetOfDomain(
+        ITypeSymbol type,
+        in AccessibilityDomain requiredDomain,
+        Compilation compilation)
     {
-        if (!invoke.ReturnsVoid && GetTypeEffectiveAccessibilityRank(invoke.ReturnType) < 5)
+        switch (type)
         {
-            return false;
-        }
+            case ITypeParameterSymbol:
+                return true;
+            case IPointerTypeSymbol ptr:
+                return IsTypeSupersetOfDomain(ptr.PointedAtType, in requiredDomain, compilation);
+            case IArrayTypeSymbol arr:
+                return IsTypeSupersetOfDomain(arr.ElementType, in requiredDomain, compilation);
+            case IFunctionPointerTypeSymbol fnPtr:
+                if (!fnPtr.Signature.ReturnsVoid && !IsTypeSupersetOfDomain(fnPtr.Signature.ReturnType, in requiredDomain, compilation))
+                {
+                    return false;
+                }
 
-        foreach (var parameter in invoke.Parameters)
+                foreach (var p in fnPtr.Signature.Parameters)
+                {
+                    if (!IsTypeSupersetOfDomain(p.Type, in requiredDomain, compilation))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            case INamedTypeSymbol named:
+                var namedDomain = AccessibilityDomain.ForNamedType(named, compilation);
+                if (!namedDomain.Contains(in requiredDomain))
+                {
+                    return false;
+                }
+
+                for (var current = named; current is not null; current = current.ContainingType)
+                {
+                    foreach (var arg in current.TypeArguments)
+                    {
+                        if (!IsTypeSupersetOfDomain(arg, in requiredDomain, compilation))
+                        {
+                            return false;
+                        }
+                    }
+                }
+
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    private static bool DerivesFromOrEquals(INamedTypeSymbol candidate, INamedTypeSymbol baseRoot)
+    {
+        var targetBase = baseRoot.OriginalDefinition;
+        for (var current = candidate; current is not null; current = current.BaseType)
         {
-            if (GetTypeEffectiveAccessibilityRank(parameter.Type) < 5)
+            if (SymbolEqualityComparer.Default.Equals(current.OriginalDefinition, targetBase))
             {
-                return false;
+                return true;
             }
         }
 
-        return true;
+        return false;
+    }
+
+    private static bool IsInsideProtectedScope(INamedTypeSymbol scope, INamedTypeSymbol protectedRoot)
+    {
+        for (var current = scope; current is not null; current = current.ContainingType)
+        {
+            if (DerivesFromOrEquals(current, protectedRoot))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public override void Analyze(SymbolAnalysisContext context, AttributeData attribute)
@@ -261,6 +354,7 @@ public sealed class FunctionPointerSpec : TypeGenerationSpec<FunctionPointerCont
             context.Compilation,
             context.ReportDiagnostic,
             cancellationToken,
+            out _,
             out _);
     }
 
@@ -279,43 +373,223 @@ public sealed class FunctionPointerSpec : TypeGenerationSpec<FunctionPointerCont
     {
         var symbol = (INamedTypeSymbol)generatorContext.TargetSymbol;
         var attribute = generatorContext.Attributes[0];
+        var compilation = generatorContext.SemanticModel.Compilation;
         var (convention, suppressGcTransition) = ReadOptions(attribute);
-        var accessibility = symbol.DeclaredAccessibility.FormatAccessibility();
 
         var candidates = symbol.FindOrdinaryMethods(InvokeMethodName);
         if (candidates.Count != 1)
         {
-            return new FunctionPointerContext(target, accessibility, "public", false, convention, suppressGcTransition, default);
+            return new FunctionPointerContext(target, "public", false, convention, suppressGcTransition, default);
         }
 
         var invoke = candidates[0];
         if (invoke.IsStatic || !invoke.IsPartialDefinition || invoke.PartialImplementationPart is not null || invoke.Arity != 0)
         {
-            return new FunctionPointerContext(target, accessibility, "public", false, convention, suppressGcTransition, default);
+            return new FunctionPointerContext(target, "public", false, convention, suppressGcTransition, default);
         }
 
         if (!InteropMarshallerResolver.TryBuildMethodPlan(
             invoke,
-            generatorContext.SemanticModel.Compilation,
+            compilation,
             reportDiagnostic: null,
             token,
-            out var plan))
+            out var plan,
+            out var unmanagedAbiTypes))
         {
-            return new FunctionPointerContext(target, accessibility, "public", false, convention, suppressGcTransition, default);
+            return new FunctionPointerContext(target, "public", false, convention, suppressGcTransition, default);
         }
 
-        var sigAccessibleToStruct = IsSignatureAccessibleToStruct(invoke, symbol);
-        var fnPtrVisibility = NarrowerAccessibility(accessibility, plan.Accessibility, sigAccessibleToStruct);
-        var emitFnPtrOperators = sigAccessibleToStruct && (accessibility != "public" || IsSignaturePublic(invoke));
+        var (fnPtrVisibility, emitFnPtrOperators) = ResolveFnPtrAccessibilities(symbol, unmanagedAbiTypes, compilation);
 
         return new FunctionPointerContext(
             target,
-            accessibility,
             fnPtrVisibility,
             emitFnPtrOperators,
             convention,
             suppressGcTransition,
             plan);
+    }
+
+    private readonly struct AccessibilityDomain
+    {
+        private readonly bool _isInaccessible;
+        private readonly bool _isFileLocal;
+        private readonly bool _requiresAssembly;
+        private readonly INamedTypeSymbol? _privateScope;
+        private readonly ImmutableArray<(INamedTypeSymbol Root, bool OrInternal)> _protectedRoots;
+
+        private static AccessibilityDomain Inaccessible => new(true, false, false, null, ImmutableArray<(INamedTypeSymbol, bool)>.Empty);
+
+        private static AccessibilityDomain PublicEverywhere => new(false, false, false, null, ImmutableArray<(INamedTypeSymbol, bool)>.Empty);
+
+        public static AccessibilityDomain ForNamedType(INamedTypeSymbol symbol, Compilation compilation)
+        {
+            if (!SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, compilation.Assembly))
+            {
+                var allPublic = true;
+                List<(INamedTypeSymbol Root, bool OrInternal)>? externalRoots = null;
+                var accessibleToAssembly = compilation.IsSymbolAccessibleWithin(symbol, compilation.Assembly);
+
+                for (var current = symbol; current is not null; current = current.ContainingType)
+                {
+                    if (current.DeclaredAccessibility == Accessibility.Public)
+                    {
+                        continue;
+                    }
+
+                    allPublic = false;
+                    if (!accessibleToAssembly)
+                    {
+                        if (current.DeclaredAccessibility is Accessibility.Protected or Accessibility.ProtectedOrInternal &&
+                            current.ContainingType is { } extParent)
+                        {
+                            (externalRoots ??= []).Add((extParent.OriginalDefinition, false));
+                        }
+                        else
+                        {
+                            return Inaccessible;
+                        }
+                    }
+                }
+
+                if (allPublic)
+                {
+                    return PublicEverywhere;
+                }
+
+                return externalRoots is null
+                    ? new AccessibilityDomain(false, false, requiresAssembly: true, null, ImmutableArray<(INamedTypeSymbol, bool)>.Empty)
+                    : new AccessibilityDomain(false, false, requiresAssembly: false, null, [.. externalRoots]);
+            }
+
+            var requiresAssembly = false;
+            INamedTypeSymbol? innermostPrivateScope = null;
+            List<(INamedTypeSymbol Root, bool OrInternal)>? roots = null;
+
+            for (var current = symbol; current is not null; current = current.ContainingType)
+            {
+                if (current.IsFileLocal)
+                {
+                    return new AccessibilityDomain(
+                        isInaccessible: false,
+                        isFileLocal: true,
+                        requiresAssembly: true,
+                        privateScope: (current.ContainingType ?? current).OriginalDefinition,
+                        protectedRoots: ImmutableArray<(INamedTypeSymbol, bool)>.Empty);
+                }
+
+                switch (current.DeclaredAccessibility)
+                {
+                    case Accessibility.Public:
+                        break;
+                    case Accessibility.Internal:
+                        requiresAssembly = true;
+                        break;
+                    case Accessibility.ProtectedOrInternal:
+                        if (current.ContainingType is { } poiParent)
+                        {
+                            (roots ??= []).Add((poiParent.OriginalDefinition, true));
+                        }
+                        else
+                        {
+                            requiresAssembly = true;
+                        }
+
+                        break;
+                    case Accessibility.Protected:
+                        if (current.ContainingType is { } protParent)
+                        {
+                            (roots ??= []).Add((protParent.OriginalDefinition, false));
+                        }
+
+                        break;
+                    case Accessibility.ProtectedAndInternal:
+                        requiresAssembly = true;
+                        if (current.ContainingType is { } paiParent)
+                        {
+                            (roots ??= []).Add((paiParent.OriginalDefinition, false));
+                        }
+
+                        break;
+                    case Accessibility.Private:
+                        requiresAssembly = true;
+                        innermostPrivateScope ??= (current.ContainingType ?? current).OriginalDefinition;
+                        break;
+                }
+            }
+
+            return new AccessibilityDomain(
+                isInaccessible: false,
+                isFileLocal: false,
+                requiresAssembly: requiresAssembly,
+                privateScope: innermostPrivateScope,
+                protectedRoots: roots is null ? ImmutableArray<(INamedTypeSymbol, bool)>.Empty : [.. roots]);
+        }
+
+        private AccessibilityDomain(
+            bool isInaccessible,
+            bool isFileLocal,
+            bool requiresAssembly,
+            INamedTypeSymbol? privateScope,
+            ImmutableArray<(INamedTypeSymbol Root, bool OrInternal)> protectedRoots)
+        {
+            _isInaccessible = isInaccessible;
+            _isFileLocal = isFileLocal;
+            _requiresAssembly = requiresAssembly;
+            _privateScope = privateScope;
+            _protectedRoots = protectedRoots;
+        }
+
+        public AccessibilityDomain WithRequiresAssembly() => new(_isInaccessible, _isFileLocal, requiresAssembly: true, _privateScope, _protectedRoots);
+
+        public bool Contains(in AccessibilityDomain subset)
+        {
+            if (_isInaccessible || _isFileLocal || subset._isInaccessible)
+            {
+                return false;
+            }
+
+            if (_privateScope is { } supPriv &&
+                (subset._privateScope is not { } subPriv || !IsSameOrNestedWithin(subPriv, supPriv)))
+            {
+                return false;
+            }
+
+            if (_requiresAssembly && !subset._requiresAssembly && subset._privateScope is null)
+            {
+                return false;
+            }
+
+            foreach (var (supRoot, supOrInternal) in _protectedRoots)
+            {
+                if (supOrInternal && (subset._requiresAssembly || subset._privateScope is not null))
+                {
+                    continue;
+                }
+
+                if (subset._privateScope is { } subScope && IsInsideProtectedScope(subScope, supRoot))
+                {
+                    continue;
+                }
+
+                var matched = false;
+                foreach (var (subRoot, subOrInternal) in subset._protectedRoots)
+                {
+                    if ((!subOrInternal || supOrInternal) && DerivesFromOrEquals(subRoot, supRoot))
+                    {
+                        matched = true;
+                        break;
+                    }
+                }
+
+                if (!matched)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
     }
 }
 
@@ -348,10 +622,17 @@ public sealed class FunctionPointerGenerator() : TypeGenerator<FunctionPointerCo
             {fnPtrAccessibility} static {name} FromPointer({fnPtrType} pointer) => new(pointer);
             """;
 
-        return fnPtrAccessibility == "public"
-            ? $"{typedFactory}\n\n{untypedFactory}"
-            : $"{untypedFactory}\n\n{typedFactory}";
+        return fnPtrAccessibility == "public" ? $"{typedFactory}\n\n{untypedFactory}" : $"{untypedFactory}\n\n{typedFactory}";
     }
+
+    private static string FormatPrivateFactorySection(string name, string fnPtrType, string fnPtrAccessibility) => fnPtrAccessibility switch
+    {
+        "private" => $"""
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            private static {name} FromPointer({fnPtrType} pointer) => new(pointer);
+            """,
+        _ => string.Empty
+    };
 
     private static string FormatConstructorsSection(string rawName, string fnPtrType, string fnPtrAccessibility)
     {
@@ -365,9 +646,7 @@ public sealed class FunctionPointerGenerator() : TypeGenerator<FunctionPointerCo
             public {rawName}(global::SharpFFI.Primitives.Ptr pointer) => _pointer = ({fnPtrType})pointer.Value;
             """;
 
-        return fnPtrAccessibility == "public"
-            ? $"{typedCtor}\n\n{untypedCtor}"
-            : $"{untypedCtor}\n\n{typedCtor}";
+        return fnPtrAccessibility == "public" ? $"{typedCtor}\n\n{untypedCtor}" : $"{untypedCtor}\n\n{typedCtor}";
     }
 
     private static string FormatPropertiesSection(string fnPtrType, string fnPtrAccessibility)
@@ -396,9 +675,19 @@ public sealed class FunctionPointerGenerator() : TypeGenerator<FunctionPointerCo
             }
             """;
 
-        return fnPtrAccessibility == "public"
-            ? $"{addressProp}\n\n{pointerProp}\n\n{isNullProp}"
-            : $"{addressProp}\n\n{isNullProp}\n\n{pointerProp}";
+        return fnPtrAccessibility == "public" ? $"{addressProp}\n\n{pointerProp}\n\n{isNullProp}" : $"{addressProp}\n\n{isNullProp}\n\n{pointerProp}";
+    }
+
+    private static string FormatStaticHelpersSection(string name, string displayName, string fnPtrType, string fnPtrAccessibility)
+    {
+        var throwHelper = $$"""
+            [DoesNotReturn]
+            private static void ThrowNullFunctionPointer() =>
+                throw new global::System.NullReferenceException($"Cannot invoke null function pointer '{{displayName}}'.");
+            """;
+
+        var privateFactory = FormatPrivateFactorySection(name, fnPtrType, fnPtrAccessibility);
+        return string.IsNullOrEmpty(privateFactory) ? throwHelper : $"{privateFactory}\n\n{throwHelper}";
     }
 
     private static string FormatInvokeMethods(string structDeclarationName, in MethodMarshalPlan plan)
@@ -452,35 +741,29 @@ public sealed class FunctionPointerGenerator() : TypeGenerator<FunctionPointerCo
             public int CompareTo({{name}} other) => ((nuint)_pointer).CompareTo((nuint)other._pointer);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public int CompareTo(object? obj)
+            public int CompareTo(object? obj) => obj switch
             {
-                if (obj is null)
-                {
-                    return 1;
-                }
+                null => 1,
+                {{name}} other => CompareTo(other),
+                _ => throw new global::System.ArgumentException("Object must be of type {{rawDisplayName}}.", nameof(obj))
+            };
 
-                return obj is {{name}} other
-                    ? CompareTo(other)
-                    : throw new global::System.ArgumentException("Object must be of type {{rawDisplayName}}.", nameof(obj));
-            }
+            public string ToString(string? format, IFormatProvider? formatProvider = null) => string.IsNullOrEmpty(format) ? ToString() : ((nuint)_pointer).ToString(format, formatProvider);
 
-            public string ToString(string? format, IFormatProvider? formatProvider = null) =>
-                string.IsNullOrEmpty(format) ? ToString() : ((nuint)_pointer).ToString(format, formatProvider);
+            public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null) => format.IsEmpty switch
+            {
+                true => global::System.MemoryExtensions.TryWrite(destination, provider, $"{{displayHeader}} @ 0x{(nuint)_pointer:X}", out charsWritten),
+                false => ((nuint)_pointer).TryFormat(destination, out charsWritten, format, provider)
+            };
 
-            public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null) =>
-                format.IsEmpty
-                    ? global::System.MemoryExtensions.TryWrite(destination, provider, $"{{displayHeader}} @ 0x{(nuint)_pointer:X}", out charsWritten)
-                    : ((nuint)_pointer).TryFormat(destination, out charsWritten, format, provider);
-
-            public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null) =>
-                format.IsEmpty
-                    ? global::System.Text.Unicode.Utf8.TryWrite(utf8Destination, provider, $"{{displayHeader}} @ 0x{(nuint)_pointer:X}", out bytesWritten)
-                    : ((nuint)_pointer).TryFormat(utf8Destination, out bytesWritten, format, provider);
+            public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null) => format.IsEmpty switch
+            {
+                true => global::System.Text.Unicode.Utf8.TryWrite(utf8Destination, provider, $"{{displayHeader}} @ 0x{(nuint)_pointer:X}", out bytesWritten),
+                false => ((nuint)_pointer).TryFormat(utf8Destination, out bytesWritten, format, provider)
+            };
             """;
 
-        return invokeVisibility == "public"
-            ? $"{overrides}\n\n{invokeBlock}\n\n{publicRegular}"
-            : $"{overrides}\n\n{publicRegular}\n\n{invokeBlock}";
+        return invokeVisibility == "public" ? $"{overrides}\n\n{invokeBlock}\n\n{publicRegular}" : $"{overrides}\n\n{publicRegular}\n\n{invokeBlock}";
     }
 
     private static string FormatOperatorsSection(string name, string fnPtrType, bool emitFnPtrOperators)
@@ -504,8 +787,9 @@ public sealed class FunctionPointerGenerator() : TypeGenerator<FunctionPointerCo
             public static bool operator !=({name} left, {name} right) => (nuint)left._pointer != (nuint)right._pointer;
             """;
 
-        var comparisons = emitFnPtrOperators
-            ? $"""
+        var comparisons = emitFnPtrOperators switch
+        {
+            true => $"""
                 {selfComparisons}
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -519,8 +803,9 @@ public sealed class FunctionPointerGenerator() : TypeGenerator<FunctionPointerCo
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static bool operator !=({fnPtrType} left, {name} right) => (nuint)left != (nuint)right._pointer;
-                """
-            : selfComparisons;
+                """,
+            false => selfComparisons
+        };
 
         var relational = $"""
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -544,8 +829,9 @@ public sealed class FunctionPointerGenerator() : TypeGenerator<FunctionPointerCo
             public static explicit operator {name}(global::SharpFFI.Primitives.Ptr pointer) => new(pointer);
             """;
 
-        var conversions = emitFnPtrOperators
-            ? $"""
+        var conversions = emitFnPtrOperators switch
+        {
+            true => $"""
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static implicit operator {name}({fnPtrType} pointer) => new(pointer);
 
@@ -553,8 +839,9 @@ public sealed class FunctionPointerGenerator() : TypeGenerator<FunctionPointerCo
                 public static implicit operator {fnPtrType}({name} value) => value._pointer;
 
                 {explicitConversions}
-                """
-            : explicitConversions;
+                """,
+            false => explicitConversions
+        };
 
         return $"{unary}\n\n{comparisons}\n\n{relational}\n\n{conversions}";
     }
@@ -572,7 +859,7 @@ public sealed class FunctionPointerGenerator() : TypeGenerator<FunctionPointerCo
         var docComment = $"""
             /// <remarks>
             /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable):</b>
-            /// <c>sizeof == sizeof(nint)</c>, <c>alignof == sizeof(nint)</c>, single field <c>[0..sizeof(nint)): {fnPtrType.Replace("<", "&lt;").Replace(">", "&gt;")} _pointer</c>.
+            /// <c>sizeof == sizeof(nint)</c>, <c>alignof == sizeof(nint)</c>, single field <c>[0..sizeof(nint)): {SymbolExtensions.EscapeXml(fnPtrType)} _pointer</c>.
             /// </remarks>
             """;
 
@@ -586,7 +873,7 @@ public sealed class FunctionPointerGenerator() : TypeGenerator<FunctionPointerCo
                 target.SkipLocalsInitAttribute
             ],
             typeHeader: $"""
-                {context.StructAccessibility} readonly unsafe partial struct {name} :
+                {target.Accessibility} readonly unsafe partial struct {name} :
                     IEquatable<{name}>,
                     IComparable<{name}>,
                     IComparable,
@@ -601,11 +888,7 @@ public sealed class FunctionPointerGenerator() : TypeGenerator<FunctionPointerCo
                 FormatFactoriesSection(name, fnPtrType, context.FnPtrMemberAccessibility),
                 FormatConstructorsSection(rawName, fnPtrType, context.FnPtrMemberAccessibility),
                 FormatPropertiesSection(fnPtrType, context.FnPtrMemberAccessibility),
-                $"""
-                [DoesNotReturn]
-                private static void ThrowNullFunctionPointer() =>
-                    throw new global::System.NullReferenceException($"Cannot invoke null function pointer '{displayName}'.");
-                """,
+                FormatStaticHelpersSection(name, displayName, fnPtrType, context.FnPtrMemberAccessibility),
                 FormatInstanceMethodsSection(context),
                 FormatOperatorsSection(name, fnPtrType, context.EmitFnPtrOperators)
             ]);

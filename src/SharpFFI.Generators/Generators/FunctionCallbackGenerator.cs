@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Reflection.Metadata;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using SharpFFI.Generators.Analyzers;
 using SharpFFI.Generators.Core;
@@ -13,12 +14,12 @@ public readonly record struct FunctionCallbackSpecialization(
     string TargetFunctionPointerFullName,
     string TargetFunctionPointerShortName,
     UnmanagedCallingConventionKind CallingConvention,
+    bool UseTypedPointerConstructor,
     string ManagedInvokeTarget,
     ReverseMethodMarshalPlan ReversePlan);
 
 public readonly record struct FunctionCallbackContext(
     TargetStructInfo Target,
-    string StructAccessibility,
     EquatableArray<FunctionCallbackSpecialization> Specializations);
 
 public sealed class FunctionCallbackSpec : TypeGenerationSpec<FunctionCallbackContext>
@@ -26,6 +27,8 @@ public sealed class FunctionCallbackSpec : TypeGenerationSpec<FunctionCallbackCo
     public static readonly FunctionCallbackSpec Instance = new();
 
     private const string FunctionCallbackAttributeMetadataName = "SharpFFI.Primitives.Annotations.FunctionCallbackAttribute`1";
+    private const string UnionVariantAttributeFullName = "SharpFFI.Primitives.Annotations.UnionVariantAttribute";
+    private const int CSharp15LanguageVersion = 1500;
 
     public override IReadOnlyList<AttributeRule> Rules { get; } =
     [
@@ -59,10 +62,12 @@ public sealed class FunctionCallbackSpec : TypeGenerationSpec<FunctionCallbackCo
         INamedTypeSymbol targetFnType,
         out UnmanagedCallingConventionKind callingConvention,
         out bool suppressGcTransition,
+        out bool isSourceGeneratedTarget,
         out IMethodSymbol? targetInvoke)
     {
         callingConvention = UnmanagedCallingConventionKind.PlatformDefault;
         suppressGcTransition = false;
+        isSourceGeneratedTarget = false;
         targetInvoke = null;
 
         if (!targetFnType.IsValueType || targetFnType.TypeKind != TypeKind.Struct || targetFnType.IsRefLikeType || targetFnType.IsFileLocal)
@@ -99,6 +104,7 @@ public sealed class FunctionCallbackSpec : TypeGenerationSpec<FunctionCallbackCo
             }
 
             (callingConvention, suppressGcTransition) = FunctionPointerSpec.ReadOptions(attr);
+            isSourceGeneratedTarget = true;
             targetInvoke = invoke;
             return true;
         }
@@ -174,6 +180,49 @@ public sealed class FunctionCallbackSpec : TypeGenerationSpec<FunctionCallbackCo
         return true;
     }
 
+    private static bool CanUseTypedPointerConstructor(
+        INamedTypeSymbol targetFnType,
+        IMethodSymbol targetInvoke,
+        bool isSourceGeneratedTarget,
+        INamedTypeSymbol callbackSymbol,
+        Compilation compilation)
+    {
+        if (isSourceGeneratedTarget)
+        {
+            var origInvoke = targetInvoke.OriginalDefinition;
+            var abiTypes = ImmutableArray.CreateBuilder<ITypeSymbol>(origInvoke.Parameters.Length + 1);
+            if (!origInvoke.ReturnsVoid)
+            {
+                abiTypes.Add(origInvoke.ReturnType);
+            }
+
+            foreach (var p in origInvoke.Parameters)
+            {
+                abiTypes.Add(p.Type);
+            }
+
+            var (memberAcc, _) = FunctionPointerSpec.ResolveFnPtrAccessibilities(
+                targetFnType.OriginalDefinition,
+                abiTypes.ToImmutable(),
+                compilation);
+
+            return memberAcc is "public" or "internal" ||
+                   FunctionPointerSpec.IsSameOrNestedWithin(callbackSymbol, targetFnType.OriginalDefinition);
+        }
+
+        foreach (var ctor in targetFnType.InstanceConstructors)
+        {
+            if (ctor.Parameters.Length == 1 &&
+                ctor.Parameters[0].Type.TypeKind == TypeKind.FunctionPointer &&
+                compilation.IsSymbolAccessibleWithin(ctor, callbackSymbol))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static bool AreRefKindsCompatible(RefKind callbackRef, RefKind targetRef) =>
         (callbackRef, targetRef) switch
         {
@@ -218,7 +267,7 @@ public sealed class FunctionCallbackSpec : TypeGenerationSpec<FunctionCallbackCo
             }
         }
 
-        IMethodSymbol constructed = callbackInvoke;
+        var constructed = callbackInvoke;
         ITypeSymbol[]? resolvedArgs = null;
 
         if (callbackInvoke.Arity > 0)
@@ -437,16 +486,240 @@ public sealed class FunctionCallbackSpec : TypeGenerationSpec<FunctionCallbackCo
 
     private static bool SatisfiesTypeConstraint(ITypeSymbol arg, ITypeSymbol constraint, Compilation compilation, bool isPreGenerationPass)
     {
-        if (isPreGenerationPass &&
-            constraint.TypeKind == TypeKind.Interface &&
-            arg is INamedTypeSymbol namedArg &&
-            namedArg.HasValidGeneratorAttributes(allowMultipleSameKind: true))
+        var conversion = compilation.ClassifyConversion(arg, constraint);
+        if (conversion.IsImplicit && (conversion.IsIdentity || conversion.IsReference || conversion.IsBoxing))
         {
             return true;
         }
 
-        var conversion = compilation.ClassifyConversion(arg, constraint);
-        return conversion.IsImplicit && (conversion.IsIdentity || conversion.IsReference || conversion.IsBoxing);
+        return isPreGenerationPass &&
+               constraint.TypeKind == TypeKind.Interface &&
+               arg is INamedTypeSymbol namedArg &&
+               IsConstraintGeneratedBySharpFfiAttribute(namedArg, constraint, compilation);
+    }
+
+    private static void TryAddGeneratedInterface(
+        List<INamedTypeSymbol> target,
+        Compilation compilation,
+        string metadataName,
+        params ITypeSymbol[] typeArgs)
+    {
+        if (compilation.GetTypeByMetadataName(metadataName) is { } def)
+        {
+            target.Add(typeArgs.Length == 0 ? def : def.Construct(typeArgs));
+        }
+    }
+
+    private static string? TryGetSharpFfiGeneratorAttributeName(INamedTypeSymbol namedType)
+    {
+        if (!namedType.OriginalDefinition.HasValidGeneratorAttributes(allowMultipleSameKind: true))
+        {
+            return null;
+        }
+
+        foreach (var attr in namedType.OriginalDefinition.GetAttributes())
+        {
+            if (attr.AttributeClass.IsTypeGeneratorAttribute())
+            {
+                return attr.AttributeClass!.Name;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool WillImplementUtf8SpanFormattable(ITypeSymbol type, Compilation compilation, HashSet<ITypeSymbol>? visited = null)
+    {
+        if (type.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer)
+        {
+            return true;
+        }
+
+        if (compilation.GetTypeByMetadataName("System.IUtf8SpanFormattable") is { } utf8Iface)
+        {
+            var conv = compilation.ClassifyConversion(type, utf8Iface);
+            if (conv.IsImplicit && (conv.IsIdentity || conv.IsReference || conv.IsBoxing))
+            {
+                return true;
+            }
+        }
+
+        if (type is not INamedTypeSymbol named || TryGetSharpFfiGeneratorAttributeName(named) is not { } attrName)
+        {
+            return false;
+        }
+
+        switch (attrName)
+        {
+            case "HandleAttribute":
+            case "FunctionPointerAttribute":
+            case "InlineUtf8CStringAttribute":
+            case "InlineUtf16CStringAttribute":
+            case "BitfieldAttribute":
+                return true;
+
+            case "CUnionAttribute":
+                visited ??= new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+                if (!visited.Add(named))
+                {
+                    return true;
+                }
+
+                foreach (var member in named.GetMembers())
+                {
+                    if (member is IPropertySymbol { IsPartialDefinition: true, IsStatic: false, IsIndexer: false } prop &&
+                        !WillImplementUtf8SpanFormattable(prop.Type, compilation, visited))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+
+            case "TaggedCUnionAttribute":
+                visited ??= new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+                if (!visited.Add(named))
+                {
+                    return true;
+                }
+
+                foreach (var nested in named.GetTypeMembers())
+                {
+                    if (nested.TypeKind != TypeKind.Struct)
+                    {
+                        continue;
+                    }
+
+                    var isVariant = nested.DeclaringSyntaxReferences.Any(static r => r.GetSyntax() is TypeDeclarationSyntax d && d.Modifiers.Any(SyntaxKind.PartialKeyword)) ||
+                                    nested.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == UnionVariantAttributeFullName);
+                    if (!isVariant)
+                    {
+                        continue;
+                    }
+
+                    var hasFields = nested.GetMembers().Any(static m => m is IFieldSymbol { IsStatic: false, IsConst: false });
+                    if (hasFields && !WillImplementUtf8SpanFormattable(nested, compilation, visited))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    private static bool IsConstraintGeneratedBySharpFfiAttribute(
+        INamedTypeSymbol namedArg,
+        ITypeSymbol constraint,
+        Compilation compilation)
+    {
+        if (TryGetSharpFfiGeneratorAttributeName(namedArg) is not { } attrName)
+        {
+            return false;
+        }
+
+        var boolType = compilation.GetSpecialType(SpecialType.System_Boolean);
+        var generated = new List<INamedTypeSymbol>(10);
+
+        switch (attrName)
+        {
+            case "HandleAttribute":
+            case "FunctionPointerAttribute":
+                TryAddGeneratedInterface(generated, compilation, "System.IEquatable`1", namedArg);
+                TryAddGeneratedInterface(generated, compilation, "System.IComparable`1", namedArg);
+                TryAddGeneratedInterface(generated, compilation, "System.IComparable");
+                TryAddGeneratedInterface(generated, compilation, "System.Numerics.IComparisonOperators`3", namedArg, namedArg, boolType);
+                TryAddGeneratedInterface(generated, compilation, "System.ISpanFormattable");
+                TryAddGeneratedInterface(generated, compilation, "System.IUtf8SpanFormattable");
+                break;
+
+            case "InlineBufferAttribute":
+                if (namedArg.TypeArguments.Length == 1)
+                {
+                    TryAddGeneratedInterface(generated, compilation, "SharpFFI.Primitives.Collections.IInlineBuffer`2", namedArg, namedArg.TypeArguments[0]);
+                }
+
+                TryAddGeneratedInterface(generated, compilation, "System.IEquatable`1", namedArg);
+                TryAddGeneratedInterface(generated, compilation, "System.Numerics.IEqualityOperators`3", namedArg, namedArg, boolType);
+                break;
+
+            case "InlineListAttribute":
+                if (namedArg.TypeArguments.Length == 1)
+                {
+                    TryAddGeneratedInterface(generated, compilation, "SharpFFI.Primitives.Collections.IInlineList`2", namedArg, namedArg.TypeArguments[0]);
+                }
+
+                TryAddGeneratedInterface(generated, compilation, "System.IEquatable`1", namedArg);
+                TryAddGeneratedInterface(generated, compilation, "System.Numerics.IEqualityOperators`3", namedArg, namedArg, boolType);
+                break;
+
+            case "InlineUtf8CStringAttribute":
+            case "InlineUtf16CStringAttribute":
+                TryAddGeneratedInterface(generated, compilation, "SharpFFI.Primitives.ICString");
+                TryAddGeneratedInterface(generated, compilation, "System.IEquatable`1", namedArg);
+                TryAddGeneratedInterface(generated, compilation, "System.IComparable`1", namedArg);
+                TryAddGeneratedInterface(generated, compilation, "System.IComparable");
+                TryAddGeneratedInterface(generated, compilation, "System.Numerics.IComparisonOperators`3", namedArg, namedArg, boolType);
+                TryAddGeneratedInterface(generated, compilation, "System.ISpanFormattable");
+                TryAddGeneratedInterface(generated, compilation, "System.IUtf8SpanFormattable");
+                TryAddGeneratedInterface(generated, compilation, "System.ISpanParsable`1", namedArg);
+                TryAddGeneratedInterface(generated, compilation, "System.IUtf8SpanParsable`1", namedArg);
+                break;
+
+            case "BitfieldAttribute":
+                TryAddGeneratedInterface(generated, compilation, "System.IEquatable`1", namedArg);
+                TryAddGeneratedInterface(generated, compilation, "System.Numerics.IEqualityOperators`3", namedArg, namedArg, boolType);
+                TryAddGeneratedInterface(generated, compilation, "System.Numerics.IBitwiseOperators`3", namedArg, namedArg, namedArg);
+                TryAddGeneratedInterface(generated, compilation, "System.ISpanFormattable");
+                TryAddGeneratedInterface(generated, compilation, "System.IUtf8SpanFormattable");
+                break;
+
+            case "CUnionAttribute":
+                TryAddGeneratedInterface(generated, compilation, "System.IEquatable`1", namedArg);
+                TryAddGeneratedInterface(generated, compilation, "System.Numerics.IEqualityOperators`3", namedArg, namedArg, boolType);
+                TryAddGeneratedInterface(generated, compilation, "System.ISpanFormattable");
+                if (WillImplementUtf8SpanFormattable(namedArg, compilation))
+                {
+                    TryAddGeneratedInterface(generated, compilation, "System.IUtf8SpanFormattable");
+                }
+
+                break;
+
+            case "TaggedCUnionAttribute":
+                if (compilation is CSharpCompilation cs && (int)cs.LanguageVersion >= CSharp15LanguageVersion)
+                {
+                    TryAddGeneratedInterface(generated, compilation, "System.Runtime.CompilerServices.IUnion");
+                }
+
+                TryAddGeneratedInterface(generated, compilation, "System.IEquatable`1", namedArg);
+                TryAddGeneratedInterface(generated, compilation, "System.Numerics.IEqualityOperators`3", namedArg, namedArg, boolType);
+                TryAddGeneratedInterface(generated, compilation, "System.ISpanFormattable");
+                if (WillImplementUtf8SpanFormattable(namedArg, compilation))
+                {
+                    TryAddGeneratedInterface(generated, compilation, "System.IUtf8SpanFormattable");
+                }
+
+                break;
+
+            case "FunctionCallbackAttribute":
+                TryAddGeneratedInterface(generated, compilation, "System.IEquatable`1", namedArg);
+                TryAddGeneratedInterface(generated, compilation, "System.Numerics.IEqualityOperators`3", namedArg, namedArg, boolType);
+                break;
+        }
+
+        foreach (var genIface in generated)
+        {
+            var conv = compilation.ClassifyConversion(genIface, constraint);
+            if (conv.IsImplicit && (conv.IsIdentity || conv.IsReference))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static ITypeSymbol SubstituteTypeParameters(
@@ -475,15 +748,11 @@ public sealed class FunctionCallbackSpec : TypeGenerationSpec<FunctionCallbackCo
                     return arr;
                 }
 
-                return arr.Rank == 1
-                    ? compilation.CreateArrayTypeSymbol(elem)
-                    : compilation.CreateArrayTypeSymbol(elem, arr.Rank);
+                return arr.Rank == 1 ? compilation.CreateArrayTypeSymbol(elem) : compilation.CreateArrayTypeSymbol(elem, arr.Rank);
 
             case IPointerTypeSymbol ptr:
                 var pointed = SubstituteTypeParameters(ptr.PointedAtType, typeParameters, typeArguments, compilation);
-                return SymbolEqualityComparer.Default.Equals(pointed, ptr.PointedAtType)
-                    ? ptr
-                    : compilation.CreatePointerTypeSymbol(pointed);
+                return SymbolEqualityComparer.Default.Equals(pointed, ptr.PointedAtType) ? ptr : compilation.CreatePointerTypeSymbol(pointed);
 
             case INamedTypeSymbol { IsGenericType: true } named:
                 var targetDefinition = named.OriginalDefinition;
@@ -606,9 +875,7 @@ public sealed class FunctionCallbackSpec : TypeGenerationSpec<FunctionCallbackCo
 
         foreach (var callbackAttr in callbackAttrs)
         {
-            var attrLoc = reportDiagnostic is not null
-                ? callbackAttr.GetTypeArgumentLocation(0, symbol, cancellationToken)
-                : Location.None;
+            var attrLoc = reportDiagnostic is not null ? callbackAttr.GetTypeArgumentLocation(0, symbol, cancellationToken) : Location.None;
 
             if (callbackAttr.AttributeClass?.TypeArguments[0] is not INamedTypeSymbol targetFnType ||
                 targetFnType.TypeKind == TypeKind.Error)
@@ -629,7 +896,7 @@ public sealed class FunctionCallbackSpec : TypeGenerationSpec<FunctionCallbackCo
                 continue;
             }
 
-            if (!FunctionPointerSpec.IsTypeAtLeastAsAccessibleAs(targetFnType, symbol))
+            if (!FunctionPointerSpec.IsTypeAtLeastAsAccessibleAs(targetFnType, symbol, compilation))
             {
                 allValid = false;
                 reportDiagnostic?.Invoke(Diagnostic.Create(
@@ -641,7 +908,7 @@ public sealed class FunctionCallbackSpec : TypeGenerationSpec<FunctionCallbackCo
                 continue;
             }
 
-            if (!TryExtractFunctionPointerContract(targetFnType, out var convention, out var suppressGcTransition, out var targetInvoke) ||
+            if (!TryExtractFunctionPointerContract(targetFnType, out var convention, out var suppressGcTransition, out var isSourceGeneratedTarget, out var targetInvoke) ||
                 targetInvoke is null)
             {
                 allValid = false;
@@ -663,6 +930,18 @@ public sealed class FunctionCallbackSpec : TypeGenerationSpec<FunctionCallbackCo
                     symbol.Name,
                     targetFnType.GetShortName(),
                     "callbacks cannot target a [FunctionPointer] with SuppressGCTransition = true"));
+                continue;
+            }
+
+            if (!FunctionPointerSpec.AreSignatureTypesAccessibleWithin(targetInvoke, symbol, compilation))
+            {
+                allValid = false;
+                reportDiagnostic?.Invoke(Diagnostic.Create(
+                    DiagnosticDescriptors.InvalidFunctionCallbackTargetError,
+                    attrLoc,
+                    symbol.Name,
+                    targetFnType.GetShortName(),
+                    $"target signature types of '{targetFnType.GetShortName()}.Invoke' are inaccessible from callback '{symbol.Name}'"));
                 continue;
             }
 
@@ -692,10 +971,12 @@ public sealed class FunctionCallbackSpec : TypeGenerationSpec<FunctionCallbackCo
                     continue;
                 }
 
+                var useTypedCtor = CanUseTypedPointerConstructor(targetFnType, targetInvoke, isSourceGeneratedTarget, symbol, compilation);
                 specsBuilder.Add(new FunctionCallbackSpecialization(
                     TargetFunctionPointerFullName: targetFnType.GetFullyQualifiedName(),
                     TargetFunctionPointerShortName: targetFnType.GetShortName(),
                     CallingConvention: convention,
+                    UseTypedPointerConstructor: useTypedCtor,
                     ManagedInvokeTarget: managedTarget,
                     ReversePlan: reversePlan));
             }
@@ -766,24 +1047,22 @@ public sealed class FunctionCallbackSpec : TypeGenerationSpec<FunctionCallbackCo
     {
         var symbol = (INamedTypeSymbol)generatorContext.TargetSymbol;
         var compilation = generatorContext.SemanticModel.Compilation;
-        var accessibility = symbol.DeclaredAccessibility.FormatAccessibility();
 
         var invokeCandidates = symbol.FindOrdinaryMethods(FunctionPointerSpec.InvokeMethodName);
         if (!ValidateCallbackInvokeShape(symbol, invokeCandidates, reportDiagnostic: null, out var callbackInvoke))
         {
-            return new FunctionCallbackContext(target, accessibility, default);
+            return new FunctionCallbackContext(target, default);
         }
 
-        return TryResolveSpecializations(
+        var resolved = TryResolveSpecializations(
             symbol,
             callbackInvoke,
             compilation,
             isPreGenerationPass: true,
             reportDiagnostic: null,
             token,
-            out var specializations)
-            ? new FunctionCallbackContext(target, accessibility, specializations)
-            : new FunctionCallbackContext(target, accessibility, default);
+            out var specializations);
+        return resolved ? new FunctionCallbackContext(target, specializations) : new FunctionCallbackContext(target, default);
     }
 }
 
@@ -850,9 +1129,15 @@ public sealed class FunctionCallbackGenerator() : TypeGenerator<FunctionCallback
         for (var i = 0; i < specializations.Length; i++)
         {
             var spec = specializations[i];
+            var ctorCall = spec.UseTypedPointerConstructor switch
+            {
+                true => $"new(&__Callback_{i})",
+                false => $"new(new global::SharpFFI.Primitives.Ptr(({InteropCallStubEmitter.FormatReverseFunctionPointerType(spec.ReversePlan, spec.CallingConvention)})&__Callback_{i}))"
+            };
+
             blocks[i + 2] = $"""
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static implicit operator {spec.TargetFunctionPointerFullName}({name} _) => new(&__Callback_{i});
+                public static implicit operator {spec.TargetFunctionPointerFullName}({name} _) => {ctorCall};
                 """;
         }
 
@@ -864,7 +1149,7 @@ public sealed class FunctionCallbackGenerator() : TypeGenerator<FunctionCallback
         var target = context.Target;
         var name = target.DeclarationName;
         var displayName = target.DisplayName;
-        var targetsSummary = string.Join(", ", context.Specializations.Select(static s => s.TargetFunctionPointerShortName.Replace("<", "&lt;").Replace(">", "&gt;")));
+        var targetsSummary = string.Join(", ", context.Specializations.Select(static s => SymbolExtensions.EscapeXml(s.TargetFunctionPointerShortName)));
 
         var docComment = $"""
             /// <remarks>
@@ -883,7 +1168,7 @@ public sealed class FunctionCallbackGenerator() : TypeGenerator<FunctionCallback
                 target.SkipLocalsInitAttribute
             ],
             typeHeader: $"""
-                {context.StructAccessibility} readonly unsafe partial struct {name} :
+                {target.Accessibility} readonly unsafe partial struct {name} :
                     IEquatable<{name}>,
                     IEqualityOperators<{name}, {name}, bool>
                 """,
