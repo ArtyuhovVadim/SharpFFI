@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 
 namespace SharpFFI.Primitives.Utf16;
@@ -75,7 +74,6 @@ public static unsafe class NativeUtf16CStringMarshaller
         /// <param name="unmanaged">The unmanaged null-terminated UTF-16 pointer to copy from, or <see langword="null"/>.</param>
         /// <returns>A new <see cref="NativeUtf16CString"/> containing a copy of the string, or <see langword="null"/> if <paramref name="unmanaged"/> is <see langword="null"/>.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static NativeUtf16CString? ConvertToManaged(char* unmanaged)
-            => unmanaged is null ? null : NativeUtf16CString.FromUtf16Span(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(unmanaged));
+        public static NativeUtf16CString? ConvertToManaged(char* unmanaged) => unmanaged is null ? null : NativeUtf16CString.FromPointer(unmanaged);
     }
 }

@@ -105,10 +105,10 @@ public class InlineUtf8CStringGeneratedTests
         using var nativeUtf8 = NativeUtf8CString.FromString("PtrTag");
         Assert.Equal("PtrTag", DeviceTag.FromPointer(nativeUtf8.Pointer).ToString());
         Assert.Equal("Ptr", DeviceTag.FromPointerLength((ReadOnlyPtr)nativeUtf8.Pointer, 3).ToString());
-        Assert.Equal("PtrTag", DeviceTag.FromUtf8CString(nativeUtf8).ToString());
+        Assert.Equal("PtrTag", DeviceTag.FromUtf8CString(nativeUtf8.AsCString()).ToString());
 
         using var nativeUtf16 = NativeUtf16CString.FromString("WideTag");
-        Assert.Equal("WideTag", DeviceTag.FromUtf16CString(nativeUtf16).ToString());
+        Assert.Equal("WideTag", DeviceTag.FromUtf16CString(nativeUtf16.AsCString()).ToString());
 
         // ISpanParsable & IUtf8SpanParsable
         Assert.Equal("Parsed", ParseGeneric<DeviceTag>("Parsed").ToString());
@@ -156,7 +156,7 @@ public class InlineUtf8CStringGeneratedTests
         Assert.Equal("A🚀", truncFromUtf8.ToString());
 
         using var nativeLongUtf16 = NativeUtf16CString.FromString("A🚀🎯");
-        Assert.Equal("A🚀", TinyUtf8Tag.FromUtf16CStringTruncated(nativeLongUtf16).ToString());
+        Assert.Equal("A🚀", TinyUtf8Tag.FromUtf16CStringTruncated(nativeLongUtf16.AsCString()).ToString());
 
         var runes = new List<Rune>();
         foreach (var r in truncFromUtf8.EnumerateRunes())

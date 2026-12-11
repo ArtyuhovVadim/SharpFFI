@@ -6,13 +6,16 @@ namespace SharpFFI.Primitives.Tests;
 public unsafe class NativeUtf8CStringTests
 {
     [Fact]
-    public void FromString_Null_ThrowsArgumentNullException()
+    public void FromString_Null_AllocatesEmptyNullTerminatedString()
     {
-        // Arrange
-        string nullString = null!;
+        using var str = NativeUtf8CString.FromString(null);
 
-        // Act & Assert
-        Assert.Throws<ArgumentNullException>(() => NativeUtf8CString.FromString(nullString));
+        Assert.Equal(0, str.Length);
+        Assert.True(str.IsEmpty);
+        Assert.False(str.IsDisposed);
+        Assert.Empty(str.ToString());
+        Assert.NotEqual(0, (nint)str.Pointer);
+        Assert.Equal((byte)0, str.Pointer[0]);
     }
 
     [Fact]
@@ -30,7 +33,7 @@ public unsafe class NativeUtf8CStringTests
             Assert.True(str.IsEmpty);
             Assert.Empty(str.ToString());
 
-            ReadOnlyUtf8CString ro = str;
+            ReadOnlyUtf8CString ro = str.AsCString();
             Assert.NotEqual(0, (nint)ro.Pointer);
             Assert.Equal((byte)0, ro.Pointer[0]);
         }
@@ -57,7 +60,7 @@ public unsafe class NativeUtf8CStringTests
             Assert.Equal(expectedUtf8Len, str.Length);
             Assert.Equal(input, str.ToString());
 
-            ReadOnlyUtf8CString ro = str;
+            ReadOnlyUtf8CString ro = str.AsCString();
             Assert.Equal((byte)0, ro.Pointer[str.Length]);
             Assert.True(ro.Pointer.AsReadOnlySpan(str.Length).SequenceEqual(expectedUtf8Bytes));
         }
@@ -129,6 +132,13 @@ public unsafe class NativeUtf8CStringTests
             Assert.Equal((byte)text[i], u8[i]);
         }
 
+        Assert.Equal((byte)'a', u8[^1]);
+        Assert.Equal("lph", u8[1..^1].ToString());
+        Assert.True(u8.AsReadOnlySpan(1, 3).SequenceEqual("lph"u8));
+        Assert.True(u8.AsReadOnlySpan(2).SequenceEqual("pha"u8));
+        Assert.Equal("lph", u8.AsReadOnlyView(1, 3).ToString());
+        Assert.Equal("pha", u8.AsReadOnlyView(2).ToString());
+
         Assert.Throws<IndexOutOfRangeException>(() => { var _ = u8[-1]; });
         Assert.Throws<IndexOutOfRangeException>(() => { var _ = u8[u8.Length]; });
     }
@@ -159,17 +169,15 @@ public unsafe class NativeUtf8CStringTests
     }
 
     [Fact]
-    public void ImplicitCast_NullReference_ReturnsNullCString()
+    public void Dispose_ConcurrentCalls_AreThreadSafeAndIdempotent()
     {
-        // Arrange
-        NativeUtf8CString? str8 = null;
-
-        // Act
-        ReadOnlyUtf8CString ro8 = str8;
-
-        // Assert
-        Assert.True(ro8.IsNull);
-        Assert.Equal(0, (nint)ro8.Pointer);
+        for (var iter = 0; iter < 64; iter++)
+        {
+            var str = NativeUtf8CString.FromString("concurrentDisposeTest");
+            Parallel.For(0, 8, _ => str.Dispose());
+            Assert.True(str.IsDisposed);
+            Assert.True(str.AsCString().IsNull);
+        }
     }
 
     [Fact]
@@ -185,8 +193,9 @@ public unsafe class NativeUtf8CStringTests
         // Assert
         Assert.Equal(0, u8.Length);
         Assert.True(u8.IsEmpty);
+        Assert.True(u8.IsDisposed);
         Assert.Empty(u8.ToString());
-        ReadOnlyUtf8CString ro8 = u8;
+        ReadOnlyUtf8CString ro8 = u8.AsCString();
         Assert.True(ro8.IsNull);
         Assert.Equal(0, (nint)ro8.Pointer);
         Assert.True(u8.AsReadOnlyView().IsEmpty);

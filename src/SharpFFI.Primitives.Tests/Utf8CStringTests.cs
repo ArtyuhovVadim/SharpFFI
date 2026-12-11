@@ -13,7 +13,7 @@ public unsafe class Utf8CStringTests
             default,
             Utf8CString.Null,
             Utf8CString.FromPointer((byte*)null),
-            Utf8CString.FromPointer(Ptr.Null)
+            Utf8CString.FromPointer(Ptr<byte>.Null)
         ];
 
         // Act & Assert

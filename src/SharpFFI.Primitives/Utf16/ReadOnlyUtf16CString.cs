@@ -12,7 +12,7 @@ namespace SharpFFI.Primitives.Utf16;
 /// </summary>
 /// <remarks>
 /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable):</b>
-/// <c>sizeof == sizeof(nint)</c>, <c>alignof == sizeof(nint)</c>, single field <c>[0..sizeof(nint)): ReadOnlyPtr&lt;char&gt; Value</c> (C / C++ ABI equivalent: <c>const char16_t*</c>, Windows <c>const wchar_t*</c> / <c>LPCWSTR</c>).
+/// <c>sizeof == sizeof(nint)</c>, <c>alignof == sizeof(nint)</c>, single field <c>[0..sizeof(nint)): ReadOnlyPtr&lt;char&gt; Pointer</c> (C / C++ ABI equivalent: <c>const char16_t*</c>, Windows <c>const wchar_t*</c> / <c>LPCWSTR</c>).
 /// If pointing into the managed GC heap, the target object must remain pinned for the entire lifetime of this instance.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
@@ -45,20 +45,8 @@ public readonly unsafe struct ReadOnlyUtf16CString :
     /// <remarks>
     /// The caller is responsible for ensuring that the memory at <paramref name="pointer"/> remains valid, accessible, and pinned (if allocated on the managed GC heap) for the entire lifetime of this instance.
     /// </remarks>
-    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyUtf16CString FromPointer(ReadOnlyPtr<char> pointer) => new(pointer);
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlyUtf16CString"/> from an untyped read-only pointer.
-    /// </summary>
-    /// <param name="pointer">The pointer to the null-terminated UTF-16 string.</param>
-    /// <returns>A new <see cref="ReadOnlyUtf16CString"/> instance.</returns>
-    /// <remarks>
-    /// The caller is responsible for ensuring that the memory at <paramref name="pointer"/> remains valid, accessible, and pinned (if allocated on the managed GC heap) for the entire lifetime of this instance.
-    /// </remarks>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf16CString FromPointer(ReadOnlyPtr pointer) => new(pointer.Cast<char>());
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ReadOnlyUtf16CString(ReadOnlyPtr<char> pointer) => Pointer = pointer;
@@ -90,6 +78,26 @@ public readonly unsafe struct ReadOnlyUtf16CString :
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => ref Pointer[index];
     }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public override bool Equals(object? obj) => obj switch
+    {
+        ReadOnlyUtf16CString other => Equals(other),
+        Utf16CString mutOther => Equals(mutOther),
+        _ => false
+    };
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public override int GetHashCode() => Utf16StringView.GetNullTerminatedHashCode(Pointer);
+
+    /// <summary>
+    /// Converts the null-terminated UTF-16 string into a managed <see cref="string"/>.
+    /// </summary>
+    /// <returns>A managed string representing the content, or an empty string if <see cref="IsNull"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public override string ToString() => IsEmpty ? string.Empty : AsReadOnlyView().ToString();
 
     /// <summary>
     /// Returns a read-only character span over the string up to the null terminator, or an empty span if <see cref="IsNull"/>.
@@ -148,14 +156,6 @@ public readonly unsafe struct ReadOnlyUtf16CString :
         return MemoryMarshal.CreateReadOnlySpanFromNullTerminated(p0).SequenceEqual(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(p1));
     }
 
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override bool Equals(object? obj) => obj is ReadOnlyUtf16CString other && Equals(other);
-
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override int GetHashCode() => Utf16StringView.GetNullTerminatedHashCode(Pointer);
-
     /// <summary>
     /// Compares this instance lexicographically with another <see cref="ReadOnlyUtf16CString"/> (<see cref="Null"/> precedes non-null instances).
     /// </summary>
@@ -185,11 +185,12 @@ public readonly unsafe struct ReadOnlyUtf16CString :
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int CompareTo(object? obj)
+    public int CompareTo(object? obj) => obj switch
     {
-        if (obj is null) return 1;
-        return obj is ReadOnlyUtf16CString other ? CompareTo(other) : throw new ArgumentException($"Object must be of type {nameof(ReadOnlyUtf16CString)}", nameof(obj));
-    }
+        null => 1,
+        ReadOnlyUtf16CString other => CompareTo(other),
+        _ => throw new ArgumentException($"Object must be of type {nameof(ReadOnlyUtf16CString)}", nameof(obj))
+    };
 
     /// <summary>
     /// Encodes the null-terminated UTF-16 string into a new managed <see cref="Utf8String"/>.
@@ -197,13 +198,6 @@ public readonly unsafe struct ReadOnlyUtf16CString :
     /// <returns>A managed <see cref="Utf8String"/> representing the content, or <see cref="Utf8String.Empty"/> if <see cref="IsNull"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Utf8String ToUtf8String() => Utf8String.FromUtf16Pointer(Pointer);
-
-    /// <summary>
-    /// Converts the null-terminated UTF-16 string into a managed <see cref="string"/>.
-    /// </summary>
-    /// <returns>A managed string representing the content, or an empty string if <see cref="IsNull"/>.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override string ToString() => IsEmpty ? string.Empty : AsReadOnlyView().ToString();
 
     /// <summary>
     /// Attempts to copy the UTF-16 characters of this string (excluding the null terminator) into the destination character span.
@@ -238,14 +232,64 @@ public readonly unsafe struct ReadOnlyUtf16CString :
     /// <summary>
     /// Determines whether two <see cref="ReadOnlyUtf16CString"/> instances have the same character content.
     /// </summary>
+    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator ==(ReadOnlyUtf16CString left, ReadOnlyUtf16CString right) => left.Equals(right);
 
     /// <summary>
     /// Determines whether two <see cref="ReadOnlyUtf16CString"/> instances have different character content.
     /// </summary>
+    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator !=(ReadOnlyUtf16CString left, ReadOnlyUtf16CString right) => !left.Equals(right);
+
+    /// <summary>
+    /// Determines whether a non-null <see cref="ReadOnlyUtf16CString"/> and a character span have the same character content.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator ==(ReadOnlyUtf16CString left, ReadOnlySpan<char> right) => !left.IsNull && left.AsReadOnlySpan().SequenceEqual(right);
+
+    /// <summary>
+    /// Determines whether a <see cref="ReadOnlyUtf16CString"/> and a character span have different character content.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator !=(ReadOnlyUtf16CString left, ReadOnlySpan<char> right) => !(left == right);
+
+    /// <summary>
+    /// Determines whether a character span and a non-null <see cref="ReadOnlyUtf16CString"/> have the same character content.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator ==(ReadOnlySpan<char> left, ReadOnlyUtf16CString right) => right == left;
+
+    /// <summary>
+    /// Determines whether a character span and a <see cref="ReadOnlyUtf16CString"/> have different character content.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator !=(ReadOnlySpan<char> left, ReadOnlyUtf16CString right) => !(right == left);
+
+    /// <summary>
+    /// Determines whether a <see cref="ReadOnlyUtf16CString"/> and a nullable managed <see cref="string"/> have the same value (<see cref="Null"/> matches <see langword="null"/>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator ==(ReadOnlyUtf16CString left, string? right) => right is null ? left.IsNull : !left.IsNull && left.AsReadOnlySpan().SequenceEqual(right.AsSpan());
+
+    /// <summary>
+    /// Determines whether a <see cref="ReadOnlyUtf16CString"/> and a nullable managed <see cref="string"/> have different values.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator !=(ReadOnlyUtf16CString left, string? right) => !(left == right);
+
+    /// <summary>
+    /// Determines whether a nullable managed <see cref="string"/> and a <see cref="ReadOnlyUtf16CString"/> have the same value.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator ==(string? left, ReadOnlyUtf16CString right) => right == left;
+
+    /// <summary>
+    /// Determines whether a nullable managed <see cref="string"/> and a <see cref="ReadOnlyUtf16CString"/> have different values.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator !=(string? left, ReadOnlyUtf16CString right) => !(right == left);
 
     /// <summary>
     /// Determines whether one <see cref="ReadOnlyUtf16CString"/> is lexicographically less than another.

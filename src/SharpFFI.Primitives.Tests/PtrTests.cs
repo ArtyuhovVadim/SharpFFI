@@ -315,7 +315,7 @@ public static partial class PtrTests
 
         // CString <-> Ptr<byte> / Ptr<char> bridges
         Utf8CString mut8 = Utf8CString.FromPointer(mutBuf8.Pointer);
-        ReadOnlyUtf8CString ro8 = native8;
+        ReadOnlyUtf8CString ro8 = native8.AsCString();
         Assert.Equal("4567_tail", mut8.Pointer.AsUtf8CString().ToString());
         Assert.Equal("4567_tail", mut8.Pointer.AsReadOnlyUtf8CString().ToString());
         Assert.Equal("4567_tail", ro8.Pointer.AsReadOnlyUtf8CString().ToString());
@@ -324,7 +324,7 @@ public static partial class PtrTests
         Assert.Equal("4567", ro8.Pointer.AsReadOnlyUtf8View(4).ToString());
 
         Utf16CString mut16 = Utf16CString.FromPointer(mutBuf16.Pointer);
-        ReadOnlyUtf16CString ro16 = native16;
+        ReadOnlyUtf16CString ro16 = native16.AsCString();
         Assert.Equal("8910_wide", mut16.Pointer.AsUtf16CString().ToString());
         Assert.Equal("8910_wide", mut16.Pointer.AsReadOnlyUtf16CString().ToString());
         Assert.Equal("8910_wide", ro16.Pointer.AsReadOnlyUtf16CString().ToString());
@@ -402,7 +402,7 @@ public static partial class PtrTests
         // Value-sized (argv / environ const char* const*)
         using var arg0 = NativeUtf8CString.FromString("--headless");
         using var arg1 = NativeUtf8CString.FromString("--threads=8");
-        Span<ReadOnlyUtf8CString> argv = [arg0, arg1, ReadOnlyUtf8CString.Null, arg0];
+        Span<ReadOnlyUtf8CString> argv = [arg0.AsCString(), arg1.AsCString(), ReadOnlyUtf8CString.Null, arg0.AsCString()];
         fixed (ReadOnlyUtf8CString* pArgv = argv)
         {
             ReadOnlyPtr<ReadOnlyUtf8CString> roArgv = pArgv;
@@ -415,10 +415,10 @@ public static partial class PtrTests
         // 16-byte C registration table sentinel ({ NULL, NULL }) and 24-byte struct sentinel
         Span<Reg16> regs =
         [
-            new Reg16 { Name = arg0, Callback = 1 },
-            new Reg16 { Name = arg1, Callback = 2 },
+            new Reg16 { Name = arg0.AsCString(), Callback = 1 },
+            new Reg16 { Name = arg1.AsCString(), Callback = 2 },
             default,
-            new Reg16 { Name = arg0, Callback = 3 }
+            new Reg16 { Name = arg0.AsCString(), Callback = 3 }
         ];
         fixed (Reg16* pRegs = regs)
         {

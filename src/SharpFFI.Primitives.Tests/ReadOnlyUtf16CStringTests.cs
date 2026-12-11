@@ -13,7 +13,7 @@ public unsafe class ReadOnlyUtf16CStringTests
             default,
             ReadOnlyUtf16CString.Null,
             ReadOnlyUtf16CString.FromPointer((char*)null),
-            ReadOnlyUtf16CString.FromPointer(ReadOnlyPtr.Null)
+            ReadOnlyUtf16CString.FromPointer(ReadOnlyPtr<char>.Null)
         ];
 
         // Act & Assert

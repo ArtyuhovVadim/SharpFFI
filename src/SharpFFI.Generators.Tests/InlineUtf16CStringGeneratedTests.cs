@@ -115,10 +115,10 @@ public class InlineUtf16CStringGeneratedTests
         using var nativeUtf16 = NativeUtf16CString.FromString("Tahoma");
         Assert.Equal("Tahoma", Win32FaceName.FromPointer(nativeUtf16.Pointer).ToString());
         Assert.Equal("Taho", Win32FaceName.FromPointerLength((ReadOnlyPtr)nativeUtf16.Pointer, 4).ToString());
-        Assert.Equal("Tahoma", Win32FaceName.FromUtf16CString(nativeUtf16).ToString());
+        Assert.Equal("Tahoma", Win32FaceName.FromUtf16CString(nativeUtf16.AsCString()).ToString());
 
         using var nativeUtf8 = NativeUtf8CString.FromString("Verdana");
-        Assert.Equal("Verdana", Win32FaceName.FromUtf8CString(nativeUtf8).ToString());
+        Assert.Equal("Verdana", Win32FaceName.FromUtf8CString(nativeUtf8.AsCString()).ToString());
 
         // ISpanParsable & IUtf8SpanParsable
         Assert.Equal("Calibri", ParseGeneric<Win32FaceName>("Calibri").ToString());
@@ -173,7 +173,7 @@ public class InlineUtf16CStringGeneratedTests
         Assert.Equal("A🚀", truncFromUtf8.ToString());
 
         using var nativeLongUtf8 = NativeUtf8CString.FromString("A🚀🎯");
-        Assert.Equal("A🚀", TinyUtf16Tag.FromUtf8CStringTruncated(nativeLongUtf8).ToString());
+        Assert.Equal("A🚀", TinyUtf16Tag.FromUtf8CStringTruncated(nativeLongUtf8.AsCString()).ToString());
 
         var runes = new List<Rune>();
         foreach (var r in truncFromUtf8.EnumerateRunes())

@@ -297,7 +297,7 @@ public static unsafe partial class ModernRuntimeFeaturesTests
             Assert.Equal($"[{sample}]", $"[{cstr8}]");
             Assert.Equal($"[{sample}]", $"[{roCstr8}]");
             Assert.Equal($"[{sample}]", $"[{native8}]");
-            Assert.Equal($"[{sample}]", $"[{scoped8}]");
+            Assert.Equal($"[{sample}]", $"[{scoped8.AsCString()}]");
             Assert.Equal("[][]", $"[{Utf8CString.Null}][{ReadOnlyUtf8CString.Null}]");
 
             Assert.Equal($"[{sample}]", $"[{view16}]");
@@ -485,7 +485,7 @@ public static unsafe partial class ModernRuntimeFeaturesTests
 
         using var native8 = NativeUtf8CString.FromString(sample);
         using var scoped8 = Utf8ScopedCString.FromString(sample, stackalloc byte[64]);
-        ReadOnlyUtf8CString roCstr8 = native8;
+        ReadOnlyUtf8CString roCstr8 = native8.AsCString();
 
         var runesFromNative8 = new List<Rune>();
         foreach (var r in native8.EnumerateRunes()) runesFromNative8.Add(r);
@@ -513,7 +513,7 @@ public static unsafe partial class ModernRuntimeFeaturesTests
 
         using var native16 = NativeUtf16CString.FromString(sample);
         using var scoped16 = Utf16ScopedCString.FromString(sample, stackalloc char[64]);
-        ReadOnlyUtf16CString roCstr16 = native16;
+        ReadOnlyUtf16CString roCstr16 = native16.AsCString();
 
         var runesFromNative16 = new List<Rune>();
         foreach (var r in native16.EnumerateRunes()) runesFromNative16.Add(r);
@@ -548,7 +548,7 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         Assert.NotEqual(0, (nint)scopedEmpty8.Pointer);
         Assert.False(scopedNull8 == scopedEmpty8);
         Assert.True(scopedNull8 < scopedEmpty8);
-        Assert.False((ReadOnlyUtf8CString)scopedNull8 == (ReadOnlyUtf8CString)scopedEmpty8);
+        Assert.False(scopedNull8.AsCString() == scopedEmpty8.AsCString());
 
         var scopedNull16 = Utf16ScopedCString.Null;
         Assert.True(scopedNull16.IsNull);
@@ -669,6 +669,7 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         Assert.Equal("Hello 🚀", parsed8FromChars.ToString());
         Assert.Equal("Hello 🚀", parsed8FromUtf8.ToString());
         Assert.False(GenericTryParseString<NativeUtf8CString>(null, out _));
+        Assert.Throws<ArgumentNullException>(() => _ = GenericParseString<NativeUtf8CString>(null!));
 
         using var parsed16FromStr = GenericParseString<NativeUtf16CString>("Привет 🚀");
         using var parsed16FromChars = GenericParseChars<NativeUtf16CString>("Привет 🚀");
@@ -677,6 +678,7 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         Assert.Equal("Привет 🚀", parsed16FromChars.ToString());
         Assert.Equal("Привет 🚀", parsed16FromUtf8.ToString());
         Assert.False(GenericTryParseString<NativeUtf16CString>(null, out _));
+        Assert.Throws<ArgumentNullException>(() => _ = GenericParseString<NativeUtf16CString>(null!));
 
         using var empty16 = NativeUtf16CString.FromUtf8Span([] );
         Assert.True(empty16.IsEmpty);
@@ -692,7 +694,7 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         Span<char> tightStack = stackalloc char[8];
         using var scopedTight = Utf16ScopedCString.FromUtf8Span("Привет"u8, tightStack);
         Assert.Equal("Привет", scopedTight.ToString());
-        ReadOnlyUtf16CString tightPtr = scopedTight;
+        ReadOnlyUtf16CString tightPtr = scopedTight.AsCString();
         fixed (char* pTight = tightStack)
         {
             Assert.Equal((nint)pTight, (nint)tightPtr.Pointer);

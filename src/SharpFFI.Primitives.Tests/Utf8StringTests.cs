@@ -85,6 +85,13 @@ public static unsafe partial class Utf8StringTests
         materialized.CopyTo(Utf8StringView.FromUtf8Span(viewStorage));
         Assert.True(viewStorage.SequenceEqual("SharpFFI"u8));
 
+        // Null string becomes Empty (""\0) on FromString, while IParsable.Parse(null) still throws
+        var fromNullStr = Utf8String.FromString(null);
+        Assert.True(fromNullStr.IsEmpty);
+        Assert.Equal(Utf8String.Empty, fromNullStr);
+        static T ParseString<T>(string s) where T : IParsable<T> => T.Parse(s, null);
+        Assert.Throws<ArgumentNullException>(() => _ = ParseString<Utf8String>(null!));
+
         // Embedded null truncation across all factories (Length always matches C strlen)
         Assert.Equal("abc", Utf8String.FromString("abc\0ignored").ToString());
         Assert.Equal(3, Utf8String.FromString("abc\0ignored").Length);
@@ -152,7 +159,7 @@ public static unsafe partial class Utf8StringTests
 
         // ToUtf8String on NativeUtf8CString and ReadOnlyUtf8CString
         using var native = NativeUtf8CString.FromString("from-native");
-        ReadOnlyUtf8CString roC = native;
+        ReadOnlyUtf8CString roC = native.AsCString();
         Assert.Equal("from-native", native.ToUtf8String().ToString());
         Assert.Equal("from-native", roC.ToUtf8String().ToString());
     }

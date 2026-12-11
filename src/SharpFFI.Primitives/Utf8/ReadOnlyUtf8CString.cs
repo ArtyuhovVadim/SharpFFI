@@ -11,7 +11,7 @@ namespace SharpFFI.Primitives.Utf8;
 /// </summary>
 /// <remarks>
 /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable):</b>
-/// <c>sizeof == sizeof(nint)</c>, <c>alignof == sizeof(nint)</c>, single field <c>[0..sizeof(nint)): ReadOnlyPtr&lt;byte&gt; Value</c> (C / C++ ABI equivalent: <c>const char*</c> / <c>const uint8_t*</c>).
+/// <c>sizeof == sizeof(nint)</c>, <c>alignof == sizeof(nint)</c>, single field <c>[0..sizeof(nint)): ReadOnlyPtr&lt;byte&gt; Pointer</c> (C / C++ ABI equivalent: <c>const char*</c> / <c>const uint8_t*</c>).
 /// If pointing into the managed GC heap, the target object must remain pinned for the entire lifetime of this instance.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
@@ -44,20 +44,8 @@ public readonly unsafe struct ReadOnlyUtf8CString :
     /// <remarks>
     /// The caller is responsible for ensuring that the memory at <paramref name="pointer"/> remains valid, accessible, and pinned (if allocated on the managed GC heap) for the entire lifetime of this instance.
     /// </remarks>
-    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyUtf8CString FromPointer(ReadOnlyPtr<byte> pointer) => new(pointer);
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlyUtf8CString"/> from an untyped read-only pointer.
-    /// </summary>
-    /// <param name="pointer">The pointer to the null-terminated UTF-8 string.</param>
-    /// <returns>A new <see cref="ReadOnlyUtf8CString"/> instance.</returns>
-    /// <remarks>
-    /// The caller is responsible for ensuring that the memory at <paramref name="pointer"/> remains valid, accessible, and pinned (if allocated on the managed GC heap) for the entire lifetime of this instance.
-    /// </remarks>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlyUtf8CString FromPointer(ReadOnlyPtr pointer) => new(pointer.Cast<byte>());
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ReadOnlyUtf8CString(ReadOnlyPtr<byte> pointer) => Pointer = pointer;
@@ -89,6 +77,26 @@ public readonly unsafe struct ReadOnlyUtf8CString :
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => ref Pointer[index];
     }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public override bool Equals(object? obj) => obj switch
+    {
+        ReadOnlyUtf8CString other => Equals(other),
+        Utf8CString mutOther => Equals(mutOther),
+        _ => false
+    };
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public override int GetHashCode() => Utf8StringView.GetNullTerminatedHashCode(Pointer);
+
+    /// <summary>
+    /// Decodes the null-terminated UTF-8 string into a managed <see cref="string"/>.
+    /// </summary>
+    /// <returns>A managed string representing the decoded content, or an empty string if <see cref="IsNull"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public override string ToString() => IsEmpty ? string.Empty : AsReadOnlyView().ToString();
 
     /// <summary>
     /// Returns a read-only byte span over the string up to the null terminator, or an empty span if <see cref="IsNull"/>.
@@ -147,14 +155,6 @@ public readonly unsafe struct ReadOnlyUtf8CString :
         return MemoryMarshal.CreateReadOnlySpanFromNullTerminated(p0).SequenceEqual(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(p1));
     }
 
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override bool Equals(object? obj) => obj is ReadOnlyUtf8CString other && Equals(other);
-
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override int GetHashCode() => Utf8StringView.GetNullTerminatedHashCode(Pointer);
-
     /// <summary>
     /// Compares this instance lexicographically with another <see cref="ReadOnlyUtf8CString"/> (<see cref="Null"/> precedes non-null instances).
     /// </summary>
@@ -184,11 +184,12 @@ public readonly unsafe struct ReadOnlyUtf8CString :
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int CompareTo(object? obj)
+    public int CompareTo(object? obj) => obj switch
     {
-        if (obj is null) return 1;
-        return obj is ReadOnlyUtf8CString other ? CompareTo(other) : throw new ArgumentException($"Object must be of type {nameof(ReadOnlyUtf8CString)}", nameof(obj));
-    }
+        null => 1,
+        ReadOnlyUtf8CString other => CompareTo(other),
+        _ => throw new ArgumentException($"Object must be of type {nameof(ReadOnlyUtf8CString)}", nameof(obj))
+    };
 
     /// <summary>
     /// Copies the null-terminated UTF-8 string into a new managed <see cref="Utf8String"/>.
@@ -196,13 +197,6 @@ public readonly unsafe struct ReadOnlyUtf8CString :
     /// <returns>A managed <see cref="Utf8String"/> representing the content, or <see cref="Utf8String.Empty"/> if <see cref="IsNull"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Utf8String ToUtf8String() => Utf8String.FromPointer(Pointer);
-
-    /// <summary>
-    /// Decodes the null-terminated UTF-8 string into a managed <see cref="string"/>.
-    /// </summary>
-    /// <returns>A managed string representing the decoded content, or an empty string if <see cref="IsNull"/>.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override string ToString() => IsEmpty ? string.Empty : AsReadOnlyView().ToString();
 
     /// <summary>
     /// Attempts to decode and format this UTF-8 string into the destination UTF-16 character span.
@@ -237,14 +231,40 @@ public readonly unsafe struct ReadOnlyUtf8CString :
     /// <summary>
     /// Determines whether two <see cref="ReadOnlyUtf8CString"/> instances have the same byte content.
     /// </summary>
+    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator ==(ReadOnlyUtf8CString left, ReadOnlyUtf8CString right) => left.Equals(right);
 
     /// <summary>
     /// Determines whether two <see cref="ReadOnlyUtf8CString"/> instances have different byte content.
     /// </summary>
+    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator !=(ReadOnlyUtf8CString left, ReadOnlyUtf8CString right) => !left.Equals(right);
+
+    /// <summary>
+    /// Determines whether a non-null <see cref="ReadOnlyUtf8CString"/> and a UTF-8 byte span have the same byte content.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator ==(ReadOnlyUtf8CString left, ReadOnlySpan<byte> right) => !left.IsNull && left.AsReadOnlySpan().SequenceEqual(right);
+
+    /// <summary>
+    /// Determines whether a <see cref="ReadOnlyUtf8CString"/> and a UTF-8 byte span have different byte content.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator !=(ReadOnlyUtf8CString left, ReadOnlySpan<byte> right) => !(left == right);
+
+    /// <summary>
+    /// Determines whether a UTF-8 byte span and a non-null <see cref="ReadOnlyUtf8CString"/> have the same byte content.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator ==(ReadOnlySpan<byte> left, ReadOnlyUtf8CString right) => right == left;
+
+    /// <summary>
+    /// Determines whether a UTF-8 byte span and a <see cref="ReadOnlyUtf8CString"/> have different byte content.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator !=(ReadOnlySpan<byte> left, ReadOnlyUtf8CString right) => !(right == left);
 
     /// <summary>
     /// Determines whether one <see cref="ReadOnlyUtf8CString"/> is lexicographically less than another.

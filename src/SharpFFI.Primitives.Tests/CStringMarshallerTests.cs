@@ -65,27 +65,27 @@ public static unsafe partial class CStringMarshallerTests
         // UTF-8 end-to-end via ucrtbase!strstr
         using var haystack8 = NativeUtf8CString.FromString("SharpFFI native interop");
         using var needle8 = NativeUtf8CString.FromString("native");
-        var found8 = UcrtStrStr(haystack8, needle8);
+        var found8 = UcrtStrStr(haystack8.AsCString(), needle8.AsCString());
         Assert.False(found8.IsNull);
         Assert.Equal("native interop", found8.ToString());
 
         // UTF-16 end-to-end via ucrtbase!wcsstr
         using var haystack16 = NativeUtf16CString.FromString("SharpFFI wide interop");
         using var needle16 = NativeUtf16CString.FromString("wide");
-        var found16 = UcrtWcsStr(haystack16, needle16);
+        var found16 = UcrtWcsStr(haystack16.AsCString(), needle16.AsCString());
         Assert.False(found16.IsNull);
         Assert.Equal("wide interop", found16.ToString());
 
         // Zero-copy in-place Span<Utf8CString> / Span<Utf16CString> write without [Out] attribute
         using var numWithTail8 = NativeUtf8CString.FromString("12345_utf8_tail");
         Span<Utf8CString> endSpan8 = stackalloc Utf8CString[1];
-        Assert.Equal(12345, UcrtStrTol(numWithTail8, endSpan8, 10));
+        Assert.Equal(12345, UcrtStrTol(numWithTail8.AsCString(), endSpan8, 10));
         Assert.False(endSpan8[0].IsNull);
         Assert.Equal("_utf8_tail", endSpan8[0].ToString());
 
         using var numWithTail16 = NativeUtf16CString.FromString("67890_utf16_tail");
         Span<Utf16CString> endSpan16 = stackalloc Utf16CString[1];
-        Assert.Equal(67890, UcrtWcsTol(numWithTail16, endSpan16, 10));
+        Assert.Equal(67890, UcrtWcsTol(numWithTail16.AsCString(), endSpan16, 10));
         Assert.False(endSpan16[0].IsNull);
         Assert.Equal("_utf16_tail", endSpan16[0].ToString());
 

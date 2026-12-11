@@ -78,17 +78,12 @@ public readonly unsafe struct Utf8String :
     }
 
     /// <summary>
-    /// Creates a new <see cref="Utf8String"/> by encoding a managed UTF-16 <see cref="string"/> into UTF-8 (truncating at the first embedded null character, if any).
+    /// Creates a new <see cref="Utf8String"/> by encoding a managed UTF-16 <see cref="string"/> into UTF-8 (truncating at the first embedded null character, if any, and treating <see langword="null"/> as <see cref="Empty"/>).
     /// </summary>
-    /// <param name="value">The managed string to encode.</param>
-    /// <returns>A new <see cref="Utf8String"/> instance.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <param name="value">The managed string to encode, or <see langword="null"/> for <see cref="Empty"/>.</param>
+    /// <returns>A new <see cref="Utf8String"/> instance, or <see cref="Empty"/> if <paramref name="value"/> is <see langword="null"/> or empty.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Utf8String FromString(string value)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        return FromUtf16Span(value);
-    }
+    public static Utf8String FromString(string? value) => value is null ? Empty : FromUtf16Span(value);
 
     /// <summary>
     /// Creates a new <see cref="Utf8String"/> by encoding a UTF-16 character span into UTF-8 (truncating at the first embedded null character, if any).
@@ -342,7 +337,11 @@ public readonly unsafe struct Utf8String :
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static Utf8String IParsable<Utf8String>.Parse(string s, IFormatProvider? provider) => FromString(s);
+    static Utf8String IParsable<Utf8String>.Parse(string s, IFormatProvider? provider)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        return FromUtf16Span(s);
+    }
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
