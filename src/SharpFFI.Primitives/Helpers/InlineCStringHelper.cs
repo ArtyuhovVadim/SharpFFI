@@ -7,16 +7,18 @@ using System.Text;
 using SharpFFI.Primitives.Utf16;
 using SharpFFI.Primitives.Utf8;
 
-#pragma warning disable CS1591
-
 namespace SharpFFI.Primitives.Helpers;
 
+/// <summary>
+/// Provides low-level infrastructure helpers used by source-generated inline UTF-8 and UTF-16 C-string structs.
+/// </summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static unsafe class InlineCStringHelper
 {
     private const int ScratchByteBufferLength = 256;
     private const int ScratchCharBufferLength = 128;
 
+    /// <summary>Encodes <paramref name="value"/> as null-terminated UTF-8 into <paramref name="buffer"/>, clearing trailing bytes.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf8FromString(string value, Span<byte> buffer)
     {
@@ -24,10 +26,11 @@ public static unsafe class InlineCStringHelper
         WriteUtf8FromUtf16(value, buffer);
     }
 
+    /// <summary>Encodes <paramref name="value"/> (up to the first embedded null) as null-terminated UTF-8 into <paramref name="buffer"/>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void WriteUtf8FromUtf16(scoped ReadOnlySpan<char> value, Span<byte> buffer) =>
-        WriteUtf8FromUtf16NoEmbeddedNull(value[..Utf16StringView.GetNullTerminatedLength(value)], buffer);
+    public static void WriteUtf8FromUtf16(scoped ReadOnlySpan<char> value, Span<byte> buffer) => WriteUtf8FromUtf16NoEmbeddedNull(value[..Utf16StringView.GetNullTerminatedLength(value)], buffer);
 
+    /// <summary>Atomically overwrites <paramref name="buffer"/> with <paramref name="value"/> encoded as null-terminated UTF-8, preserving prior content on failure.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void OverwriteUtf8FromString(string value, Span<byte> buffer)
     {
@@ -35,19 +38,24 @@ public static unsafe class InlineCStringHelper
         OverwriteUtf8FromUtf16(value, buffer);
     }
 
+    /// <summary>Atomically overwrites <paramref name="buffer"/> with <paramref name="value"/> encoded as null-terminated UTF-8, preserving prior content on failure.</summary>
     public static void OverwriteUtf8FromUtf16(scoped ReadOnlySpan<char> value, Span<byte> buffer)
     {
         if (!TryOverwriteUtf8FromUtf16(value, buffer))
-            ThrowUtf8CapacityExceeded(buffer.Length - 1);
+            ThrowUtf8CapacityExceeded(Math.Max(0, buffer.Length - 1));
     }
 
+    /// <summary>Copies <paramref name="utf8Value"/> (up to the first embedded null) into <paramref name="buffer"/> as null-terminated UTF-8.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void WriteUtf8(scoped ReadOnlySpan<byte> utf8Value, Span<byte> buffer) =>
-        WriteUtf8NoEmbeddedNull(utf8Value[..Utf8StringView.GetNullTerminatedLength(utf8Value)], buffer);
+    public static void WriteUtf8(scoped ReadOnlySpan<byte> utf8Value, Span<byte> buffer) => WriteUtf8NoEmbeddedNull(utf8Value[..Utf8StringView.GetNullTerminatedLength(utf8Value)], buffer);
 
+    /// <summary>Copies a null-terminated UTF-8 pointer into <paramref name="buffer"/>, treating null as empty.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf8FromPointer(ReadOnlyPtr<byte> pointer, Span<byte> buffer)
     {
+        if (buffer.IsEmpty)
+            ThrowUtf8CapacityExceeded(0);
+
         if (pointer.IsNull)
         {
             buffer.Clear();
@@ -57,9 +65,13 @@ public static unsafe class InlineCStringHelper
         WriteUtf8NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value), buffer);
     }
 
+    /// <summary>Copies up to <paramref name="length"/> UTF-8 bytes from <paramref name="pointer"/> into <paramref name="buffer"/>.</summary>
     public static void WriteUtf8FromPointerLength(ReadOnlyPtr<byte> pointer, int length, Span<byte> buffer)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
+        if (buffer.IsEmpty)
+            ThrowUtf8CapacityExceeded(0);
+
         if (length == 0)
         {
             buffer.Clear();
@@ -72,9 +84,13 @@ public static unsafe class InlineCStringHelper
         WriteUtf8(pointer.AsReadOnlySpan(length), buffer);
     }
 
+    /// <summary>Encodes a null-terminated UTF-16 pointer into <paramref name="buffer"/> as UTF-8, treating null as empty.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf8FromUtf16Pointer(ReadOnlyPtr<char> pointer, Span<byte> buffer)
     {
+        if (buffer.IsEmpty)
+            ThrowUtf8CapacityExceeded(0);
+
         if (pointer.IsNull)
         {
             buffer.Clear();
@@ -84,15 +100,18 @@ public static unsafe class InlineCStringHelper
         WriteUtf8FromUtf16NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value), buffer);
     }
 
+    /// <summary>Attempts to encode <paramref name="value"/> as null-terminated UTF-8 into <paramref name="buffer"/>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool TryWriteUtf8FromString([NotNullWhen(true)] string? value, Span<byte> buffer) =>
-        value is not null && TryWriteUtf8FromUtf16(value, buffer);
+    public static bool TryWriteUtf8FromString([NotNullWhen(true)] string? value, Span<byte> buffer) => value is not null && TryWriteUtf8FromUtf16(value, buffer);
 
+    /// <summary>Attempts to encode <paramref name="value"/> as null-terminated UTF-8 into <paramref name="buffer"/>.</summary>
     public static bool TryWriteUtf8FromUtf16(scoped ReadOnlySpan<char> value, Span<byte> buffer)
     {
-        value = value[..Utf16StringView.GetNullTerminatedLength(value)];
         var maxByteLength = buffer.Length - 1;
+        if (maxByteLength < 0)
+            return false;
 
+        value = value[..Utf16StringView.GetNullTerminatedLength(value)];
         if (value.IsEmpty)
         {
             buffer.Clear();
@@ -109,15 +128,18 @@ public static unsafe class InlineCStringHelper
         return true;
     }
 
+    /// <summary>Attempts to atomically overwrite <paramref name="buffer"/> with <paramref name="value"/> encoded as null-terminated UTF-8.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool TryOverwriteUtf8FromString([NotNullWhen(true)] string? value, Span<byte> buffer) =>
-        value is not null && TryOverwriteUtf8FromUtf16(value, buffer);
+    public static bool TryOverwriteUtf8FromString([NotNullWhen(true)] string? value, Span<byte> buffer) => value is not null && TryOverwriteUtf8FromUtf16(value, buffer);
 
+    /// <summary>Attempts to atomically overwrite <paramref name="buffer"/> with <paramref name="value"/> encoded as null-terminated UTF-8, preserving prior content on failure.</summary>
     public static bool TryOverwriteUtf8FromUtf16(scoped ReadOnlySpan<char> value, Span<byte> buffer)
     {
-        value = value[..Utf16StringView.GetNullTerminatedLength(value)];
         var maxByteLength = buffer.Length - 1;
+        if (maxByteLength < 0)
+            return false;
 
+        value = value[..Utf16StringView.GetNullTerminatedLength(value)];
         if (value.IsEmpty)
         {
             buffer.Clear();
@@ -154,12 +176,15 @@ public static unsafe class InlineCStringHelper
         return true;
     }
 
+    /// <summary>Attempts to copy <paramref name="utf8Value"/> (up to the first embedded null) as null-terminated UTF-8 into <paramref name="buffer"/>.</summary>
     public static bool TryWriteUtf8(scoped ReadOnlySpan<byte> utf8Value, Span<byte> buffer)
     {
-        utf8Value = utf8Value[..Utf8StringView.GetNullTerminatedLength(utf8Value)];
         var maxByteLength = buffer.Length - 1;
+        if (maxByteLength < 0)
+            return false;
 
-        if ((uint)utf8Value.Length > (uint)maxByteLength)
+        utf8Value = utf8Value[..Utf8StringView.GetNullTerminatedLength(utf8Value)];
+        if (utf8Value.Length > maxByteLength)
             return false;
 
         utf8Value.CopyTo(buffer);
@@ -167,6 +192,7 @@ public static unsafe class InlineCStringHelper
         return true;
     }
 
+    /// <summary>Encodes <paramref name="value"/> into <paramref name="buffer"/> as null-terminated UTF-8, truncating cleanly on rune boundaries.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf8FromStringTruncated(string value, Span<byte> buffer)
     {
@@ -174,25 +200,35 @@ public static unsafe class InlineCStringHelper
         WriteUtf8FromUtf16Truncated(value, buffer);
     }
 
+    /// <summary>Encodes <paramref name="value"/> into <paramref name="buffer"/> as null-terminated UTF-8, truncating cleanly on rune boundaries.</summary>
     public static void WriteUtf8FromUtf16Truncated(scoped ReadOnlySpan<char> value, Span<byte> buffer)
     {
-        var maxByteLength = buffer.Length - 1;
-        var maxChars = maxByteLength + 1;
+        if (buffer.IsEmpty)
+            ThrowUtf8CapacityExceeded(0);
+
+        var maxChars = buffer.Length;
         var window = value.Length > maxChars ? value[..maxChars] : value;
         WriteUtf8FromUtf16TruncatedNoEmbeddedNull(window[..Utf16StringView.GetNullTerminatedLength(window)], buffer);
     }
 
+    /// <summary>Copies <paramref name="utf8Value"/> into <paramref name="buffer"/> as null-terminated UTF-8, truncating cleanly on rune boundaries.</summary>
     public static void WriteUtf8Truncated(scoped ReadOnlySpan<byte> utf8Value, Span<byte> buffer)
     {
-        var maxByteLength = buffer.Length - 1;
-        var maxWindow = maxByteLength + 1;
+        if (buffer.IsEmpty)
+            ThrowUtf8CapacityExceeded(0);
+
+        var maxWindow = buffer.Length;
         var window = utf8Value.Length > maxWindow ? utf8Value[..maxWindow] : utf8Value;
         WriteUtf8TruncatedNoEmbeddedNull(window[..Utf8StringView.GetNullTerminatedLength(window)], buffer);
     }
 
+    /// <summary>Copies a null-terminated UTF-8 pointer into <paramref name="buffer"/>, truncating cleanly on rune boundaries.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf8FromPointerTruncated(ReadOnlyPtr<byte> pointer, Span<byte> buffer)
     {
+        if (buffer.IsEmpty)
+            ThrowUtf8CapacityExceeded(0);
+
         if (pointer.IsNull)
         {
             buffer.Clear();
@@ -202,9 +238,13 @@ public static unsafe class InlineCStringHelper
         WriteUtf8TruncatedNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value), buffer);
     }
 
+    /// <summary>Copies up to <paramref name="length"/> UTF-8 bytes from <paramref name="pointer"/> into <paramref name="buffer"/>, truncating cleanly on rune boundaries.</summary>
     public static void WriteUtf8FromPointerLengthTruncated(ReadOnlyPtr<byte> pointer, int length, Span<byte> buffer)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
+        if (buffer.IsEmpty)
+            ThrowUtf8CapacityExceeded(0);
+
         if (length == 0)
         {
             buffer.Clear();
@@ -217,9 +257,13 @@ public static unsafe class InlineCStringHelper
         WriteUtf8Truncated(pointer.AsReadOnlySpan(length), buffer);
     }
 
+    /// <summary>Encodes a null-terminated UTF-16 pointer into <paramref name="buffer"/> as UTF-8, truncating cleanly on rune boundaries.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf8FromUtf16PointerTruncated(ReadOnlyPtr<char> pointer, Span<byte> buffer)
     {
+        if (buffer.IsEmpty)
+            ThrowUtf8CapacityExceeded(0);
+
         if (pointer.IsNull)
         {
             buffer.Clear();
@@ -234,6 +278,7 @@ public static unsafe class InlineCStringHelper
         WriteUtf8FromUtf16TruncatedNoEmbeddedNull(span, buffer);
     }
 
+    /// <summary>Copies <paramref name="value"/> as null-terminated UTF-16 into <paramref name="buffer"/>, clearing trailing elements.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf16FromString(string value, Span<char> buffer)
     {
@@ -241,23 +286,28 @@ public static unsafe class InlineCStringHelper
         WriteUtf16(value, buffer);
     }
 
+    /// <summary>Copies <paramref name="value"/> (up to the first embedded null) as null-terminated UTF-16 into <paramref name="buffer"/>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void WriteUtf16(scoped ReadOnlySpan<char> value, Span<char> buffer) =>
-        WriteUtf16NoEmbeddedNull(value[..Utf16StringView.GetNullTerminatedLength(value)], buffer);
+    public static void WriteUtf16(scoped ReadOnlySpan<char> value, Span<char> buffer) => WriteUtf16NoEmbeddedNull(value[..Utf16StringView.GetNullTerminatedLength(value)], buffer);
 
+    /// <summary>Decodes <paramref name="utf8Value"/> (up to the first embedded null) into <paramref name="buffer"/> as null-terminated UTF-16.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void WriteUtf16FromUtf8(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer) =>
-        WriteUtf16FromUtf8NoEmbeddedNull(utf8Value[..Utf8StringView.GetNullTerminatedLength(utf8Value)], buffer);
+    public static void WriteUtf16FromUtf8(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer) => WriteUtf16FromUtf8NoEmbeddedNull(utf8Value[..Utf8StringView.GetNullTerminatedLength(utf8Value)], buffer);
 
+    /// <summary>Atomically overwrites <paramref name="buffer"/> with <paramref name="utf8Value"/> decoded as null-terminated UTF-16, preserving prior content on failure.</summary>
     public static void OverwriteUtf16FromUtf8(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer)
     {
         if (!TryOverwriteUtf16FromUtf8(utf8Value, buffer))
-            ThrowUtf16CapacityExceeded(buffer.Length - 1);
+            ThrowUtf16CapacityExceeded(Math.Max(0, buffer.Length - 1));
     }
 
+    /// <summary>Copies a null-terminated UTF-16 pointer into <paramref name="buffer"/>, treating null as empty.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf16FromPointer(ReadOnlyPtr<char> pointer, Span<char> buffer)
     {
+        if (buffer.IsEmpty)
+            ThrowUtf16CapacityExceeded(0);
+
         if (pointer.IsNull)
         {
             buffer.Clear();
@@ -267,9 +317,13 @@ public static unsafe class InlineCStringHelper
         WriteUtf16NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value), buffer);
     }
 
+    /// <summary>Copies up to <paramref name="length"/> UTF-16 characters from <paramref name="pointer"/> into <paramref name="buffer"/>.</summary>
     public static void WriteUtf16FromPointerLength(ReadOnlyPtr<char> pointer, int length, Span<char> buffer)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
+        if (buffer.IsEmpty)
+            ThrowUtf16CapacityExceeded(0);
+
         if (length == 0)
         {
             buffer.Clear();
@@ -282,9 +336,13 @@ public static unsafe class InlineCStringHelper
         WriteUtf16(pointer.AsReadOnlySpan(length), buffer);
     }
 
+    /// <summary>Decodes a null-terminated UTF-8 pointer into <paramref name="buffer"/> as UTF-16, treating null as empty.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf16FromUtf8Pointer(ReadOnlyPtr<byte> pointer, Span<char> buffer)
     {
+        if (buffer.IsEmpty)
+            ThrowUtf16CapacityExceeded(0);
+
         if (pointer.IsNull)
         {
             buffer.Clear();
@@ -294,16 +352,19 @@ public static unsafe class InlineCStringHelper
         WriteUtf16FromUtf8NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value), buffer);
     }
 
+    /// <summary>Attempts to copy <paramref name="value"/> as null-terminated UTF-16 into <paramref name="buffer"/>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool TryWriteUtf16FromString([NotNullWhen(true)] string? value, Span<char> buffer) =>
-        value is not null && TryWriteUtf16(value, buffer);
+    public static bool TryWriteUtf16FromString([NotNullWhen(true)] string? value, Span<char> buffer) => value is not null && TryWriteUtf16(value, buffer);
 
+    /// <summary>Attempts to copy <paramref name="value"/> (up to the first embedded null) as null-terminated UTF-16 into <paramref name="buffer"/>.</summary>
     public static bool TryWriteUtf16(scoped ReadOnlySpan<char> value, Span<char> buffer)
     {
-        value = value[..Utf16StringView.GetNullTerminatedLength(value)];
         var maxCharLength = buffer.Length - 1;
+        if (maxCharLength < 0)
+            return false;
 
-        if ((uint)value.Length > (uint)maxCharLength)
+        value = value[..Utf16StringView.GetNullTerminatedLength(value)];
+        if (value.Length > maxCharLength)
             return false;
 
         value.CopyTo(buffer);
@@ -311,11 +372,14 @@ public static unsafe class InlineCStringHelper
         return true;
     }
 
+    /// <summary>Attempts to decode <paramref name="utf8Value"/> as null-terminated UTF-16 into <paramref name="buffer"/>.</summary>
     public static bool TryWriteUtf16FromUtf8(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer)
     {
-        utf8Value = utf8Value[..Utf8StringView.GetNullTerminatedLength(utf8Value)];
         var maxCharLength = buffer.Length - 1;
+        if (maxCharLength < 0)
+            return false;
 
+        utf8Value = utf8Value[..Utf8StringView.GetNullTerminatedLength(utf8Value)];
         if (utf8Value.IsEmpty)
         {
             buffer.Clear();
@@ -332,11 +396,14 @@ public static unsafe class InlineCStringHelper
         return true;
     }
 
+    /// <summary>Attempts to atomically overwrite <paramref name="buffer"/> with <paramref name="utf8Value"/> decoded as null-terminated UTF-16, preserving prior content on failure.</summary>
     public static bool TryOverwriteUtf16FromUtf8(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer)
     {
-        utf8Value = utf8Value[..Utf8StringView.GetNullTerminatedLength(utf8Value)];
         var maxCharLength = buffer.Length - 1;
+        if (maxCharLength < 0)
+            return false;
 
+        utf8Value = utf8Value[..Utf8StringView.GetNullTerminatedLength(utf8Value)];
         if (utf8Value.IsEmpty)
         {
             buffer.Clear();
@@ -373,6 +440,7 @@ public static unsafe class InlineCStringHelper
         return true;
     }
 
+    /// <summary>Copies <paramref name="value"/> into <paramref name="buffer"/> as null-terminated UTF-16, truncating cleanly on surrogate boundaries.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf16FromStringTruncated(string value, Span<char> buffer)
     {
@@ -380,25 +448,35 @@ public static unsafe class InlineCStringHelper
         WriteUtf16Truncated(value, buffer);
     }
 
+    /// <summary>Copies <paramref name="value"/> into <paramref name="buffer"/> as null-terminated UTF-16, truncating cleanly on surrogate boundaries.</summary>
     public static void WriteUtf16Truncated(scoped ReadOnlySpan<char> value, Span<char> buffer)
     {
-        var maxCharLength = buffer.Length - 1;
-        var maxWindow = maxCharLength + 1;
+        if (buffer.IsEmpty)
+            ThrowUtf16CapacityExceeded(0);
+
+        var maxWindow = buffer.Length;
         var window = value.Length > maxWindow ? value[..maxWindow] : value;
         WriteUtf16TruncatedNoEmbeddedNull(window[..Utf16StringView.GetNullTerminatedLength(window)], buffer);
     }
 
+    /// <summary>Decodes <paramref name="utf8Value"/> into <paramref name="buffer"/> as null-terminated UTF-16, truncating cleanly on surrogate boundaries.</summary>
     public static void WriteUtf16FromUtf8Truncated(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer)
     {
-        var maxCharLength = buffer.Length - 1;
-        var maxBytes = (long)maxCharLength * 3 + 1;
+        if (buffer.IsEmpty)
+            ThrowUtf16CapacityExceeded(0);
+
+        var maxBytes = (long)(buffer.Length - 1) * 3 + 1;
         var window = utf8Value.Length > maxBytes ? utf8Value[..(int)maxBytes] : utf8Value;
         WriteUtf16FromUtf8TruncatedNoEmbeddedNull(window[..Utf8StringView.GetNullTerminatedLength(window)], buffer);
     }
 
+    /// <summary>Copies a null-terminated UTF-16 pointer into <paramref name="buffer"/>, truncating cleanly on surrogate boundaries.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf16FromPointerTruncated(ReadOnlyPtr<char> pointer, Span<char> buffer)
     {
+        if (buffer.IsEmpty)
+            ThrowUtf16CapacityExceeded(0);
+
         if (pointer.IsNull)
         {
             buffer.Clear();
@@ -408,9 +486,13 @@ public static unsafe class InlineCStringHelper
         WriteUtf16TruncatedNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value), buffer);
     }
 
+    /// <summary>Copies up to <paramref name="length"/> UTF-16 characters from <paramref name="pointer"/> into <paramref name="buffer"/>, truncating cleanly on surrogate boundaries.</summary>
     public static void WriteUtf16FromPointerLengthTruncated(ReadOnlyPtr<char> pointer, int length, Span<char> buffer)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
+        if (buffer.IsEmpty)
+            ThrowUtf16CapacityExceeded(0);
+
         if (length == 0)
         {
             buffer.Clear();
@@ -423,9 +505,13 @@ public static unsafe class InlineCStringHelper
         WriteUtf16Truncated(pointer.AsReadOnlySpan(length), buffer);
     }
 
+    /// <summary>Decodes a null-terminated UTF-8 pointer into <paramref name="buffer"/> as UTF-16, truncating cleanly on surrogate boundaries.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf16FromUtf8PointerTruncated(ReadOnlyPtr<byte> pointer, Span<char> buffer)
     {
+        if (buffer.IsEmpty)
+            ThrowUtf16CapacityExceeded(0);
+
         if (pointer.IsNull)
         {
             buffer.Clear();
@@ -443,6 +529,9 @@ public static unsafe class InlineCStringHelper
     private static void WriteUtf8FromUtf16NoEmbeddedNull(scoped ReadOnlySpan<char> value, Span<byte> buffer)
     {
         var maxByteLength = buffer.Length - 1;
+        if (maxByteLength < 0)
+            ThrowUtf8CapacityExceeded(0);
+
         if (value.IsEmpty)
         {
             buffer.Clear();
@@ -462,8 +551,8 @@ public static unsafe class InlineCStringHelper
     private static void WriteUtf8NoEmbeddedNull(scoped ReadOnlySpan<byte> utf8Value, Span<byte> buffer)
     {
         var maxByteLength = buffer.Length - 1;
-        if ((uint)utf8Value.Length > (uint)maxByteLength)
-            ThrowUtf8CapacityExceeded(maxByteLength);
+        if (maxByteLength < 0 || utf8Value.Length > maxByteLength)
+            ThrowUtf8CapacityExceeded(Math.Max(0, maxByteLength));
 
         utf8Value.CopyTo(buffer);
         buffer[utf8Value.Length..].Clear();
@@ -499,8 +588,8 @@ public static unsafe class InlineCStringHelper
     private static void WriteUtf16NoEmbeddedNull(scoped ReadOnlySpan<char> value, Span<char> buffer)
     {
         var maxCharLength = buffer.Length - 1;
-        if ((uint)value.Length > (uint)maxCharLength)
-            ThrowUtf16CapacityExceeded(maxCharLength);
+        if (maxCharLength < 0 || value.Length > maxCharLength)
+            ThrowUtf16CapacityExceeded(Math.Max(0, maxCharLength));
 
         value.CopyTo(buffer);
         buffer[value.Length..].Clear();
@@ -509,6 +598,9 @@ public static unsafe class InlineCStringHelper
     private static void WriteUtf16FromUtf8NoEmbeddedNull(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer)
     {
         var maxCharLength = buffer.Length - 1;
+        if (maxCharLength < 0)
+            ThrowUtf16CapacityExceeded(0);
+
         if (utf8Value.IsEmpty)
         {
             buffer.Clear();
@@ -553,10 +645,8 @@ public static unsafe class InlineCStringHelper
     }
 
     [DoesNotReturn]
-    private static void ThrowUtf8CapacityExceeded(int maxByteLength) =>
-        throw new ArgumentException($"UTF-8 byte sequence exceeds the maximum inline C-string byte length ({maxByteLength}).");
+    private static void ThrowUtf8CapacityExceeded(int maxByteLength) => throw new ArgumentException($"UTF-8 byte sequence exceeds the maximum inline C-string byte length ({maxByteLength}).");
 
     [DoesNotReturn]
-    private static void ThrowUtf16CapacityExceeded(int maxCharLength) =>
-        throw new ArgumentException($"UTF-16 character sequence exceeds the maximum inline C-string character length ({maxCharLength}).");
+    private static void ThrowUtf16CapacityExceeded(int maxCharLength) => throw new ArgumentException($"UTF-16 character sequence exceeds the maximum inline C-string character length ({maxCharLength}).");
 }

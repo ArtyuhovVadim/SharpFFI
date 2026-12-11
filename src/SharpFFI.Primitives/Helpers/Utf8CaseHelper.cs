@@ -21,8 +21,7 @@ internal static class Utf8CaseHelper
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int ToLowerInvariant(ReadOnlySpan<byte> source, Span<byte> destination)
-        => ChangeCase(source, destination, CultureInfo.InvariantCulture, CaseMode.LowerInvariant, toUpper: false, canUseAscii: true);
+    public static int ToLowerInvariant(ReadOnlySpan<byte> source, Span<byte> destination) => ChangeCase(source, destination, CultureInfo.InvariantCulture, CaseMode.LowerInvariant, toUpper: false, canUseAscii: true);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int ToUpper(ReadOnlySpan<byte> source, Span<byte> destination, CultureInfo? culture)
@@ -33,17 +32,14 @@ internal static class Utf8CaseHelper
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int ToUpperInvariant(ReadOnlySpan<byte> source, Span<byte> destination)
-        => ChangeCase(source, destination, CultureInfo.InvariantCulture, CaseMode.UpperInvariant, toUpper: true, canUseAscii: true);
+    public static int ToUpperInvariant(ReadOnlySpan<byte> source, Span<byte> destination) => ChangeCase(source, destination, CultureInfo.InvariantCulture, CaseMode.UpperInvariant, toUpper: true, canUseAscii: true);
 
 #if NET11_0_OR_GREATER
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int ToLowerOrdinal(ReadOnlySpan<byte> source, Span<byte> destination)
-        => ChangeCase(source, destination, CultureInfo.InvariantCulture, CaseMode.LowerOrdinal, toUpper: false, canUseAscii: true);
+    public static int ToLowerOrdinal(ReadOnlySpan<byte> source, Span<byte> destination) => ChangeCase(source, destination, CultureInfo.InvariantCulture, CaseMode.LowerOrdinal, toUpper: false, canUseAscii: true);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int ToUpperOrdinal(ReadOnlySpan<byte> source, Span<byte> destination)
-        => ChangeCase(source, destination, CultureInfo.InvariantCulture, CaseMode.UpperOrdinal, toUpper: true, canUseAscii: true);
+    public static int ToUpperOrdinal(ReadOnlySpan<byte> source, Span<byte> destination) => ChangeCase(source, destination, CultureInfo.InvariantCulture, CaseMode.UpperOrdinal, toUpper: true, canUseAscii: true);
 #endif
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -64,12 +60,11 @@ internal static class Utf8CaseHelper
             {
                 if (destination.Length >= source.Length)
                 {
-                    var status = toUpper
-                        ? Ascii.ToUpper(source, destination, out var written)
-                        : Ascii.ToLower(source, destination, out written);
-
+                    var status = toUpper ? Ascii.ToUpper(source, destination, out var written) : Ascii.ToLower(source, destination, out written);
                     if (status == OperationStatus.Done)
+                    {
                         return written;
+                    }
                 }
                 else if (Ascii.IsValid(source))
                 {
@@ -79,15 +74,23 @@ internal static class Utf8CaseHelper
             else if (Ascii.IsValid(source))
             {
                 if (destination.Length < source.Length)
+                {
                     return -1;
+                }
 
                 if (elementOffset != 0)
+                {
                     source.CopyTo(destination);
+                }
 
                 if (toUpper)
+                {
                     _ = Ascii.ToUpperInPlace(destination[..source.Length], out _);
+                }
                 else
+                {
                     _ = Ascii.ToLowerInPlace(destination[..source.Length], out _);
+                }
 
                 return source.Length;
             }
@@ -117,9 +120,7 @@ internal static class Utf8CaseHelper
             _ = System.Text.Unicode.Utf8.ToUtf16(source, srcBuf, out _, out var charCount, replaceInvalidSequences: true);
             ReadOnlySpan<char> srcChars = srcBuf[..charCount];
 
-            var maxDstChars = mode is CaseMode.LowerCulture or CaseMode.UpperCulture
-                ? (int)Math.Min((long)charCount * MaxCaseExpansionFactor, destination.Length)
-                : charCount;
+            var maxDstChars = mode is CaseMode.LowerCulture or CaseMode.UpperCulture ? (int)Math.Min((long)charCount * MaxCaseExpansionFactor, destination.Length) : charCount;
             var dstBuf = !stackDst.IsEmpty ? stackDst : rentedDst = ArrayPool<char>.Shared.Rent(maxDstChars);
 
             var writtenChars = ChangeCharsCase(srcChars, dstBuf, culture, mode);
@@ -132,9 +133,8 @@ internal static class Utf8CaseHelper
             if (writtenChars < 0 || destination.Length < writtenChars)
                 return -1;
 
-            return System.Text.Unicode.Utf8.FromUtf16(dstBuf[..writtenChars], destination, out _, out var bytesWritten, replaceInvalidSequences: true) == OperationStatus.Done
-                ? bytesWritten
-                : -1;
+            var utf8Status = System.Text.Unicode.Utf8.FromUtf16(dstBuf[..writtenChars], destination, out _, out var bytesWritten, replaceInvalidSequences: true);
+            return utf8Status == OperationStatus.Done ? bytesWritten : -1;
         }
         finally
         {
@@ -146,19 +146,18 @@ internal static class Utf8CaseHelper
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int ChangeCharsCase(ReadOnlySpan<char> srcChars, Span<char> dstBuf, CultureInfo culture, CaseMode mode)
-        => mode switch
-        {
-            CaseMode.LowerInvariant => srcChars.ToLowerInvariant(dstBuf),
-            CaseMode.UpperInvariant => srcChars.ToUpperInvariant(dstBuf),
-            CaseMode.LowerCulture => srcChars.ToLower(dstBuf, culture),
-            CaseMode.UpperCulture => srcChars.ToUpper(dstBuf, culture),
+    private static int ChangeCharsCase(ReadOnlySpan<char> srcChars, Span<char> dstBuf, CultureInfo culture, CaseMode mode) => mode switch
+    {
+        CaseMode.LowerInvariant => srcChars.ToLowerInvariant(dstBuf),
+        CaseMode.UpperInvariant => srcChars.ToUpperInvariant(dstBuf),
+        CaseMode.LowerCulture => srcChars.ToLower(dstBuf, culture),
+        CaseMode.UpperCulture => srcChars.ToUpper(dstBuf, culture),
 #if NET11_0_OR_GREATER
-            CaseMode.LowerOrdinal => srcChars.ToLowerOrdinal(dstBuf),
-            CaseMode.UpperOrdinal => srcChars.ToUpperOrdinal(dstBuf),
+        CaseMode.LowerOrdinal => srcChars.ToLowerOrdinal(dstBuf),
+        CaseMode.UpperOrdinal => srcChars.ToUpperOrdinal(dstBuf),
 #endif
-            _ => -1
-        };
+        _ => -1
+    };
 
     private enum CaseMode : byte
     {

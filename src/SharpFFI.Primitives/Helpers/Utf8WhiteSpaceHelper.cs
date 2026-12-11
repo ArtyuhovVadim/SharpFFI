@@ -33,14 +33,20 @@ internal static class Utf8WhiteSpaceHelper
         {
             var rel = span[offset..].IndexOfAny(WhiteSpaceLeadBytes);
             if (rel < 0)
+            {
                 return -1;
+            }
 
             var idx = offset + rel;
             if (span[idx] < AsciiUpperBound)
+            {
                 return idx;
+            }
 
             if (Rune.DecodeFromUtf8(span[idx..], out var rune, out var consumed) == OperationStatus.Done && Rune.IsWhiteSpace(rune))
+            {
                 return idx;
+            }
 
             offset = idx + consumed;
         }
@@ -56,13 +62,19 @@ internal static class Utf8WhiteSpaceHelper
         {
             var idx = span[..end].LastIndexOfAny(WhiteSpaceLeadBytes);
             if (idx < 0)
+            {
                 return -1;
+            }
 
             if (span[idx] < AsciiUpperBound)
+            {
                 return idx;
+            }
 
             if (Rune.DecodeFromUtf8(span[idx..], out var rune, out _) == OperationStatus.Done && Rune.IsWhiteSpace(rune))
+            {
                 return idx;
+            }
 
             end = idx;
         }
@@ -71,17 +83,14 @@ internal static class Utf8WhiteSpaceHelper
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int LastIndexOfAnyExceptWhiteSpace(ReadOnlySpan<byte> span)
-        => FindLastNonWhiteSpace(span, out _);
+    public static int LastIndexOfAnyExceptWhiteSpace(ReadOnlySpan<byte> span) => FindLastNonWhiteSpace(span, out _);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool ContainsAnyWhiteSpace(ReadOnlySpan<byte> span)
-        => IndexOfAnyWhiteSpace(span) >= 0;
+    public static bool ContainsAnyWhiteSpace(ReadOnlySpan<byte> span) => IndexOfAnyWhiteSpace(span) >= 0;
 #endif
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool IsWhiteSpace(ReadOnlySpan<byte> span)
-        => IndexOfAnyExceptWhiteSpace(span) < 0;
+    public static bool IsWhiteSpace(ReadOnlySpan<byte> span) => IndexOfAnyExceptWhiteSpace(span) < 0;
 
     public static int IndexOfAnyExceptWhiteSpace(ReadOnlySpan<byte> span)
     {
@@ -98,14 +107,18 @@ internal static class Utf8WhiteSpaceHelper
             if (b < AsciiUpperBound)
             {
                 if (b != SpaceByte && (uint)(b - HorizontalTabByte) > CarriageReturnByte - HorizontalTabByte)
+                {
                     return idx;
+                }
 
                 idx++;
             }
             else
             {
                 if (Rune.DecodeFromUtf8(span[idx..], out var rune, out var consumed) != OperationStatus.Done || !Rune.IsWhiteSpace(rune))
+                {
                     return idx;
+                }
 
                 idx += consumed;
             }
@@ -129,10 +142,14 @@ internal static class Utf8WhiteSpaceHelper
         if (first == SpaceByte)
         {
             if (len == 1)
+            {
                 return default;
+            }
 
             if (IsPrintableAsciiNonWhiteSpace(Unsafe.Add(ref baseRef, 1)))
+            {
                 return MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref baseRef, 1), len - 1);
+            }
         }
 
         return TrimStartSlow(span);
@@ -153,10 +170,14 @@ internal static class Utf8WhiteSpaceHelper
         if (first == SpaceByte)
         {
             if (len == 1)
+            {
                 return default;
+            }
 
             if (IsPrintableAsciiNonWhiteSpace(Unsafe.Add(ref baseRef, 1)))
+            {
                 return MemoryMarshal.CreateSpan(ref Unsafe.Add(ref baseRef, 1), len - 1);
+            }
         }
 
         var start = IndexOfAnyExceptWhiteSpace(span);
@@ -178,10 +199,14 @@ internal static class Utf8WhiteSpaceHelper
         if (last == SpaceByte)
         {
             if (len == 1)
+            {
                 return default;
+            }
 
             if (IsPrintableAsciiNonWhiteSpace(Unsafe.Add(ref baseRef, (nuint)(len - 2))))
+            {
                 return MemoryMarshal.CreateReadOnlySpan(ref baseRef, len - 1);
+            }
         }
 
         return TrimEndSlow(span);
@@ -202,10 +227,14 @@ internal static class Utf8WhiteSpaceHelper
         if (last == SpaceByte)
         {
             if (len == 1)
+            {
                 return default;
+            }
 
             if (IsPrintableAsciiNonWhiteSpace(Unsafe.Add(ref baseRef, (nuint)(len - 2))))
+            {
                 return MemoryMarshal.CreateSpan(ref baseRef, len - 1);
+            }
         }
 
         _ = FindLastNonWhiteSpace(span, out var trimmedLen);
@@ -225,7 +254,9 @@ internal static class Utf8WhiteSpaceHelper
         if (first == SpaceByte)
         {
             if (end == 1)
+            {
                 return default;
+            }
 
             start = 1;
             first = Unsafe.Add(ref baseRef, 1);
@@ -236,7 +267,9 @@ internal static class Utf8WhiteSpaceHelper
         {
             end--;
             if (start >= end)
+            {
                 return default;
+            }
 
             last = Unsafe.Add(ref baseRef, (nuint)(end - 1));
         }
@@ -262,7 +295,9 @@ internal static class Utf8WhiteSpaceHelper
         if (first == SpaceByte)
         {
             if (end == 1)
+            {
                 return default;
+            }
 
             start = 1;
             first = Unsafe.Add(ref baseRef, 1);
@@ -273,7 +308,9 @@ internal static class Utf8WhiteSpaceHelper
         {
             end--;
             if (start >= end)
+            {
                 return default;
+            }
 
             last = Unsafe.Add(ref baseRef, (nuint)(end - 1));
         }
@@ -311,7 +348,9 @@ internal static class Utf8WhiteSpaceHelper
         {
             start++;
             if (start == end)
+            {
                 return end..end;
+            }
 
             first = Unsafe.Add(ref baseRef, (nuint)start);
         }
@@ -321,7 +360,9 @@ internal static class Utf8WhiteSpaceHelper
         {
             end--;
             if (start == end)
+            {
                 return end..end;
+            }
 
             last = Unsafe.Add(ref baseRef, (nuint)(end - 1));
         }
@@ -384,8 +425,7 @@ internal static class Utf8WhiteSpaceHelper
     private static void ThrowArgumentOutOfRange() => throw new ArgumentOutOfRangeException();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsPrintableAsciiNonWhiteSpace(byte value)
-        => (uint)(value - PrintableAsciiFirstByte) <= PrintableAsciiRange;
+    private static bool IsPrintableAsciiNonWhiteSpace(byte value) => (uint)(value - PrintableAsciiFirstByte) <= PrintableAsciiRange;
 
     private static int FindLastNonWhiteSpace(ReadOnlySpan<byte> span, out int trimEndLength)
     {

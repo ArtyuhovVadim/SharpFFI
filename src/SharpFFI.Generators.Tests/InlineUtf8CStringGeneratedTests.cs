@@ -280,10 +280,50 @@ public class InlineUtf8CStringGeneratedTests
         Assert.Equal(5, cw);
         Assert.Equal("v=ABC", name.ToString());
 
-        // Alignment padding overflow fails cleanly and zeroes buffer
+        // Alignment padding overflow (including int.MinValue) fails cleanly and zeroes buffer
         Assert.False(name.TryWrite($"{"ok",40}", out var alignFailWritten));
         Assert.Equal(0, alignFailWritten);
         Assert.True(name.IsEmpty);
+
+        var minAlignHandler = new SharpFFI.Primitives.Helpers.InlineUtf8InterpolatedStringHandler<MutablePlayerName>(0, 1, ref name, out var minShouldAppend);
+        Assert.True(minShouldAppend);
+        Assert.False(minAlignHandler.AppendFormatted("ok", int.MinValue));
+        Assert.False(minAlignHandler.Complete(out var minAlignWritten));
+        Assert.Equal(0, minAlignWritten);
+        Assert.True(name.IsEmpty);
+
+        // Empty IInlineUtf8Buffer / IInlineUtf16Buffer fails cleanly without ArgumentOutOfRangeException
+        EmptyInlineBuffer emptyInline = default;
+        Assert.False(InlineUtf8CStringExtensions.TryWrite(ref emptyInline, $"{"test"}", out var emptyUtf8Written));
+        Assert.Equal(0, emptyUtf8Written);
+        Assert.False(SharpFFI.Primitives.Utf16.InlineUtf16CStringExtensions.TryWrite(ref emptyInline, $"{"test"}", out var emptyUtf16Written));
+        Assert.Equal(0, emptyUtf16Written);
+
+        // > 256-char ISpanFormattable formats via BCL ArrayPool without calling ToString() or allocating a string/char[]
+        LargeInlineUtf8Buffer512 largeInline = default;
+        var largeSpanOnlyClass = new LargeSpanOnlyClassFormattable(320);
+        var largeSpanOnlyStruct = new LargeSpanOnlyFormattable(320);
+        for (var i = 0; i < 64; i++)
+        {
+            _ = RunLargeSpanOnlyClassInterpolation(ref largeInline, largeSpanOnlyClass);
+            _ = RunLargeSpanOnlyInterpolation(ref largeInline, largeSpanOnlyStruct);
+        }
+
+        var beforeLargeClass = GC.GetAllocatedBytesForCurrentThread();
+        var largeClassOk = RunLargeSpanOnlyClassInterpolation(ref largeInline, largeSpanOnlyClass);
+        var largeClassAllocated = GC.GetAllocatedBytesForCurrentThread() - beforeLargeClass;
+        Assert.True(largeClassOk);
+        Assert.Equal(0L, largeClassAllocated);
+
+        var beforeLargeStruct = GC.GetAllocatedBytesForCurrentThread();
+        var largeStructOk = RunLargeSpanOnlyInterpolation(ref largeInline, largeSpanOnlyStruct);
+        var largeStructAllocated = GC.GetAllocatedBytesForCurrentThread() - beforeLargeStruct;
+        Assert.True(largeStructOk);
+#if DEBUG
+        Assert.True(largeStructAllocated <= 48L);
+#else
+        Assert.Equal(0L, largeStructAllocated);
+#endif
 
         // Zero GC allocation on runtime UTF-16 transcoding overflow inside InlineUtf8InterpolatedStringHandler
         var longDynamic = new string('Я', 25); // 50 UTF-8 bytes > 31, literalLength = 4 <= 31 so AppendFormatted overflows at runtime
@@ -301,6 +341,71 @@ public class InlineUtf8CStringGeneratedTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool RunOverflowInterpolation(ref MutablePlayerName target, string payload) =>
         target.TryWrite($"hdr:{payload}", out _);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool RunLargeSpanOnlyInterpolation(ref LargeInlineUtf8Buffer512 target, LargeSpanOnlyFormattable value) =>
+        target.TryWrite($"p:{value}", out var written) && written == 322;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool RunLargeSpanOnlyClassInterpolation(ref LargeInlineUtf8Buffer512 target, LargeSpanOnlyClassFormattable value) =>
+        target.TryWrite($"p:{value}", out var written) && written == 322;
+
+    private struct EmptyInlineBuffer : SharpFFI.Primitives.Helpers.IInlineUtf8Buffer, SharpFFI.Primitives.Helpers.IInlineUtf16Buffer
+    {
+        Span<byte> SharpFFI.Primitives.Helpers.IInlineUtf8Buffer.AsBufferSpan() => default;
+
+        Span<char> SharpFFI.Primitives.Helpers.IInlineUtf16Buffer.AsBufferSpan() => default;
+    }
+
+    [InlineArray(512)]
+    private struct RawBytes512
+    {
+        private byte _e0;
+    }
+
+    private struct LargeInlineUtf8Buffer512 : SharpFFI.Primitives.Helpers.IInlineUtf8Buffer
+    {
+        private RawBytes512 _bytes;
+
+        [System.Diagnostics.CodeAnalysis.UnscopedRef]
+        public Span<byte> AsBufferSpan() => _bytes;
+    }
+
+    private sealed class LargeSpanOnlyClassFormattable(int count) : ISpanFormattable
+    {
+        public string ToString(string? format, IFormatProvider? formatProvider) => throw new InvalidOperationException("ToString() fallback must not be called.");
+
+        public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        {
+            if (destination.Length < count)
+            {
+                charsWritten = 0;
+                return false;
+            }
+
+            destination[..count].Fill('W');
+            charsWritten = count;
+            return true;
+        }
+    }
+
+    private readonly struct LargeSpanOnlyFormattable(int count) : ISpanFormattable
+    {
+        public string ToString(string? format, IFormatProvider? formatProvider) => throw new InvalidOperationException("ToString() fallback must not be called.");
+
+        public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        {
+            if (destination.Length < count)
+            {
+                charsWritten = 0;
+                return false;
+            }
+
+            destination[..count].Fill('W');
+            charsWritten = count;
+            return true;
+        }
+    }
 
     private readonly struct SpanOnlyFormattable(int value) : ISpanFormattable
     {

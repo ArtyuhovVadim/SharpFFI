@@ -1,6 +1,5 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
 namespace SharpFFI.Primitives.Helpers;
@@ -26,13 +25,6 @@ internal static class Utf8LineHelper
     private const int FirstLookaheadOffset = 1;
     private const int SecondLookaheadOffset = 2;
     private const int MaxLookaheadBytes = SecondLookaheadOffset;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool TryFindNextLineBreak(ReadOnlySpan<byte> span, out int index, out int stride)
-    {
-        index = FindNextLineBreak(ref MemoryMarshal.GetReference(span), span.Length, out stride);
-        return index >= 0;
-    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int FindNextLineBreak(ref byte start, int length, out int stride)
@@ -265,15 +257,11 @@ internal static class Utf8LineHelper
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int ResolveMatchedStride(ref byte start, int index)
+    private static int ResolveMatchedStride(ref byte start, int index) => Unsafe.Add(ref start, (nuint)index) switch
     {
-        var b = Unsafe.Add(ref start, (nuint)index);
-        if (b is LineFeedByte or FormFeedByte)
-            return AsciiNewLineStride;
-
-        if (b == CarriageReturnByte)
-            return Unsafe.Add(ref start, (nuint)(index + FirstLookaheadOffset)) == LineFeedByte ? CrLfStride : AsciiNewLineStride;
-
-        return b == NelLeadByte ? NelStride : LineSepStride;
-    }
+        LineFeedByte or FormFeedByte => AsciiNewLineStride,
+        CarriageReturnByte => Unsafe.Add(ref start, (nuint)(index + FirstLookaheadOffset)) == LineFeedByte ? CrLfStride : AsciiNewLineStride,
+        NelLeadByte => NelStride,
+        _ => LineSepStride
+    };
 }

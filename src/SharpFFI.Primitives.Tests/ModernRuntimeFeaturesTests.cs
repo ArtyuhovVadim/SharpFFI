@@ -838,4 +838,50 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         Assert.False(ReadOnlyUtf16StringView.FromUtf16Span(("🚀🚀\uDE80abc").AsSpan()).IsValidUtf16);
         Assert.False(ReadOnlyUtf16StringView.FromUtf16Span(("🚀🚀\uD83Dabc").AsSpan()).IsValidUtf16);
     }
+
+    [Fact]
+    public static void MultiIterationBrokenTranscoding_AndEmptyInlineCStringBuffers_BehaveSafely()
+    {
+        // 1. Multi-iteration (> 256 B / > 128 chars) transcoding with broken UTF-16 surrogates and invalid UTF-8 sequences across scratch boundaries
+        var longBrokenUtf16 = new string('A', 130) + "\uD800" + new string('Я', 80) + "\uDC00" + new string('Z', 150) + "\uD83D";
+        var expectedUtf8 = Encoding.UTF8.GetBytes(longBrokenUtf16);
+
+        var utf8Str = Utf8String.FromUtf16Span(longBrokenUtf16);
+        Assert.Equal(expectedUtf8.Length, utf8Str.Length);
+        Assert.True(utf8Str.Span.SequenceEqual(expectedUtf8));
+
+        using var native8 = NativeUtf8CString.FromUtf16Span(longBrokenUtf16);
+        Assert.Equal(expectedUtf8.Length, native8.Length);
+        Assert.True(native8.AsReadOnlySpan().SequenceEqual(expectedUtf8));
+
+        var longMalformedUtf8 = new byte[400];
+        Array.Fill(longMalformedUtf8, (byte)'x');
+        longMalformedUtf8[0] = 0xFF;
+        longMalformedUtf8[127] = 0xE2;
+        longMalformedUtf8[128] = 0x80;
+        longMalformedUtf8[256] = 0xFE;
+        longMalformedUtf8[399] = 0xC2;
+        var expectedUtf16 = Encoding.UTF8.GetString(longMalformedUtf8);
+
+        using var native16 = NativeUtf16CString.FromUtf8Span(longMalformedUtf8);
+        Assert.Equal(expectedUtf16.Length, native16.Length);
+        Assert.Equal(expectedUtf16, native16.ToString());
+
+        // 2. Empty buffer (Length == 0) in InlineCStringHelper never underflows (buffer.Length - 1) to uint.MaxValue
+        Assert.False(SharpFFI.Primitives.Helpers.InlineCStringHelper.TryWriteUtf8(ReadOnlySpan<byte>.Empty, Span<byte>.Empty));
+        Assert.False(SharpFFI.Primitives.Helpers.InlineCStringHelper.TryWriteUtf8("a"u8, Span<byte>.Empty));
+        Assert.False(SharpFFI.Primitives.Helpers.InlineCStringHelper.TryWriteUtf8FromUtf16(ReadOnlySpan<char>.Empty, Span<byte>.Empty));
+        Assert.False(SharpFFI.Primitives.Helpers.InlineCStringHelper.TryOverwriteUtf8FromUtf16(ReadOnlySpan<char>.Empty, Span<byte>.Empty));
+        Assert.False(SharpFFI.Primitives.Helpers.InlineCStringHelper.TryWriteUtf16(ReadOnlySpan<char>.Empty, Span<char>.Empty));
+        Assert.False(SharpFFI.Primitives.Helpers.InlineCStringHelper.TryWriteUtf16("a", Span<char>.Empty));
+        Assert.False(SharpFFI.Primitives.Helpers.InlineCStringHelper.TryWriteUtf16FromUtf8(ReadOnlySpan<byte>.Empty, Span<char>.Empty));
+        Assert.False(SharpFFI.Primitives.Helpers.InlineCStringHelper.TryOverwriteUtf16FromUtf8(ReadOnlySpan<byte>.Empty, Span<char>.Empty));
+
+        Assert.Throws<ArgumentException>(() => SharpFFI.Primitives.Helpers.InlineCStringHelper.WriteUtf8(ReadOnlySpan<byte>.Empty, Span<byte>.Empty));
+        Assert.Throws<ArgumentException>(() => SharpFFI.Primitives.Helpers.InlineCStringHelper.WriteUtf8FromUtf16(ReadOnlySpan<char>.Empty, Span<byte>.Empty));
+        Assert.Throws<ArgumentException>(() => SharpFFI.Primitives.Helpers.InlineCStringHelper.WriteUtf8Truncated("abc"u8, Span<byte>.Empty));
+        Assert.Throws<ArgumentException>(() => SharpFFI.Primitives.Helpers.InlineCStringHelper.WriteUtf16(ReadOnlySpan<char>.Empty, Span<char>.Empty));
+        Assert.Throws<ArgumentException>(() => SharpFFI.Primitives.Helpers.InlineCStringHelper.WriteUtf16FromUtf8(ReadOnlySpan<byte>.Empty, Span<char>.Empty));
+        Assert.Throws<ArgumentException>(() => SharpFFI.Primitives.Helpers.InlineCStringHelper.WriteUtf16Truncated("abc", Span<char>.Empty));
+    }
 }

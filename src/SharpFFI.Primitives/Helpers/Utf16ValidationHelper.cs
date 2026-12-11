@@ -34,15 +34,17 @@ internal static class Utf16ValidationHelper
             var maskVec = Vector512.Create(SurrogateMask);
             var targetVec = Vector512.Create(HighSurrogateStart);
             var maxPos = length - Vector512<ushort>.Count;
-            do
+            while (pos <= maxPos)
             {
                 var v = Vector512.LoadUnsafe(ref start, (nuint)pos);
                 var match = Vector512.Equals(v & maskVec, targetVec).ExtractMostSignificantBits();
                 if (match != 0)
+                {
                     return pos + BitOperations.TrailingZeroCount(match);
+                }
 
                 pos += Vector512<ushort>.Count;
-            } while (pos <= maxPos);
+            }
         }
 
         if (Vector256.IsHardwareAccelerated && pos <= length - Vector256<ushort>.Count)
@@ -50,15 +52,17 @@ internal static class Utf16ValidationHelper
             var maskVec = Vector256.Create(SurrogateMask);
             var targetVec = Vector256.Create(HighSurrogateStart);
             var maxPos = length - Vector256<ushort>.Count;
-            do
+            while (pos <= maxPos)
             {
                 var v = Vector256.LoadUnsafe(ref start, (nuint)pos);
                 var match = Vector256.Equals(v & maskVec, targetVec).ExtractMostSignificantBits();
                 if (match != 0)
+                {
                     return pos + BitOperations.TrailingZeroCount(match);
+                }
 
                 pos += Vector256<ushort>.Count;
-            } while (pos <= maxPos);
+            }
         }
 
         if (Vector128.IsHardwareAccelerated && pos <= length - Vector128<ushort>.Count)
@@ -66,21 +70,25 @@ internal static class Utf16ValidationHelper
             var maskVec = Vector128.Create(SurrogateMask);
             var targetVec = Vector128.Create(HighSurrogateStart);
             var maxPos = length - Vector128<ushort>.Count;
-            do
+            while (pos <= maxPos)
             {
                 var v = Vector128.LoadUnsafe(ref start, (nuint)pos);
                 var match = Vector128.Equals(v & maskVec, targetVec).ExtractMostSignificantBits();
                 if (match != 0)
+                {
                     return pos + BitOperations.TrailingZeroCount(match);
+                }
 
                 pos += Vector128<ushort>.Count;
-            } while (pos <= maxPos);
+            }
         }
 
         for (; pos < length; pos++)
         {
             if ((Unsafe.Add(ref start, (nuint)pos) & SurrogateMask) == HighSurrogateStart)
+            {
                 return pos;
+            }
         }
 
         return -1;
@@ -118,11 +126,15 @@ internal static class Utf16ValidationHelper
             }
 
             if (foundNextSurrogate || pos >= length)
+            {
                 continue;
+            }
 
             var nextRel = IndexOfSurrogate(ref Unsafe.Add(ref baseRef, (nuint)pos), length - pos);
             if (nextRel < 0)
+            {
                 return true;
+            }
 
             pos += nextRel;
         }

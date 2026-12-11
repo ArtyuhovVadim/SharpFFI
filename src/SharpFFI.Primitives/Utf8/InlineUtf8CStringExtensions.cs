@@ -18,9 +18,7 @@ public static class InlineUtf8CStringExtensions
     /// <param name="bytesWritten">When this method returns, contains the number of UTF-8 bytes written (excluding the null terminator).</param>
     /// <returns><see langword="true"/> if the formatted string fit within the inline capacity; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool TryWrite<TBuffer>([UnscopedRef] this ref TBuffer destination, [InterpolatedStringHandlerArgument(nameof(destination))] ref InlineUtf8InterpolatedStringHandler<TBuffer> handler, out int bytesWritten)
-        where TBuffer : struct, IInlineUtf8Buffer =>
-        handler.Complete(out bytesWritten);
+    public static bool TryWrite<TBuffer>([UnscopedRef] this ref TBuffer destination, [InterpolatedStringHandlerArgument(nameof(destination))] ref InlineUtf8InterpolatedStringHandler<TBuffer> handler, out int bytesWritten) where TBuffer : struct, IInlineUtf8Buffer => handler.Complete(out bytesWritten);
 
     /// <summary>
     /// Writes the specified interpolated string as null-terminated UTF-8 into <paramref name="destination"/> using the specified format provider.
@@ -32,7 +30,5 @@ public static class InlineUtf8CStringExtensions
     /// <param name="bytesWritten">When this method returns, contains the number of UTF-8 bytes written (excluding the null terminator).</param>
     /// <returns><see langword="true"/> if the formatted string fit within the inline capacity; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool TryWrite<TBuffer>([UnscopedRef] this ref TBuffer destination, IFormatProvider? provider, [InterpolatedStringHandlerArgument(nameof(destination), nameof(provider))] ref InlineUtf8InterpolatedStringHandler<TBuffer> handler, out int bytesWritten)
-        where TBuffer : struct, IInlineUtf8Buffer =>
-        handler.Complete(out bytesWritten);
+    public static bool TryWrite<TBuffer>([UnscopedRef] this ref TBuffer destination, IFormatProvider? provider, [InterpolatedStringHandlerArgument(nameof(destination), nameof(provider))] ref InlineUtf8InterpolatedStringHandler<TBuffer> handler, out int bytesWritten) where TBuffer : struct, IInlineUtf8Buffer => handler.Complete(out bytesWritten);
 }

@@ -28,9 +28,7 @@ internal static class Utf8TranscodeHelper
         if (utf8Value.IsEmpty)
             return 0;
 
-        return System.Text.Unicode.Utf8.IsValid(utf8Value)
-            ? Encoding.UTF8.GetCharCount(utf8Value)
-            : CountUtf16CharsWithReplacement(utf8Value);
+        return System.Text.Unicode.Utf8.IsValid(utf8Value) ? Encoding.UTF8.GetCharCount(utf8Value) : CountUtf16CharsWithReplacement(utf8Value);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
