@@ -1,4 +1,4 @@
-using SharpFFI.Annotations;
+using SharpFFI.Primitives.Annotations;
 
 namespace SharpFFI.Primitives.Collections;
 

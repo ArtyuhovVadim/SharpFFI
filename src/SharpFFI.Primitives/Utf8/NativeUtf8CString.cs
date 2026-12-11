@@ -5,7 +5,6 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Text;
-using System.Threading;
 using SharpFFI.Primitives.Helpers;
 using SharpFFI.Primitives.Utf16;
 
