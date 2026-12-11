@@ -17,7 +17,7 @@ namespace SharpFFI.Primitives.Utf8;
 /// <remarks>
 /// <b>Memory layout (managed owner class + unmanaged <see cref="NativeMemory"/> buffer):</b>
 /// owns <c>Length + 1</c> unmanaged bytes (<c>[0..Length)</c> UTF-8 payload + <c>[Length] == 0</c>).
-/// Marshals via <see cref="NativeUtf8CStringMarshaller"/> directly as <see cref="Pointer"/> (<c>const char*</c> / <c>char*</c>) with zero copying and <see cref="GC.KeepAlive"/> lifetime protection.
+/// Marshals via <see cref="NativeUtf8CStringMarshaller"/> directly as <see cref="Pointer"/> (<c>const char*</c>) with zero copying and <see cref="GC.KeepAlive"/> lifetime protection.
 /// Unwrapped projections (<see cref="Pointer"/>, <see cref="AsCString"/>, <see cref="AsReadOnlySpan()"/>, <see cref="AsReadOnlyView()"/>, <see cref="AsReadOnlyPtrSpan"/>) do not root this instance; keep it alive (e.g. via <see langword="using"/>) while those views are in use.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]

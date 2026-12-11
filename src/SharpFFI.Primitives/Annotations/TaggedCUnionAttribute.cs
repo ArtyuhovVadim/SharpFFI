@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace SharpFFI.Primitives.Annotations;
 
 /// <summary>
-/// Specifies how the discriminator field and variant payloads are laid out in memory for a <see cref="TaggedCUnionAttribute"/> struct.
+/// Specifies how the discriminator field and variant payloads are laid out in memory for a <see cref="TaggedCUnionAttribute"/> or <see cref="TaggedCUnionAttribute{TTag}"/> struct.
 /// </summary>
 public enum TaggedCUnionLayout
 {
@@ -68,6 +68,14 @@ public sealed class TaggedCUnionAttribute : TypeGeneratorAttribute
 /// Generates a blittable unmanaged tagged C-union struct backed by the specified discriminator type <typeparamref name="TTag"/> (an existing <see langword="enum"/> or an unmanaged integer primitive <see cref="byte"/>–<see cref="ulong"/>).
 /// </summary>
 /// <typeparam name="TTag">An existing unmanaged <see langword="enum"/> type to use directly as the discriminator, or an unmanaged integer primitive (<see cref="byte"/>, <see cref="sbyte"/>, <see cref="short"/>, <see cref="ushort"/>, <see cref="int"/>, <see cref="uint"/>, <see cref="long"/>, or <see cref="ulong"/>) used as the underlying type of the auto-generated discriminator enum.</typeparam>
+/// <remarks>
+/// <para>
+/// Nested <see langword="partial"/> <see langword="struct"/> and <see langword="partial"/> <see langword="record struct"/> declarations become union variants (all must be <see langword="unmanaged"/>); empty zero-field structs occupy no payload storage.
+/// </para>
+/// <para>
+/// When compiling with C# 15+ against a target framework providing <c>System.Runtime.CompilerServices.UnionAttribute</c> and <c>IUnion</c> (such as <c>net11.0</c>), native non-boxing C# 15 union support is emitted automatically.
+/// </para>
+/// </remarks>
 [Conditional("SHARPFFI_COMPILE_TIME")]
 [AttributeUsage(AttributeTargets.Struct)]
 public sealed class TaggedCUnionAttribute<TTag> : TypeGeneratorAttribute where TTag : unmanaged
@@ -88,7 +96,7 @@ public sealed class TaggedCUnionAttribute<TTag> : TypeGeneratorAttribute where T
     public TaggedCUnionLayout Layout { get; set; } = TaggedCUnionLayout.Adjacent;
 
     /// <summary>
-    /// Gets or sets whether an uninitialized / <c>default</c> state (<c>None = 0</c>) is treated as empty (defaults to <see langword="true"/>).
+    /// Gets or sets whether discriminator value <c>0</c> is reserved for the uninitialized / empty union state (<c>None</c> / <c>IsNone</c>, emitting <c>None = 0</c> when the discriminator enum is auto-generated; defaults to <see langword="true"/>).
     /// </summary>
     public bool HasNone { get; set; } = true;
 

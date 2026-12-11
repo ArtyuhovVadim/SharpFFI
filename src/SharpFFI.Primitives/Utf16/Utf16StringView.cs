@@ -321,9 +321,9 @@ public readonly unsafe ref struct Utf16StringView :
     public int CompareTo(ReadOnlyUtf16StringView other) => Span.SequenceCompareTo(other.Span);
 
     /// <summary>
-    /// Encodes the UTF-16 characters in this view into a new managed <see cref="Utf8String"/>.
+    /// Encodes the UTF-16 characters in this view (truncating at the first embedded null character, if any) into a new managed <see cref="Utf8String"/>.
     /// </summary>
-    /// <returns>A managed <see cref="Utf8String"/> containing a null-terminated UTF-8 copy of this view.</returns>
+    /// <returns>A managed <see cref="Utf8String"/> containing a null-terminated UTF-8 copy of this view, or <see cref="Utf8String.Empty"/> if empty or starting with a null character.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Utf8String ToUtf8String() => Utf8String.FromUtf16Span(Span);
 

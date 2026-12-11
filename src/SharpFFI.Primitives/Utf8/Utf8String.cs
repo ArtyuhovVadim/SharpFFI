@@ -118,7 +118,7 @@ public readonly unsafe struct Utf8String :
     /// </summary>
     /// <param name="pointer">The pointer to the start of the UTF-8 bytes.</param>
     /// <param name="length">The maximum number of bytes to copy.</param>
-    /// <returns>A new <see cref="Utf8String"/> instance.</returns>
+    /// <returns>A new <see cref="Utf8String"/> instance, or <see cref="Empty"/> if <paramref name="length"/> is 0 or the first byte is null.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null and <paramref name="length"/> is greater than 0.</exception>
     public static Utf8String FromPointerLength(ReadOnlyPtr<byte> pointer, int length)
@@ -142,10 +142,10 @@ public readonly unsafe struct Utf8String :
     public static Utf8String FromPointer(ReadOnlyPtr<byte> pointer) => pointer.IsNull ? Empty : FromUtf8SpanNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value));
 
     /// <summary>
-    /// Creates a new <see cref="Utf8String"/> by copying a <see cref="ReadOnlyUtf8CString"/> up to its null terminator.
+    /// Creates a new <see cref="Utf8String"/> by copying a <see cref="ReadOnlyUtf8CString"/> up to its null terminator (<see cref="ReadOnlyUtf8CString.Null"/> returns <see cref="Empty"/>).
     /// </summary>
     /// <param name="value">The read-only null-terminated UTF-8 C string to copy.</param>
-    /// <returns>A new <see cref="Utf8String"/> instance.</returns>
+    /// <returns>A new <see cref="Utf8String"/> instance, or <see cref="Empty"/> if <paramref name="value"/> is <see cref="ReadOnlyUtf8CString.Null"/> or empty.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Utf8String FromUtf8CString(ReadOnlyUtf8CString value) => FromPointer(value.Pointer);
 
@@ -154,7 +154,7 @@ public readonly unsafe struct Utf8String :
     /// </summary>
     /// <param name="pointer">The pointer to the start of the UTF-16 characters.</param>
     /// <param name="length">The maximum number of UTF-16 characters to encode.</param>
-    /// <returns>A new <see cref="Utf8String"/> instance.</returns>
+    /// <returns>A new <see cref="Utf8String"/> instance, or <see cref="Empty"/> if <paramref name="length"/> is 0 or the first character is null.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="pointer"/> is null and <paramref name="length"/> is greater than 0.</exception>
     public static Utf8String FromUtf16PointerLength(ReadOnlyPtr<char> pointer, int length)
@@ -178,10 +178,10 @@ public readonly unsafe struct Utf8String :
     public static Utf8String FromUtf16Pointer(ReadOnlyPtr<char> pointer) => pointer.IsNull ? Empty : FromUtf16SpanNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value));
 
     /// <summary>
-    /// Creates a new <see cref="Utf8String"/> by encoding a <see cref="ReadOnlyUtf16CString"/> up to its null terminator.
+    /// Creates a new <see cref="Utf8String"/> by encoding a <see cref="ReadOnlyUtf16CString"/> up to its null terminator (<see cref="ReadOnlyUtf16CString.Null"/> returns <see cref="Empty"/>).
     /// </summary>
     /// <param name="value">The read-only null-terminated UTF-16 C string to encode.</param>
-    /// <returns>A new <see cref="Utf8String"/> instance.</returns>
+    /// <returns>A new <see cref="Utf8String"/> instance, or <see cref="Empty"/> if <paramref name="value"/> is <see cref="ReadOnlyUtf16CString.Null"/> or empty.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Utf8String FromUtf16CString(ReadOnlyUtf16CString value) => FromUtf16Pointer(value.Pointer);
 
@@ -289,6 +289,7 @@ public readonly unsafe struct Utf8String :
     /// <param name="left">The first string.</param>
     /// <param name="right">The second string.</param>
     /// <returns>The concatenated <see cref="Utf8String"/>.</returns>
+    /// <exception cref="OverflowException">The combined UTF-8 byte length plus null terminator exceeds <see cref="int.MaxValue"/>.</exception>
     public static Utf8String Concat(Utf8String left, Utf8String right)
     {
         if (left.IsEmpty)
@@ -312,6 +313,7 @@ public readonly unsafe struct Utf8String :
     /// <param name="left">The first UTF-8 byte span.</param>
     /// <param name="right">The second UTF-8 byte span.</param>
     /// <returns>The concatenated <see cref="Utf8String"/>.</returns>
+    /// <exception cref="OverflowException">The combined UTF-8 byte length plus null terminator exceeds <see cref="int.MaxValue"/>.</exception>
     public static Utf8String Concat(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right)
     {
         var leftNull = left.IndexOf((byte)0);

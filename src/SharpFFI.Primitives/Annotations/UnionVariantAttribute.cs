@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace SharpFFI.Primitives.Annotations;
 
 /// <summary>
-/// Configures a nested <see langword="partial"/> variant struct inside a <see cref="TaggedCUnionAttribute"/> type.
+/// Configures a nested <see langword="partial"/> variant struct inside a <see cref="TaggedCUnionAttribute"/> or <see cref="TaggedCUnionAttribute{TTag}"/> type.
 /// </summary>
 [Conditional("SHARPFFI_COMPILE_TIME")]
 [AttributeUsage(AttributeTargets.Struct)]

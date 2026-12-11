@@ -626,7 +626,7 @@ public sealed unsafe class NativeUtf16CString :
     public static bool operator !=(ReadOnlySpan<char> left, NativeUtf16CString? right) => !(right == left);
 
     /// <summary>
-    /// Determines whether a <see cref="NativeUtf16CString"/> and a nullable managed <see cref="string"/> have the same value (<see langword="null"/> matches <see langword="null"/>).
+    /// Determines whether a <see cref="NativeUtf16CString"/> and a nullable managed <see cref="string"/> have the same value (<see langword="null"/> matches <see langword="null"/>; non-null requires <paramref name="left"/> to be undisposed).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator ==(NativeUtf16CString? left, string? right) => left is null ? right is null : right is not null && left == right.AsSpan();
@@ -638,7 +638,7 @@ public sealed unsafe class NativeUtf16CString :
     public static bool operator !=(NativeUtf16CString? left, string? right) => !(left == right);
 
     /// <summary>
-    /// Determines whether a nullable managed <see cref="string"/> and a <see cref="NativeUtf16CString"/> have the same value.
+    /// Determines whether a nullable managed <see cref="string"/> and a <see cref="NativeUtf16CString"/> have the same value (<see langword="null"/> matches <see langword="null"/>; non-null requires <paramref name="right"/> to be undisposed).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator ==(string? left, NativeUtf16CString? right) => right == left;

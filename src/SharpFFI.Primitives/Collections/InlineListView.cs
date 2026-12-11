@@ -221,7 +221,7 @@ public readonly ref struct InlineListView<TItem>
 #pragma warning restore CS0809
 
     /// <summary>
-    /// Returns a diagnostic string formatted as <c>InlineListView&lt;TItem&gt;[Count/Capacity]</c> (allocates).
+    /// Returns a diagnostic string formatted as <c>InlineListView&lt;TItem&gt;[Count/Capacity]</c>, or <c>InlineListView&lt;TItem&gt;[default]</c> when <see cref="IsDefault"/> is <see langword="true"/> (allocates).
     /// </summary>
     /// <returns>A diagnostic string representation of this view.</returns>
     public override string ToString() => IsDefault ? $"InlineListView<{typeof(TItem).Name}>[default]" : $"InlineListView<{typeof(TItem).Name}>[{_count}/{_items.Length}]";

@@ -25,7 +25,7 @@ public enum DefaultHandleCtor
 /// Generates a strongly-typed opaque handle struct backed by <see cref="nint"/>.
 /// </summary>
 /// <remarks>
-/// Generated binary layout: <c>[StructLayout(LayoutKind.Sequential)]</c>, <c>sizeof == sizeof(nint)</c> (<c>8</c> bytes on 64-bit, <c>4</c> bytes on 32-bit), single field <c>[0..sizeof(nint)): nint Value</c> (blittable, C ABI equivalent: <c>void*</c> / <c>intptr_t</c>).
+/// Generated binary layout: <c>[StructLayout(LayoutKind.Sequential)]</c>, <c>sizeof == sizeof(nint)</c> (<c>8</c> bytes on 64-bit, <c>4</c> bytes on 32-bit), single field <c>[0..sizeof(nint)): nint Value</c> (blittable when not a <see langword="ref struct"/>, C ABI equivalent: <c>void*</c> / <c>intptr_t</c>).
 /// </remarks>
 [Conditional("SHARPFFI_COMPILE_TIME")]
 [AttributeUsage(AttributeTargets.Struct)]
@@ -42,7 +42,7 @@ public sealed class HandleAttribute : TypeGeneratorAttribute
 /// </summary>
 /// <typeparam name="T">The underlying unmanaged integer type (<see cref="nint"/>, <see cref="nuint"/>, <see cref="byte"/>, <see cref="sbyte"/>, <see cref="short"/>, <see cref="ushort"/>, <see cref="int"/>, <see cref="uint"/>, <see cref="long"/>, or <see cref="ulong"/>).</typeparam>
 /// <remarks>
-/// Generated binary layout: <c>[StructLayout(LayoutKind.Sequential)]</c>, <c>sizeof == sizeof(T)</c>, <c>alignof == alignof(T)</c>, single field <c>[0..sizeof(T)): T Value</c> (blittable).
+/// Generated binary layout: <c>[StructLayout(LayoutKind.Sequential)]</c>, <c>sizeof == sizeof(T)</c>, <c>alignof == alignof(T)</c>, single field <c>[0..sizeof(T)): T Value</c> (blittable when not a <see langword="ref struct"/>).
 /// </remarks>
 [Conditional("SHARPFFI_COMPILE_TIME")]
 [AttributeUsage(AttributeTargets.Struct)]

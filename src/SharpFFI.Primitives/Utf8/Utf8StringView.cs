@@ -316,9 +316,9 @@ public readonly unsafe ref struct Utf8StringView :
     public int CompareTo(ReadOnlyUtf8StringView other) => Span.SequenceCompareTo(other.Span);
 
     /// <summary>
-    /// Copies the UTF-8 bytes in this view into a new managed <see cref="Utf8String"/>.
+    /// Copies the UTF-8 bytes in this view (truncating at the first embedded null byte, if any) into a new managed <see cref="Utf8String"/>.
     /// </summary>
-    /// <returns>A managed <see cref="Utf8String"/> containing a null-terminated copy of this view.</returns>
+    /// <returns>A managed <see cref="Utf8String"/> containing a null-terminated copy of this view, or <see cref="Utf8String.Empty"/> if empty or starting with a null byte.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Utf8String ToUtf8String() => Utf8String.FromUtf8Span(Span);
 

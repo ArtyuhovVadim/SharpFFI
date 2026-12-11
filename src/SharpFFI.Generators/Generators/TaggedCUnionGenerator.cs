@@ -960,10 +960,16 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
         };
 
         var escapedTagShort = SymbolExtensions.EscapeXml(context.TagTypeShortName);
-        var variantsList = string.Join(", ", context.Variants.Select(static v => $"<c>{SymbolExtensions.EscapeXml(v.RawName)}</c>"));
-        var layoutDetails = context.Layout == TaggedCUnionLayoutType.Overlay
-            ? $"overlaid at offset <c>0</c>: <c>{escapedTagShort} {context.TypeFieldRawName}</c> + {variantsList}"
-            : $"<c>{escapedTagShort} {context.TypeFieldRawName}</c> followed by overlaid payload: {variantsList}";
+        var nonEmptyList = string.Join(", ", context.Variants.Where(static v => !v.IsEmpty).Select(static v => $"<c>{SymbolExtensions.EscapeXml(v.RawName)}</c>"));
+        var emptyList = string.Join(", ", context.Variants.Where(static v => v.IsEmpty).Select(static v => $"<c>{SymbolExtensions.EscapeXml(v.RawName)}</c>"));
+        var emptySuffix = string.IsNullOrEmpty(emptyList) ? string.Empty : $"; tag-only variants (0 B payload): {emptyList}";
+        var layoutDetails = (context.Layout == TaggedCUnionLayoutType.Overlay, string.IsNullOrEmpty(nonEmptyList)) switch
+        {
+            (true, true) => $"single discriminator field at offset <c>0</c>: <c>{escapedTagShort} {context.TypeFieldRawName}</c>{emptySuffix}",
+            (true, false) => $"overlaid at offset <c>0</c>: <c>{escapedTagShort} {context.TypeFieldRawName}</c> + {nonEmptyList}{emptySuffix}",
+            (false, true) => $"single discriminator field <c>{escapedTagShort} {context.TypeFieldRawName}</c>{emptySuffix}",
+            (false, false) => $"<c>{escapedTagShort} {context.TypeFieldRawName}</c> followed by overlaid payload: {nonEmptyList}{emptySuffix}"
+        };
 
         return $"""
             /// <remarks>

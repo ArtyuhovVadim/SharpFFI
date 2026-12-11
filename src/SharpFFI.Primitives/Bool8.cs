@@ -13,7 +13,7 @@ namespace SharpFFI.Primitives;
 /// <remarks>
 /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable):</b>
 /// <c>sizeof == 1</c>, <c>alignof == 1</c>, single field <c>[0..1): byte _value</c> (C / C++ ABI equivalent: C99 <c>_Bool</c>, C++ <c>bool</c>, <c>uint8_t</c>).
-/// Constructors normalize non-zero inputs to <c>1</c>; use <see cref="FromRaw(byte)"/> or <see cref="RawValue"/> to create or inspect unnormalized native bytes, <see cref="Value"/> for the logical <see cref="bool"/>, and <c>(byte)</c> for canonical <c>0</c> or <c>1</c>.
+/// Constructors normalize non-zero inputs to <c>1</c>; use <see cref="FromRaw(byte)"/> / <see cref="FromRaw(sbyte)"/> or <see cref="RawValue"/> to create or inspect unnormalized native bytes, <see cref="Value"/> for the logical <see cref="bool"/>, and <c>(byte)</c> / <c>(sbyte)</c> for canonical <c>0</c> or <c>1</c>.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [StructLayout(LayoutKind.Sequential)]
