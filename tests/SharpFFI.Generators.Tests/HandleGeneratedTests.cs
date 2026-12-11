@@ -38,6 +38,9 @@ public readonly struct ShaderTag;
 [Handle<uint>(Ctor = DefaultHandleCtor.Public)]
 public readonly partial struct TaggedResource<TTag>;
 
+[Handle(Ctor = DefaultHandleCtor.Public)]
+public readonly partial struct Handle;
+
 internal static partial class NativeGraphicsApi
 {
     internal partial struct Pipelines
@@ -75,9 +78,14 @@ public class HandleGeneratedTests
         Assert.True(WindowHandle.Null.IsNull);
         var hwnd = new WindowHandle(0x123ABC);
         Assert.False(hwnd.IsNull);
-        Assert.Equal((nint)0x123ABC, hwnd.Handle);
-        nint rawHwnd = hwnd;
+        Assert.Equal((nint)0x123ABC, hwnd.Value);
+        var rawHwnd = (nint)hwnd;
         Assert.Equal((nint)0x123ABC, rawHwnd);
+
+        // Struct literally named "Handle" compiles cleanly without CS0542 member name collision
+        var namedHandle = new Handle(0x777);
+        Assert.Equal((nint)0x777, namedHandle.Value);
+        Assert.Equal((nint)0x777, (nint)namedHandle);
 
         // DefaultHandleCtor.None generates no public/instance single-arg constructor
         Assert.Empty(typeof(DefaultOpaqueHandle).GetConstructors(
@@ -85,10 +93,12 @@ public class HandleGeneratedTests
             System.Reflection.BindingFlags.NonPublic |
             System.Reflection.BindingFlags.Instance));
 
-        // No explicit operator is generated
-        Assert.DoesNotContain(
-            typeof(GlTexture).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static),
-            static m => m.Name == "op_Explicit");
+        // No implicit operator is generated; only explicit GlTexture -> uint is generated
+        var publicStaticMethods = typeof(GlTexture).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+        Assert.DoesNotContain(publicStaticMethods, static m => m.Name == "op_Implicit");
+        var explicitOp = Assert.Single(publicStaticMethods, static m => m.Name == "op_Explicit");
+        Assert.Equal(typeof(uint), explicitOp.ReturnType);
+        Assert.Equal(typeof(GlTexture), Assert.Single(explicitOp.GetParameters()).ParameterType);
     }
 
     [Fact]
@@ -216,7 +226,7 @@ public class HandleGeneratedTests
 
             InlineList<Ptr<WindowHandle>, InlineBuffer4<Ptr<WindowHandle>>> table = new([windowsOut, windowsOut + 1]);
             Assert.Equal(2, table.Count);
-            Assert.Equal((nint)0x200, table[1].AsRef().Handle);
+            Assert.Equal((nint)0x200, table[1].AsRef().Value);
         }
     }
 }

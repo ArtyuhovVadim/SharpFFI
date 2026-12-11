@@ -267,12 +267,12 @@ public class HandleAnalyzerTests
 
             /// <remarks>
             /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable):</b>
-            /// <c>sizeof == sizeof(uint)</c>, <c>alignof == alignof(uint)</c>, single field <c>[0..sizeof(uint)): uint Handle</c>.
+            /// <c>sizeof == sizeof(uint)</c>, <c>alignof == alignof(uint)</c>, single field <c>[0..sizeof(uint)): uint Value</c>.
             /// </remarks>
             [DebuggerDisplay("{ToString(),raw}")]
             [StructLayout(LayoutKind.Sequential)]
             [SkipLocalsInit]
-            readonly partial struct GlTexture :
+            public readonly partial struct GlTexture :
                 IEquatable<GlTexture>,
                 IComparable<GlTexture>,
                 IComparable,
@@ -280,21 +280,29 @@ public class HandleAnalyzerTests
                 ISpanFormattable,
                 IUtf8SpanFormattable
             {
-                public readonly uint Handle;
+                public readonly uint Value;
 
                 public static GlTexture Null => default;
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public GlTexture(uint handle) => Handle = handle;
+                public GlTexture(uint value) => Value = value;
 
                 public bool IsNull
                 {
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    get => Handle == default;
+                    get => Value == default;
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public bool Equals(GlTexture other) => Handle == other.Handle;
+                public override bool Equals(object? obj) => obj is GlTexture other && Equals(other);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public override int GetHashCode() => Value.GetHashCode();
+
+                public override string ToString() => $"GlTexture({Value})";
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public bool Equals(GlTexture other) => Value == other.Value;
             """.Replace("\r\n", "\n"), generated);
 
         var inheritDocSource = """
