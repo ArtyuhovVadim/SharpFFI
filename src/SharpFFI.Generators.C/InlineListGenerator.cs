@@ -183,6 +183,20 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
                     get => ref _inner[index];
                 }
 
+                [UnscopedRef]
+                public readonly ref readonly {{elementType}} this[Index index]
+                {
+                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                    get => ref _inner[index];
+                }
+
+                [UnscopedRef]
+                public readonly ReadOnlySpan<{{elementType}}> this[Range range]
+                {
+                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                    get => _inner[range];
+                }
+
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 static int IInlineList<{{name}}, {{elementType}}>.GetCount(in {{name}} self) => self._inner.Count;
 
@@ -270,15 +284,23 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public Span<{{elementType}}> AsSpan(int start) => _inner.AsSpan(start);
+
+                [UnscopedRef]
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public Span<{{elementType}}> AsSpan(int start, int length) => _inner.AsSpan(start, length);
+
+                [UnscopedRef]
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public readonly ReadOnlySpan<{{elementType}}> AsReadOnlySpan() => _inner.AsReadOnlySpan();
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly ReadOnlySpan<{{elementType}}> Slice(int start) => _inner.Slice(start);
+                public readonly ReadOnlySpan<{{elementType}}> AsReadOnlySpan(int start) => _inner.AsReadOnlySpan(start);
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public readonly ReadOnlySpan<{{elementType}}> Slice(int start, int length) => _inner.Slice(start, length);
+                public readonly ReadOnlySpan<{{elementType}}> AsReadOnlySpan(int start, int length) => _inner.AsReadOnlySpan(start, length);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public readonly void CopyTo(scoped Span<{{elementType}}> destination) => _inner.CopyTo(destination);

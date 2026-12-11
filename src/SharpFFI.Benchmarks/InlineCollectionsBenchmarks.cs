@@ -271,7 +271,7 @@ public class InlineCollectionsBenchmarks
     public int InsertMid_OverlapInsideTail_Odd13_InlineList()
     {
         // Case 1: items [12..25) lies inside shifted active tail [7..29) (offset = 5 >= 0, 5+13 <= 22)
-        _workList29.Insert(7, _workList29.Slice(12, 13));
+        _workList29.Insert(7, _workList29.AsReadOnlySpan(12, 13));
         int result = _workList29[7] + _workList29.Count;
         _workList29.Pop(13);
         return result;
@@ -281,7 +281,7 @@ public class InlineCollectionsBenchmarks
     public int InsertMid_OverlapStraddleIndex_Odd13_InlineList()
     {
         // Case 2: items [5..18) starts before index 11 and straddles into shifted tail (offset = -6 < 0)
-        _workList29.Insert(11, _workList29.Slice(5, 13));
+        _workList29.Insert(11, _workList29.AsReadOnlySpan(5, 13));
         int result = _workList29[11] + _workList29.Count;
         _workList29.Pop(13);
         return result;

@@ -62,6 +62,9 @@ public static unsafe class InlineListTests
         Assert.Equal(22, list[1]);
         list.PeekMut(1) = 20;
         Assert.Equal([20, 30], list[1..3].ToArray());
+        Assert.Equal([20, 30], list.AsReadOnlySpan(1).ToArray());
+        Assert.Equal([20, 30], list.AsReadOnlySpan(1, 2).ToArray());
+        Assert.Equal(30, list[^1]);
 
         list.GetMutRef(1) = 25;
         Assert.Equal(25, list[1]);
@@ -117,17 +120,17 @@ public static unsafe class InlineListTests
 
         // 2. Overlapping span Insert: source completely before index (offset + len <= index)
         list = new([1, 2, 3, 4]);
-        list.Insert(3, list.Slice(0, 2));
+        list.Insert(3, list.AsReadOnlySpan(0, 2));
         Assert.Equal([1, 2, 3, 1, 2, 4], list.AsReadOnlySpan().ToArray());
 
         // 3. Overlapping span Insert: source completely at/after index (offset >= index)
         list = new([1, 2, 3, 4]);
-        list.Insert(1, list.Slice(1, 2));
+        list.Insert(1, list.AsReadOnlySpan(1, 2));
         Assert.Equal([1, 2, 3, 2, 3, 4], list.AsReadOnlySpan().ToArray());
 
         // 4. Overlapping span Insert: source straddles index (offset < index < offset + len)
         list = new([10, 20, 30, 40]);
-        list.Insert(2, list.Slice(1, 2));
+        list.Insert(2, list.AsReadOnlySpan(1, 2));
         Assert.Equal([10, 20, 20, 30, 30, 40], list.AsReadOnlySpan().ToArray());
 
         // 5. Tail overlap directly on InlineList (previously bugged: items sits in [Count .. Count + len))

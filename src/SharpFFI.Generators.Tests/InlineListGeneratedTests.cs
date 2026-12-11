@@ -47,15 +47,17 @@ public class InlineListGeneratedTests
         Assert.Equal([30, 10, 20, 30], list.ToArray());
 
         // Bug fix 2: Self-overlapping slice Insert(int, ReadOnlySpan<T>)
-        list.Insert(1, list.Slice(1, 2));
+        list.Insert(1, list.AsReadOnlySpan(1, 2));
         Assert.Equal([30, 10, 20, 10, 20, 30], list.ToArray());
 
-        // Peek / PeekMut / TryPeek / GetMutRef / ^index / Range a..b
+        // Peek / PeekMut / TryPeek / GetMutRef / ^index / Range a..b / AsSpan(start, length)
         Assert.Equal(30, list.Peek());
         Assert.Equal(20, list.Peek(1));
         list.PeekMut() = 99;
         Assert.Equal(99, list[^1]);
         Assert.Equal([10, 20, 10], list[1..4].ToArray());
+        Assert.Equal([20, 99], list.AsReadOnlySpan(4).ToArray());
+        Assert.Equal([10, 20], list.AsSpan(1, 2).ToArray());
 
         list.GetMutRef(0) = 77;
         Assert.Equal(77, list[0]);

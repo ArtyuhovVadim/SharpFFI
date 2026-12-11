@@ -207,7 +207,7 @@ public class GeneratedTypesAndHandlesBenchmarks
     [Benchmark]
     public int GenList64_InsertMid_OverlapStraddle_Odd13()
     {
-        _workGenIntList29.Insert(11, _workGenIntList29.Slice(5, 13));
+        _workGenIntList29.Insert(11, _workGenIntList29.AsReadOnlySpan(5, 13));
         int res = _workGenIntList29[11] + _workGenIntList29.Count;
         _workGenIntList29.Pop(13);
         return res;

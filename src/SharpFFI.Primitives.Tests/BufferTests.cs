@@ -20,7 +20,7 @@ public static partial class BufferTests
     [Fact]
     public static unsafe void ScopedBuffer_StackAndNativeFallbackPaths_PreserveDataAndAllocateZeroGcBytes()
     {
-        // Empty / zero-length cases
+        // Empty / zero-length cases + custom fixed pinning returning null on empty
         using var emptyDefault = ScopedBuffer<int>.Empty;
         Assert.Equal(0, emptyDefault.Length);
         Assert.Equal((nuint)0, emptyDefault.ByteLength);
@@ -29,10 +29,18 @@ public static partial class BufferTests
         Assert.False(emptyDefault.IsHeapAllocated);
         Assert.True(emptyDefault.AsSpan().IsEmpty);
         Assert.True(emptyDefault.AsReadOnlySpan().IsEmpty);
+        fixed (int* pEmpty = emptyDefault)
+        {
+            Assert.True(pEmpty == null);
+        }
 
         using var zeroCreated = ScopedBuffer.Create(0, stackalloc int[4]);
         Assert.True(zeroCreated.IsEmpty);
         Assert.False(zeroCreated.IsHeapAllocated);
+        fixed (int* pZero = zeroCreated)
+        {
+            Assert.True(pZero == null);
+        }
 
         using var emptyFromSpan = ScopedBuffer.FromSpan(ReadOnlySpan<int>.Empty, stackalloc int[4]);
         Assert.True(emptyFromSpan.IsEmpty);
@@ -61,11 +69,11 @@ public static partial class BufferTests
             Assert.Equal([7, 42, 100, 100], stackBuf.AsReadOnlySpan().ToArray());
             Assert.Equal([7, 42, 100, 100], stackBuf.ToArray());
             Assert.Equal([42, 100], stackBuf.AsReadOnlySpan(1, 2).ToArray());
-            Assert.Equal([42, 100], stackBuf.Slice(1, 2).ToArray());
             Assert.Equal([42, 100], stackBuf[1..3].ToArray());
             Assert.Equal([100, 100], stackBuf.AsReadOnlySpan(2).ToArray());
             Assert.Equal([100, 100], stackBuf.AsSpan(2).ToArray());
-            Assert.Equal([100, 100], stackBuf.Slice(2).ToArray());
+            Assert.Equal([100, 100], stackBuf[2..].ToArray());
+            Assert.Equal(100, stackBuf[^1]);
 
             Span<int> copyDst = stackalloc int[4];
             Assert.False(stackBuf.TryCopyTo(copyDst[..2]));
@@ -87,14 +95,16 @@ public static partial class BufferTests
 
             var sum = 0;
             foreach (var item in stackBuf)
+            {
                 sum += item;
+            }
             Assert.Equal(7 + 42 + 100 + 100, sum);
 
-            // Implicit conversions & custom fixed pinning
-            Ptr<int> mutPtr = stackBuf;
-            ReadOnlyPtr<int> roPtr = stackBuf;
-            Span<int> mutSpan = stackBuf;
-            ReadOnlySpan<int> roSpan = stackBuf;
+            // Explicit projections & custom fixed pinning
+            Ptr<int> mutPtr = stackBuf.Pointer;
+            ReadOnlyPtr<int> roPtr = stackBuf.Pointer;
+            Span<int> mutSpan = stackBuf.AsSpan();
+            ReadOnlySpan<int> roSpan = stackBuf.AsReadOnlySpan();
             Assert.Equal(42, mutPtr[1]);
             Assert.Equal(42, roPtr[1]);
             Assert.Equal(4, mutSpan.Length);
@@ -189,33 +199,55 @@ public static partial class BufferTests
             Assert.False(empty.IsDisposed);
             Assert.True(empty.Pointer.IsNull);
             Assert.True(empty.AsSpan().IsEmpty);
+            fixed (int* pEmptyNative = empty)
+            {
+                Assert.True(pEmptyNative == null);
+            }
+
             empty.Clear(); // safe no-op on null
 
-            empty.Resize(4, zeroNewElements: true);
+            empty.Resize(4, clear: true);
             Assert.Equal(4, empty.Length);
             Assert.False(empty.Pointer.IsNull);
             Assert.Equal([0, 0, 0, 0], empty.AsReadOnlySpan().ToArray());
         }
 
+        // Default uninitialized allocation + explicit Fill
+        using (var uninit = NativeBuffer.Allocate<int>(8))
+        {
+            Assert.Equal(8, uninit.Length);
+            uninit.Fill(33);
+            Assert.Equal([33, 33, 33, 33, 33, 33, 33, 33], uninit.ToArray());
+            uninit.Resize(12); // default clear: false preserves prefix
+            for (var i = 0; i < 8; i++)
+                Assert.Equal(33, uninit[i]);
+        }
+
         // Hardware alignments (including < sizeof(nint) normalization for POSIX posix_memalign safety, up to 256 B)
         foreach (nuint requestedAlignment in new nuint[] { 2, 4, 8, 16, 32, 64, 128, 256 })
         {
-            using var aligned = NativeBuffer.Allocate<long>(12, alignment: requestedAlignment, zeroed: true);
+            using var aligned = NativeBuffer.Allocate<long>(12, clear: true, alignment: requestedAlignment);
             Assert.True(aligned.Alignment >= requestedAlignment);
             Assert.Equal((nuint)0, (nuint)aligned.Pointer % aligned.Alignment);
             Assert.All(aligned.AsReadOnlySpan().ToArray(), static v => Assert.Equal(0L, v));
 
             for (var i = 0; i < aligned.Length; i++)
+            {
                 aligned[i] = i + 100L;
+            }
 
             // Grow preserving data, alignment, and zeroing tail
-            aligned.Resize(28, zeroNewElements: true);
+            aligned.Resize(28, clear: true);
             Assert.Equal(28, aligned.Length);
             Assert.Equal((nuint)0, (nuint)aligned.Pointer % aligned.Alignment);
             for (var i = 0; i < 12; i++)
+            {
                 Assert.Equal(i + 100L, aligned[i]);
+            }
             for (var i = 12; i < 28; i++)
+            {
                 Assert.Equal(0L, aligned[i]);
+            }
 
             // Shrink preserving prefix and alignment
             aligned.Resize(6);
@@ -229,7 +261,7 @@ public static partial class BufferTests
             Assert.True(aligned.IsEmpty);
             Assert.True(aligned.Pointer.IsNull);
 
-            aligned.Resize(5, zeroNewElements: true);
+            aligned.Resize(5, clear: true);
             Assert.Equal(5, aligned.Length);
             Assert.Equal((nuint)0, (nuint)aligned.Pointer % aligned.Alignment);
             Assert.Equal([0L, 0L, 0L, 0L, 0L], aligned.AsReadOnlySpan().ToArray());
@@ -242,11 +274,11 @@ public static partial class BufferTests
             Assert.Equal((nuint)64, native.Alignment);
             Assert.Equal([11, 22, 33, 44, 55], native.ToArray());
             Assert.Equal([22, 33], native.AsReadOnlySpan(1, 2).ToArray());
-            Assert.Equal([22, 33], native.Slice(1, 2).ToArray());
             Assert.Equal([22, 33, 44], native[1..4].ToArray());
             Assert.Equal([44, 55], native.AsReadOnlySpan(3).ToArray());
             Assert.Equal([44, 55], native.AsSpan(3).ToArray());
-            Assert.Equal([44, 55], native.Slice(3).ToArray());
+            Assert.Equal([44, 55], native[3..].ToArray());
+            Assert.Equal(55, native[^1]);
 
             Span<int> nativeCopy = stackalloc int[5];
             Assert.False(native.TryCopyTo(nativeCopy[..3]));
@@ -295,10 +327,142 @@ public static partial class BufferTests
         disposable.Dispose(); // safe second call
         Assert.Throws<ObjectDisposedException>(() => disposable.Resize(8));
 
+        Assert.Equal([1, 2, 3, 4], EphemeralToArrayWithLastUse());
         AllocateUnreferencedForFinalizer();
         GC.Collect();
         GC.WaitForPendingFinalizers();
     }
+
+    [Fact]
+    public static void BufferUtf8AndUtf16Extensions_ProjectFullLengthSlicedAndNullTerminatedViews()
+    {
+        // ScopedBuffer<byte> UTF-8 projections
+        using (var scopedUtf8 = ScopedBuffer.FromSpan("sharp\0garbage"u8, stackalloc byte[16]))
+        {
+            Assert.Equal("sharp\0garbage", scopedUtf8.AsReadOnlyUtf8View().ToString());
+            Assert.Equal("sharp", scopedUtf8.AsNullTerminatedUtf8View().ToString());
+            Assert.Equal("sha", scopedUtf8.AsReadOnlyUtf8View(3).ToString());
+
+            scopedUtf8.AsUtf8View(5)[0] = (byte)'S';
+            Assert.Equal("Sharp", scopedUtf8.AsNullTerminatedUtf8View().ToString());
+            Assert.Equal("Sharp", scopedUtf8.AsUtf8View(5).ToString());
+
+            var exNeg = false;
+            try
+            {
+                _ = scopedUtf8.AsReadOnlyUtf8View(-1);
+            }
+            catch (ArgumentOutOfRangeException ex)
+            {
+                exNeg = ex.ParamName == "length";
+            }
+            Assert.True(exNeg);
+
+            var exOver = false;
+            try
+            {
+                _ = scopedUtf8.AsUtf8View(scopedUtf8.Length + 1);
+            }
+            catch (ArgumentOutOfRangeException ex)
+            {
+                exOver = ex.ParamName == "length";
+            }
+            Assert.True(exOver);
+        }
+
+        using (var scopedNoNull8 = ScopedBuffer.FromSpan("exact8"u8, stackalloc byte[8]))
+        {
+            Assert.Equal("exact8", scopedNoNull8.AsNullTerminatedUtf8View().ToString());
+        }
+
+        // NativeBuffer<byte> UTF-8 projections
+        NativeBuffer<byte>? nullNative8 = null;
+        Assert.Throws<ArgumentNullException>(() => _ = nullNative8!.AsUtf8View());
+        Assert.Throws<ArgumentNullException>(() => _ = nullNative8!.AsUtf8View(0));
+        Assert.Throws<ArgumentNullException>(() => _ = nullNative8!.AsReadOnlyUtf8View());
+        Assert.Throws<ArgumentNullException>(() => _ = nullNative8!.AsReadOnlyUtf8View(0));
+        Assert.Throws<ArgumentNullException>(() => _ = nullNative8!.AsNullTerminatedUtf8View());
+
+        using (var nativeUtf8 = NativeBuffer.FromSpan("ffi_core\0tail"u8))
+        {
+            Assert.Equal("ffi_core\0tail", nativeUtf8.AsReadOnlyUtf8View().ToString());
+            Assert.Equal("ffi_core\0tail", nativeUtf8.AsUtf8View().ToString());
+            Assert.Equal("ffi_core", nativeUtf8.AsNullTerminatedUtf8View().ToString());
+            Assert.Equal("ffi", nativeUtf8.AsReadOnlyUtf8View(3).ToString());
+
+            nativeUtf8.AsUtf8View(8)[0] = (byte)'F';
+            Assert.Equal("Ffi_core", nativeUtf8.AsNullTerminatedUtf8View().ToString());
+
+            var ex1 = Assert.Throws<ArgumentOutOfRangeException>(() => _ = nativeUtf8.AsUtf8View(-1));
+            Assert.Equal("length", ex1.ParamName);
+            var ex2 = Assert.Throws<ArgumentOutOfRangeException>(() => _ = nativeUtf8.AsReadOnlyUtf8View(nativeUtf8.Length + 1));
+            Assert.Equal("length", ex2.ParamName);
+        }
+
+        using (var nativeNoNull8 = NativeBuffer.FromSpan("unterminated"u8))
+        {
+            Assert.Equal("unterminated", nativeNoNull8.AsNullTerminatedUtf8View().ToString());
+        }
+
+        // ScopedBuffer<char> UTF-16 projections
+        using (var scopedUtf16 = ScopedBuffer.FromSpan("wide\0junk", stackalloc char[16]))
+        {
+            Assert.Equal("wide\0junk", scopedUtf16.AsReadOnlyUtf16View().ToString());
+            Assert.Equal("wide", scopedUtf16.AsNullTerminatedUtf16View().ToString());
+            Assert.Equal("wi", scopedUtf16.AsReadOnlyUtf16View(2).ToString());
+
+            scopedUtf16.AsUtf16View(4)[0] = 'W';
+            Assert.Equal("Wide", scopedUtf16.AsNullTerminatedUtf16View().ToString());
+
+            var exOver16 = false;
+            try
+            {
+                _ = scopedUtf16.AsReadOnlyUtf16View(scopedUtf16.Length + 1);
+            }
+            catch (ArgumentOutOfRangeException ex)
+            {
+                exOver16 = ex.ParamName == "length";
+            }
+            Assert.True(exOver16);
+        }
+
+        using (var scopedNoNull16 = ScopedBuffer.FromSpan("full16", stackalloc char[8]))
+        {
+            Assert.Equal("full16", scopedNoNull16.AsNullTerminatedUtf16View().ToString());
+        }
+
+        // NativeBuffer<char> UTF-16 projections
+        NativeBuffer<char>? nullNative16 = null;
+        Assert.Throws<ArgumentNullException>(() => _ = nullNative16!.AsUtf16View());
+        Assert.Throws<ArgumentNullException>(() => _ = nullNative16!.AsUtf16View(0));
+        Assert.Throws<ArgumentNullException>(() => _ = nullNative16!.AsReadOnlyUtf16View());
+        Assert.Throws<ArgumentNullException>(() => _ = nullNative16!.AsReadOnlyUtf16View(0));
+        Assert.Throws<ArgumentNullException>(() => _ = nullNative16!.AsNullTerminatedUtf16View());
+
+        using (var nativeUtf16 = NativeBuffer.FromSpan<char>("win32\0garbage"))
+        {
+            Assert.Equal("win32\0garbage", nativeUtf16.AsReadOnlyUtf16View().ToString());
+            Assert.Equal("win32\0garbage", nativeUtf16.AsUtf16View().ToString());
+            Assert.Equal("win32", nativeUtf16.AsNullTerminatedUtf16View().ToString());
+            Assert.Equal("win", nativeUtf16.AsReadOnlyUtf16View(3).ToString());
+
+            nativeUtf16.AsUtf16View(5)[0] = 'W';
+            Assert.Equal("Win32", nativeUtf16.AsNullTerminatedUtf16View().ToString());
+
+            var ex3 = Assert.Throws<ArgumentOutOfRangeException>(() => _ = nativeUtf16.AsUtf16View(-1));
+            Assert.Equal("length", ex3.ParamName);
+            var ex4 = Assert.Throws<ArgumentOutOfRangeException>(() => _ = nativeUtf16.AsReadOnlyUtf16View(nativeUtf16.Length + 1));
+            Assert.Equal("length", ex4.ParamName);
+        }
+
+        using (var nativeNoNull16 = NativeBuffer.FromSpan<char>("raw_wide"))
+        {
+            Assert.Equal("raw_wide", nativeNoNull16.AsNullTerminatedUtf16View().ToString());
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int[] EphemeralToArrayWithLastUse() => NativeBuffer.FromSpan<int>([1, 2, 3, 4]).ToArray();
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void AllocateUnreferencedForFinalizer()

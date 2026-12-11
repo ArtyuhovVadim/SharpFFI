@@ -75,7 +75,9 @@ public static unsafe class NativeBufferMarshaller<T> where T : unmanaged
         /// <param name="unmanaged">The unmanaged element pointer.</param>
         /// <returns>Never returns; always throws <see cref="NotSupportedException"/>.</returns>
         /// <exception cref="NotSupportedException">Always thrown because the length and ownership of <paramref name="unmanaged"/> are unknown.</exception>
-        public static NativeBuffer<T>? ConvertToManaged(T* unmanaged) =>
+        public static NativeBuffer<T>? ConvertToManaged(T* unmanaged)
+        {
             throw new NotSupportedException("Marshalling an unmanaged element pointer into NativeBuffer<T> is not supported because the buffer length and ownership are unknown; use Ptr<T> or ReadOnlyPtr<T> instead.");
+        }
     }
 }

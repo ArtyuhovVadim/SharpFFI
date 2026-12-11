@@ -19,7 +19,7 @@ namespace SharpFFI.Primitives.Collections;
 /// </para>
 /// <para>
 /// Pass by <c>in</c> or <c>ref</c> on hot paths (or project via <see cref="AsView"/>) to avoid copying the inline buffer.
-/// <c>this[int]</c> returns <c>ref readonly</c>; use <see cref="GetMutRef"/> or <see cref="AsSpan"/> for in-place element mutation.
+/// <c>this[int]</c> returns <c>ref readonly</c>; use <see cref="GetMutRef"/> or <see cref="AsSpan()"/> for in-place element mutation.
 /// </para>
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
@@ -130,7 +130,7 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     /// <param name="index">The zero-based index of the element to retrieve.</param>
     /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> is outside <c>[0..Count)</c>.</exception>
     /// <remarks>
-    /// Complexity: <c>O(1)</c>. Supports <c>^index</c> syntax; use <see cref="GetMutRef"/> to mutate an element in place.
+    /// Complexity: <c>O(1)</c>. Use <see cref="GetMutRef"/> to mutate an element in place.
     /// </remarks>
     [UnscopedRef]
     public readonly ref readonly TItem this[int index]
@@ -141,6 +141,38 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
             var count = GetValidatedCount();
             EnsureElementIndex(index, count);
             return ref TBuffer.GetReadOnlyItemRef(in _buffer, index);
+        }
+    }
+
+    /// <summary>
+    /// Gets a read-only reference to the element at <paramref name="index"/>.
+    /// </summary>
+    /// <param name="index">The element index from the start or end of the list.</param>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="index"/> resolves outside <c>[0..Count)</c>.</exception>
+    [UnscopedRef]
+    public readonly ref readonly TItem this[Index index]
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get
+        {
+            var count = GetValidatedCount();
+            return ref TBuffer.GetReadOnlyItemRef(in _buffer, index.GetCheckedOffset(count));
+        }
+    }
+
+    /// <summary>
+    /// Returns a read-only span over the specified <paramref name="range"/> of active elements.
+    /// </summary>
+    /// <param name="range">The sub-range of active elements.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="range"/> resolves outside <c>[0..Count]</c>.</exception>
+    [UnscopedRef]
+    public readonly ReadOnlySpan<TItem> this[Range range]
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get
+        {
+            var (offset, length) = range.GetOffsetAndLength(GetValidatedCount());
+            return TBuffer.AsReadOnlySpan(in _buffer, offset, length);
         }
     }
 
@@ -167,13 +199,6 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     private static void EnsureInsertionIndex(int index, int count)
     {
         if ((uint)index > (uint)count)
-            ThrowIndexOutOfRange();
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void EnsureStartIndex(int start, int count)
-    {
-        if ((uint)start > (uint)count)
             ThrowIndexOutOfRange();
     }
 
@@ -667,45 +692,54 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     public Span<TItem> AsSpan() => TBuffer.AsSpan(ref _buffer, GetValidatedCount());
 
     /// <summary>
+    /// Returns a mutable span over active elements starting at <paramref name="start"/> (<c>[start..Count)</c>).
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <returns>A mutable span over <c>[start..Count)</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="start"/> is outside <c>[0..Count]</c>.</exception>
+    [UnscopedRef]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Span<TItem> AsSpan(int start) => AsSpan()[start..];
+
+    /// <summary>
+    /// Returns a mutable span of <paramref name="length"/> active elements starting at <paramref name="start"/>.
+    /// </summary>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <param name="length">The number of elements in the span.</param>
+    /// <returns>A mutable span over <c>[start .. start + length)</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The range exceeds <c>[0..Count]</c>.</exception>
+    [UnscopedRef]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Span<TItem> AsSpan(int start, int length) => AsSpan().Slice(start, length);
+
+    /// <summary>
     /// Returns a read-only span over the active elements (<c>[0..Count)</c>).
     /// </summary>
     /// <returns>A read-only span over the active elements.</returns>
-    /// <remarks>Prefer over <c>list[..]</c> (skips bounds checking).</remarks>
     [UnscopedRef]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly ReadOnlySpan<TItem> AsReadOnlySpan() => TBuffer.AsReadOnlySpan(in _buffer, GetValidatedCount());
 
     /// <summary>
-    /// Returns a read-only span over <c>[start..Count)</c>.
+    /// Returns a read-only span over active elements starting at <paramref name="start"/> (<c>[start..Count)</c>).
     /// </summary>
-    /// <param name="start">The zero-based start index.</param>
-    /// <returns>A read-only span over the requested slice.</returns>
-    /// <exception cref="IndexOutOfRangeException"><paramref name="start"/> is outside <c>[0..Count]</c>.</exception>
-    /// <remarks>Prefer over <c>list[start..]</c> (single bounds check).</remarks>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <returns>A read-only span over <c>[start..Count)</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="start"/> is outside <c>[0..Count]</c>.</exception>
     [UnscopedRef]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly ReadOnlySpan<TItem> Slice(int start)
-    {
-        var count = GetValidatedCount();
-        EnsureStartIndex(start, count);
-        return TBuffer.AsReadOnlySpan(in _buffer, start, count - start);
-    }
+    public readonly ReadOnlySpan<TItem> AsReadOnlySpan(int start) => AsReadOnlySpan()[start..];
 
     /// <summary>
-    /// Returns a read-only span of <paramref name="length"/> elements starting at <paramref name="start"/>.
+    /// Returns a read-only span of <paramref name="length"/> active elements starting at <paramref name="start"/>.
     /// </summary>
-    /// <param name="start">The zero-based start index.</param>
-    /// <param name="length">The number of elements in the slice.</param>
-    /// <returns>A read-only span over the requested slice.</returns>
-    /// <exception cref="IndexOutOfRangeException">The range exceeds <c>[0..Count)</c>.</exception>
+    /// <param name="start">The zero-based starting element index.</param>
+    /// <param name="length">The number of elements in the span.</param>
+    /// <returns>A read-only span over <c>[start .. start + length)</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The range exceeds <c>[0..Count]</c>.</exception>
     [UnscopedRef]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly ReadOnlySpan<TItem> Slice(int start, int length)
-    {
-        var count = GetValidatedCount();
-        EnsureRange(start, length, count);
-        return TBuffer.AsReadOnlySpan(in _buffer, start, length);
-    }
+    public readonly ReadOnlySpan<TItem> AsReadOnlySpan(int start, int length) => AsReadOnlySpan().Slice(start, length);
 
     /// <summary>
     /// Copies all active elements to <paramref name="destination"/>.
