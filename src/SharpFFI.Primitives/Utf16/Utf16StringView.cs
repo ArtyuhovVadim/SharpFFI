@@ -245,30 +245,12 @@ public readonly unsafe ref struct Utf16StringView :
     public void CopyTo(scoped Span<char> destination) => Span.CopyTo(destination);
 
     /// <summary>
-    /// Copies the contents of this view into a destination view.
-    /// </summary>
-    /// <param name="destination">The target view.</param>
-    /// <exception cref="ArgumentException"><paramref name="destination"/> is shorter than this view.</exception>
-    [OverloadResolutionPriority(-1)]
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void CopyTo(scoped Utf16StringView destination) => Span.CopyTo(destination.Span);
-
-    /// <summary>
     /// Attempts to copy the contents of this view into a destination character span.
     /// </summary>
     /// <param name="destination">The target character span.</param>
     /// <returns><see langword="true"/> if the copy succeeded; <see langword="false"/> if <paramref name="destination"/> is too short.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryCopyTo(scoped Span<char> destination) => Span.TryCopyTo(destination);
-
-    /// <summary>
-    /// Attempts to copy the contents of this view into a destination view.
-    /// </summary>
-    /// <param name="destination">The target view.</param>
-    /// <returns><see langword="true"/> if the copy succeeded; <see langword="false"/> if <paramref name="destination"/> is too short.</returns>
-    [OverloadResolutionPriority(-1)]
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool TryCopyTo(scoped Utf16StringView destination) => Span.TryCopyTo(destination.Span);
 
     /// <summary>
     /// Copies the contents of this view to a new character array.

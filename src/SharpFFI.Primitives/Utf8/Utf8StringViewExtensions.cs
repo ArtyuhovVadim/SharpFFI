@@ -48,7 +48,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the specified UTF-8 byte sequence using the specified equality comparer and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOf(ReadOnlySpan<byte> value, IEqualityComparer<byte>? comparer) => view.Span.LastIndexOf(value, comparer);
+        public int LastIndexOf(ReadOnlySpan<byte> value, IEqualityComparer<byte>? comparer) => SpanSearchHelper.LastIndexOf(view.Span, value, comparer);
 
         /// <summary>Searches for the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/> and returns the starting byte index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -601,7 +601,7 @@ public static class Utf8StringViewExtensions
 
         /// <summary>Searches for the specified UTF-8 byte sequence using the specified equality comparer and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOf(ReadOnlySpan<byte> value, IEqualityComparer<byte>? comparer) => view.Span.LastIndexOf(value, comparer);
+        public int LastIndexOf(ReadOnlySpan<byte> value, IEqualityComparer<byte>? comparer) => SpanSearchHelper.LastIndexOf(view.Span, value, comparer);
 
         /// <summary>Searches for the specified UTF-8 byte sequence using the specified <see cref="StringComparison"/> and returns the starting byte index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

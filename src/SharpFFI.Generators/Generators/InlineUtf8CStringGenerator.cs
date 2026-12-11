@@ -491,19 +491,11 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public {{ro}}ReadOnlyUtf8StringView AsReadOnlyView(int start, int length) => AsReadOnlyView().Slice(start, length);
 
-                [OverloadResolutionPriority(1)]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public {{ro}}void CopyTo(scoped Span<byte> destination) => AsReadOnlySpan().CopyTo(destination);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {{ro}}void CopyTo(Utf8StringView destination) => AsReadOnlySpan().CopyTo(destination.Span);
-
-                [OverloadResolutionPriority(1)]
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public {{ro}}bool TryCopyTo(scoped Span<byte> destination) => AsReadOnlySpan().TryCopyTo(destination);
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {{ro}}bool TryCopyTo(Utf8StringView destination) => AsReadOnlySpan().TryCopyTo(destination.Span);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public {{ro}}byte[] ToArray() => AsReadOnlySpan().ToArray();

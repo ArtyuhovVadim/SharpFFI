@@ -642,8 +642,6 @@ public sealed class FunctionCallbackSpec : TypeGenerationSpec<FunctionCallbackCo
                     TryAddGeneratedInterface(generated, compilation, "SharpFFI.Primitives.Collections.IInlineBuffer`2", namedArg, namedArg.TypeArguments[0]);
                 }
 
-                TryAddGeneratedInterface(generated, compilation, "System.IEquatable`1", namedArg);
-                TryAddGeneratedInterface(generated, compilation, "System.Numerics.IEqualityOperators`3", namedArg, namedArg, boolType);
                 break;
 
             case "InlineListAttribute":

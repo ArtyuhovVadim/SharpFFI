@@ -495,19 +495,11 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public {{ro}}ReadOnlyUtf16StringView AsReadOnlyView(int start, int length) => AsReadOnlyView().Slice(start, length);
 
-                [OverloadResolutionPriority(1)]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public {{ro}}void CopyTo(scoped Span<char> destination) => AsReadOnlySpan().CopyTo(destination);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {{ro}}void CopyTo(Utf16StringView destination) => AsReadOnlySpan().CopyTo(destination.Span);
-
-                [OverloadResolutionPriority(1)]
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public {{ro}}bool TryCopyTo(scoped Span<char> destination) => AsReadOnlySpan().TryCopyTo(destination);
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {{ro}}bool TryCopyTo(Utf16StringView destination) => AsReadOnlySpan().TryCopyTo(destination.Span);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public {{ro}}char[] ToArray() => AsReadOnlySpan().ToArray();

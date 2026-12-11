@@ -102,8 +102,6 @@ public sealed class AttributeRule(string attributeFullName)
                (!RequiresDisableRuntimeMarshalling || HasDisableRuntimeMarshalling(compilation));
     }
 
-    public bool IsCompilationValid(bool allowUnsafe, bool hasDisableRuntimeMarshalling) => (!RequiresAllowUnsafe || allowUnsafe) && (!RequiresDisableRuntimeMarshalling || hasDisableRuntimeMarshalling);
-
     public bool IsSyntaxValid(SyntaxNode syntaxNode)
     {
         if (syntaxNode is not StructDeclarationSyntax syntax)

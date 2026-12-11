@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
+using SharpFFI.Primitives.Helpers;
 
 namespace SharpFFI.Primitives.Utf16;
 
@@ -48,7 +49,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the specified character sequence using the specified equality comparer and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOf(ReadOnlySpan<char> value, IEqualityComparer<char>? comparer) => view.Span.LastIndexOf(value, comparer);
+        public int LastIndexOf(ReadOnlySpan<char> value, IEqualityComparer<char>? comparer) => SpanSearchHelper.LastIndexOf(view.Span, value, comparer);
 
         /// <summary>Searches for the specified character sequence using the specified <see cref="StringComparison"/> and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -626,7 +627,7 @@ public static class Utf16StringViewExtensions
 
         /// <summary>Searches for the specified character sequence using the specified equality comparer and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int LastIndexOf(ReadOnlySpan<char> value, IEqualityComparer<char>? comparer) => view.Span.LastIndexOf(value, comparer);
+        public int LastIndexOf(ReadOnlySpan<char> value, IEqualityComparer<char>? comparer) => SpanSearchHelper.LastIndexOf(view.Span, value, comparer);
 
         /// <summary>Searches for the specified character sequence using the specified <see cref="StringComparison"/> and returns the index of its last occurrence.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
