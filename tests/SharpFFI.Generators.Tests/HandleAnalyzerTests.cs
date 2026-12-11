@@ -2,6 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using SharpFFI.Generators.Analyzers;
+using SharpFFI.Generators.Core;
 using SharpFFI.Generators.Generators;
 using SharpFFI.Primitives.Annotations;
 using static SharpFFI.Generators.Tests.GeneratorTestHelper;
@@ -312,5 +313,124 @@ public class HandleAnalyzerTests
             .ToString();
 
         Assert.DoesNotContain("<remarks>", inheritDocGenerated);
+    }
+
+    [Fact]
+    public async Task ConflictingAttributes_RegardlessOfOrder_ReportOnlyFFI0007WithoutCascadingDiagnostics()
+    {
+        const string source = """
+            using SharpFFI.Primitives.Annotations;
+
+            namespace TestNs;
+
+            [CUnion]
+            [Handle]
+            public readonly partial struct UnionThenHandle;
+
+            [Handle]
+            [CUnion]
+            public readonly partial struct HandleThenUnion;
+
+            [FunctionPointer]
+            [Handle]
+            public readonly partial struct FnPtrThenHandle;
+
+            [Handle]
+            [FunctionPointer]
+            public readonly partial struct HandleThenFnPtr;
+            """;
+
+        var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
+        Assert.Equal(4, diagnostics.Length);
+        Assert.All(diagnostics, static d => Assert.Equal("FFI0007", d.Id));
+    }
+
+    [Fact]
+    public void EnclosingRefStruct_KeywordIdentifiers_AndGlobalNamespace_GenerateCompilableCode()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        const string refEnclosingAndKeywordSource = """
+            using SharpFFI.Primitives.Annotations;
+
+            namespace @event.@operator
+            {
+                public ref partial struct @struct
+                {
+                    [Handle<uint>(Ctor = DefaultHandleCtor.Public)]
+                    public readonly partial struct @class;
+                }
+            }
+
+            [Handle]
+            internal readonly partial struct GlobalHandle;
+            """;
+
+        var compilation = CreateCompilation(refEnclosingAndKeywordSource);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new HandleGenerator());
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var updatedCompilation, out var genDiagnostics, ct);
+
+        Assert.Empty(genDiagnostics);
+        Assert.Empty(updatedCompilation.GetDiagnostics(ct).Where(static d => d.Severity == DiagnosticSeverity.Error));
+
+        var allGenerated = string.Join("\n", updatedCompilation.SyntaxTrees.Skip(1).Select(t => t.GetText(ct).ToString()));
+        Assert.Contains("namespace @event.@operator;", allGenerated);
+        Assert.Contains("public ref partial struct @struct", allGenerated);
+    }
+
+    [Fact]
+    public void HasAutoLayout_DetectsDirectAndTransitiveAutoLayoutTypes()
+    {
+        const string source = """
+            using System;
+            using System.Runtime.InteropServices;
+
+            namespace TestNs;
+
+            [StructLayout(LayoutKind.Auto)]
+            public struct DirectAuto
+            {
+                public int X;
+            }
+
+            [StructLayout(LayoutKind.Sequential)]
+            public struct TransitiveAuto
+            {
+                public DirectAuto Inner;
+            }
+
+            [StructLayout(LayoutKind.Sequential)]
+            public struct TupleHolder
+            {
+                public (int A, int B) Pair;
+            }
+
+            [StructLayout(LayoutKind.Sequential)]
+            public struct DateTimeHolder
+            {
+                public DateTime Timestamp;
+            }
+
+            [StructLayout(LayoutKind.Sequential)]
+            public unsafe struct PointerToAutoOnly
+            {
+                public DateTime* Ptr;
+            }
+
+            [StructLayout(LayoutKind.Sequential)]
+            public struct PureSequential
+            {
+                public int X;
+                public long Y;
+            }
+            """;
+
+        var compilation = CreateCompilation(source);
+        Assert.True(compilation.GetTypeByMetadataName("TestNs.DirectAuto")!.HasAutoLayout());
+        Assert.True(compilation.GetTypeByMetadataName("TestNs.TransitiveAuto")!.HasAutoLayout());
+        Assert.True(compilation.GetTypeByMetadataName("TestNs.TupleHolder")!.HasAutoLayout());
+        Assert.True(compilation.GetTypeByMetadataName("TestNs.DateTimeHolder")!.HasAutoLayout());
+        Assert.False(compilation.GetTypeByMetadataName("TestNs.PointerToAutoOnly")!.HasAutoLayout());
+        Assert.False(compilation.GetTypeByMetadataName("TestNs.PureSequential")!.HasAutoLayout());
     }
 }

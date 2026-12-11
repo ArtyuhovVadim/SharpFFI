@@ -8,7 +8,7 @@ using SharpFFI.Generators.Core;
 
 namespace SharpFFI.Generators.Marshalling;
 
-public static class InteropMarshallerResolver
+internal static class InteropMarshallerResolver
 {
     private const string MarshalUsingAttributeFullName = "System.Runtime.InteropServices.Marshalling.MarshalUsingAttribute";
     private const string MarshalAsAttributeFullName = "System.Runtime.InteropServices.MarshalAsAttribute";
@@ -384,7 +384,7 @@ public static class InteropMarshallerResolver
             return true;
         }
 
-        if (HasAutoLayout(named))
+        if (named.IsDirectlyAutoLayout())
         {
             reason = $"type '{named.GetShortName()}' uses LayoutKind.Auto, which is forbidden in unmanaged interop under [DisableRuntimeMarshalling]";
             return false;
@@ -411,34 +411,6 @@ public static class InteropMarshallerResolver
         named.Name is "Int128" or "UInt128" &&
         named.ContainingNamespace is { IsGlobalNamespace: false } ns &&
         ns.ToDisplayString() == "System";
-
-    private static bool HasAutoLayout(INamedTypeSymbol named)
-    {
-        if (named.IsTupleType || named.SpecialType == SpecialType.System_DateTime)
-        {
-            return true;
-        }
-
-        if (named.ContainingNamespace is { IsGlobalNamespace: false } ns &&
-            ns.ToDisplayString() == "System" &&
-            named.Name is "ValueTuple" or "DateTimeOffset")
-        {
-            return true;
-        }
-
-        foreach (var attr in named.OriginalDefinition.GetAttributes())
-        {
-            if (attr.AttributeClass?.ToDisplayString() == SymbolExtensions.StructLayoutAttributeFullName &&
-                attr.ConstructorArguments.Length >= 1 &&
-                attr.ConstructorArguments[0].Value is int kind &&
-                kind == (int)LayoutKind.Auto)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     private static bool HasForbiddenMarshalAttribute(ImmutableArray<AttributeData> attributes, out string shortName)
     {

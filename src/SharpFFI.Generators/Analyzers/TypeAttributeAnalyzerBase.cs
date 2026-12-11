@@ -19,6 +19,7 @@ public abstract class TypeAttributeAnalyzerBase(params TypeGenerationSpec[] spec
     {
         var symbol = (INamedTypeSymbol)context.Symbol;
         AttributeData? firstAttribute = null;
+        var hasConflict = false;
 
         foreach (var attribute in symbol.GetAttributes())
         {
@@ -27,65 +28,72 @@ public abstract class TypeAttributeAnalyzerBase(params TypeGenerationSpec[] spec
                 continue;
             }
 
-            var isFirst = firstAttribute is null;
-            firstAttribute ??= attribute;
-
-            if (!rulesBySymbol.TryGetValue(attributeClass.OriginalDefinition, out var entry))
+            if (firstAttribute is null)
             {
+                firstAttribute = attribute;
                 continue;
             }
 
-            if (GetTargetDeclaration(attribute, symbol, context.CancellationToken) is not { } syntax)
+            var firstClass = firstAttribute.AttributeClass!;
+            var isSameAllowMultiple =
+                rulesBySymbol.TryGetValue(attributeClass.OriginalDefinition, out var conflictEntry) &&
+                conflictEntry.Rule.AllowsMultiple &&
+                SymbolEqualityComparer.Default.Equals(firstClass.OriginalDefinition, attributeClass.OriginalDefinition);
+
+            if (!isSameAllowMultiple)
             {
-                continue;
-            }
-
-            var attributeName = attributeClass.GetShortName();
-
-            if (!isFirst)
-            {
-                var isSameAllowMultiple = entry.Rule.AllowsMultiple &&
-                    SymbolEqualityComparer.Default.Equals(firstAttribute.AttributeClass!.OriginalDefinition, attributeClass.OriginalDefinition);
-
-                if (!isSameAllowMultiple)
+                hasConflict = true;
+                if (GetTargetDeclaration(attribute, symbol, context.CancellationToken) is { } conflictSyntax)
                 {
-                    ReportConflictingAttribute(context, attribute, syntax, symbol.Name, firstAttribute.AttributeClass!.GetShortName(), attributeName);
+                    ReportConflictingAttribute(context, attribute, conflictSyntax, symbol.Name, firstClass.GetShortName(), attributeClass.GetShortName());
                 }
-
-                continue;
             }
-
-            if (entry.Rule.RequiresAllowUnsafe && !allowUnsafe)
-            {
-                var location = attribute.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken)?.GetLocation()
-                    ?? syntax.Identifier.GetLocation();
-                context.ReportDiagnostic(Diagnostic.Create(
-                    DiagnosticDescriptors.UnsafeBlocksRequiredError,
-                    location,
-                    symbol.Name,
-                    attributeName));
-            }
-
-            if (entry.Rule.RequiresDisableRuntimeMarshalling && !hasDisableRuntimeMarshalling)
-            {
-                var location = attribute.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken)?.GetLocation()
-                    ?? syntax.Identifier.GetLocation();
-                context.ReportDiagnostic(Diagnostic.Create(
-                    DiagnosticDescriptors.DisableRuntimeMarshallingRequiredError,
-                    location,
-                    symbol.Name,
-                    attributeName));
-            }
-
-            CheckModifiersAndDeclarations(context, symbol, syntax, attributeName, entry.Rule);
-
-            if (entry.Rule.ExpectedArity is { } expectedArity)
-            {
-                CheckArity(context, syntax, symbol, attributeName, expectedArity);
-            }
-
-            entry.Spec.Analyze(context, attribute);
         }
+
+        if (firstAttribute is null || hasConflict)
+        {
+            return;
+        }
+
+        var primaryClass = firstAttribute.AttributeClass!;
+        if (!rulesBySymbol.TryGetValue(primaryClass.OriginalDefinition, out var entry) ||
+            GetTargetDeclaration(firstAttribute, symbol, context.CancellationToken) is not { } syntax)
+        {
+            return;
+        }
+
+        var attributeName = primaryClass.GetShortName();
+
+        if (entry.Rule.RequiresAllowUnsafe && !allowUnsafe)
+        {
+            var location = firstAttribute.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken)?.GetLocation()
+                ?? syntax.Identifier.GetLocation();
+            context.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.UnsafeBlocksRequiredError,
+                location,
+                symbol.Name,
+                attributeName));
+        }
+
+        if (entry.Rule.RequiresDisableRuntimeMarshalling && !hasDisableRuntimeMarshalling)
+        {
+            var location = firstAttribute.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken)?.GetLocation()
+                ?? syntax.Identifier.GetLocation();
+            context.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.DisableRuntimeMarshallingRequiredError,
+                location,
+                symbol.Name,
+                attributeName));
+        }
+
+        CheckModifiersAndDeclarations(context, symbol, syntax, attributeName, entry.Rule);
+
+        if (entry.Rule.ExpectedArity is { } expectedArity)
+        {
+            CheckArity(context, syntax, symbol, attributeName, expectedArity);
+        }
+
+        entry.Spec.Analyze(context, firstAttribute);
     }
 
     private static void CheckModifiersAndDeclarations(
@@ -204,11 +212,9 @@ public abstract class TypeAttributeAnalyzerBase(params TypeGenerationSpec[] spec
         SyntaxKind required)
     {
         var modifierText = SyntaxFacts.GetText(required);
-        var properties = ImmutableDictionary<string, string?>.Empty.Add(AttributeRule.RequiredModifierPropertyName, modifierText);
         context.ReportDiagnostic(Diagnostic.Create(
             DiagnosticDescriptors.RequiredModifierMissingError,
             syntax.Identifier.GetLocation(),
-            properties,
             typeName,
             attributeName,
             modifierText));
@@ -256,8 +262,7 @@ public abstract class TypeAttributeAnalyzerBase(params TypeGenerationSpec[] spec
             secondAttributeName));
     }
 
-    private static TypeDeclarationSyntax? GetTargetDeclaration(AttributeData attribute, INamedTypeSymbol symbol, CancellationToken cancellationToken) =>
-        attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken)?.FirstAncestorOrSelf<TypeDeclarationSyntax>()
+    private static TypeDeclarationSyntax? GetTargetDeclaration(AttributeData attribute, INamedTypeSymbol symbol, CancellationToken cancellationToken) => attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken)?.FirstAncestorOrSelf<TypeDeclarationSyntax>()
         ?? symbol.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) as TypeDeclarationSyntax;
 
     public override void Initialize(AnalysisContext context)

@@ -75,7 +75,5 @@ public readonly record struct IntegerTypeInfo(
 
     public bool IsNegative(ulong bits) => IsSigned && unchecked((long)bits) < 0;
 
-    public string Format(ulong bits) => IsSigned
-        ? unchecked((long)bits).ToString(CultureInfo.InvariantCulture)
-        : bits.ToString(CultureInfo.InvariantCulture);
+    public string Format(ulong bits) => IsSigned ? unchecked((long)bits).ToString(CultureInfo.InvariantCulture) : bits.ToString(CultureInfo.InvariantCulture);
 }

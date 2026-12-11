@@ -16,6 +16,26 @@ public readonly struct EquatableArray<T>(ImmutableArray<T> array) : IEquatable<E
 
     public T this[int index] => (_array.IsDefault ? ImmutableArray<T>.Empty : _array)[index];
 
+    public override bool Equals(object? obj) => obj is EquatableArray<T> other && Equals(other);
+
+    public override int GetHashCode()
+    {
+        var array = AsImmutableArray();
+        if (array.IsEmpty)
+            return 0;
+
+        unchecked
+        {
+            var hash = 17;
+            foreach (var item in array)
+            {
+                hash = hash * 31 + item.GetHashCode();
+            }
+
+            return hash;
+        }
+    }
+
     public ImmutableArray<T> AsImmutableArray() => _array.IsDefault ? ImmutableArray<T>.Empty : _array;
 
     public ImmutableArray<T>.Enumerator GetEnumerator() => AsImmutableArray().GetEnumerator();
@@ -31,28 +51,12 @@ public readonly struct EquatableArray<T>(ImmutableArray<T> array) : IEquatable<E
         for (var i = 0; i < left.Length; i++)
         {
             if (!left[i].Equals(right[i]))
+            {
                 return false;
+            }
         }
 
         return true;
-    }
-
-    public override bool Equals(object? obj) => obj is EquatableArray<T> other && Equals(other);
-
-    public override int GetHashCode()
-    {
-        var array = AsImmutableArray();
-        if (array.IsEmpty)
-            return 0;
-
-        unchecked
-        {
-            var hash = 17;
-            foreach (var item in array)
-                hash = hash * 31 + item.GetHashCode();
-
-            return hash;
-        }
     }
 
     IEnumerator<T> IEnumerable<T>.GetEnumerator() => ((IEnumerable<T>)AsImmutableArray()).GetEnumerator();

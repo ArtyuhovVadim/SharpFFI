@@ -33,48 +33,44 @@ public abstract class TypeGenerator<TContext>(TypeGenerationSpec<TContext> spec)
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var compilationFlags = context.CompilationProvider.Select(static (compilation, _) => (
-            AllowUnsafe: compilation.Options is CSharpCompilationOptions { AllowUnsafe: true },
-            HasDisableRuntimeMarshalling: AttributeRule.HasDisableRuntimeMarshalling(compilation)));
-
         foreach (var rule in spec.Rules)
         {
-            var candidates = context.SyntaxProvider
+            var provider = context.SyntaxProvider
                 .ForAttributeWithMetadataName(
                     fullyQualifiedMetadataName: rule.AttributeFullName,
                     predicate: (syntax, token) => rule.IsSyntaxValid(syntax) && spec.IsSyntaxValid(syntax, token),
-                    transform: static (generatorContext, _) => generatorContext);
-
-            var provider = candidates
-                .Combine(compilationFlags)
-                .Select((pair, token) =>
-                {
-                    var (generatorContext, flags) = pair;
-                    if (generatorContext.TargetSymbol is not INamedTypeSymbol symbol ||
-                        generatorContext.Attributes.IsEmpty ||
-                        (!rule.AllowsMultiple && generatorContext.Attributes.Length != 1) ||
-                        !rule.IsCompilationValid(flags.AllowUnsafe, flags.HasDisableRuntimeMarshalling) ||
-                        !rule.IsSymbolValid(symbol))
+                    transform: (generatorContext, token) =>
                     {
-                        return default;
-                    }
+                        if (generatorContext.TargetSymbol is not INamedTypeSymbol symbol ||
+                            generatorContext.Attributes.IsEmpty ||
+                            (!rule.AllowsMultiple && generatorContext.Attributes.Length != 1) ||
+                            !rule.IsCompilationValid(generatorContext.SemanticModel.Compilation, out var allowUnsafe) ||
+                            !rule.IsSymbolValid(symbol))
+                        {
+                            return default;
+                        }
 
-                    if (rule.AllowsMultiple &&
-                        generatorContext.Attributes[0].AttributeClass?.OriginalDefinition is { } expectedAttrDef &&
-                        !IsPrimaryAttributedDeclaration(symbol, generatorContext.TargetNode, expectedAttrDef, token))
-                    {
-                        return default;
-                    }
+                        if (rule.AllowsMultiple &&
+                            generatorContext.Attributes[0].AttributeClass?.OriginalDefinition is { } expectedAttrDef &&
+                            !IsPrimaryAttributedDeclaration(symbol, generatorContext.TargetNode, expectedAttrDef, token))
+                        {
+                            return default;
+                        }
 
-                    var target = TargetStructInfo.From(symbol, flags.AllowUnsafe, token);
-                    var model = spec.CreateContext(generatorContext, target, token);
+                        var target = TargetStructInfo.From(symbol, allowUnsafe, token);
+                        var model = spec.CreateContext(generatorContext, target, token);
 
-                    return spec.IsSemanticValid(generatorContext, in model, token)
-                        ? (IsValid: true, target.HintName, Context: model)
-                        : default;
-                })
+                        if (!spec.IsSemanticValid(generatorContext, in model, token))
+                        {
+                            return default;
+                        }
+
+                        return (IsValid: true, target.HintName, Context: model);
+                    })
+                .WithTrackingName(TypeGenerationSpec.ExtractModelStepName)
                 .Where(static item => item.IsValid)
-                .Select(static (item, _) => (item.HintName, item.Context));
+                .Select(static (item, _) => (item.HintName, item.Context))
+                .WithTrackingName(TypeGenerationSpec.SelectValidModelStepName);
 
             context.RegisterSourceOutput(
                 provider,

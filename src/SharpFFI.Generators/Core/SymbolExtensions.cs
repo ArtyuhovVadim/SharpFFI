@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -5,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace SharpFFI.Generators.Core;
 
-public static class SymbolExtensions
+internal static class SymbolExtensions
 {
     public const string TypeGeneratorBaseMetadataName = "SharpFFI.Primitives.Annotations.TypeGeneratorAttribute";
     public const string StructLayoutAttributeFullName = "System.Runtime.InteropServices.StructLayoutAttribute";
@@ -13,17 +14,23 @@ public static class SymbolExtensions
     private const string TypeGeneratorAttributeName = "TypeGeneratorAttribute";
     private const string AnnotationsNamespace = "SharpFFI.Primitives.Annotations";
 
+    private static readonly SymbolDisplayFormat EscapedNamespaceFormat = new(
+        typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
+        miscellaneousOptions: SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers);
+
+    private static readonly SymbolDisplayFormat EscapedMinimallyQualifiedFormat =
+        SymbolDisplayFormat.MinimallyQualifiedFormat.AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers);
+
     private static readonly SymbolDisplayFormat NullableFullyQualifiedFormat =
         SymbolDisplayFormat.FullyQualifiedFormat.AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
-    public static string GetShortName(this ITypeSymbol symbol) =>
-        symbol.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+    public static string GetEscapedNamespace(this ISymbol symbol) => symbol.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString(EscapedNamespaceFormat) : string.Empty;
 
-    public static string GetFullyQualifiedName(this ITypeSymbol symbol) =>
-        symbol.ToDisplayString(NullableFullyQualifiedFormat);
+    public static string GetShortName(this ITypeSymbol symbol) => symbol.ToDisplayString(EscapedMinimallyQualifiedFormat);
 
-    public static string EscapeIdentifier(string name) =>
-        SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None ? $"@{name}" : name;
+    public static string GetFullyQualifiedName(this ITypeSymbol symbol) => symbol.ToDisplayString(NullableFullyQualifiedFormat);
+
+    public static string EscapeIdentifier(string name) => SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None ? $"@{name}" : name;
 
     public static string IndentBlock(string body, string indent = "    ")
     {
@@ -48,21 +55,28 @@ public static class SymbolExtensions
         return sb.ToString();
     }
 
-    public static int GetIntArgument(this AttributeData attribute) =>
-        attribute.ConstructorArguments.Length > 0 && attribute.ConstructorArguments[0].Value is int value ? value : 0;
+    public static int GetIntArgument(this AttributeData attribute) => attribute.ConstructorArguments is { Length: > 0 } args && args[0].Value is int value ? value : 0;
 
-    public static Location GetArgumentLocation(this AttributeData attribute, int index, INamedTypeSymbol fallbackSymbol, CancellationToken cancellationToken) =>
-        attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken) is AttributeSyntax { ArgumentList.Arguments: var args } && index < args.Count
-            ? args[index].GetLocation()
-            : fallbackSymbol.Locations.FirstOrDefault() ?? Location.None;
+    public static Location GetArgumentLocation(this AttributeData attribute, int index, INamedTypeSymbol fallbackSymbol, CancellationToken cancellationToken)
+    {
+        if (attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken) is AttributeSyntax { ArgumentList.Arguments: var args } && index < args.Count)
+        {
+            return args[index].GetLocation();
+        }
+
+        return fallbackSymbol.Locations.FirstOrDefault() ?? Location.None;
+    }
 
     public static Location GetTypeArgumentLocation(this AttributeData attribute, int index, INamedTypeSymbol fallbackSymbol, CancellationToken cancellationToken)
     {
         if (attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken) is AttributeSyntax attrSyntax)
         {
-            return attrSyntax.Name.DescendantNodesAndSelf().OfType<TypeArgumentListSyntax>().LastOrDefault() is { Arguments: var typeArgs } && index < typeArgs.Count
-                ? typeArgs[index].GetLocation()
-                : attrSyntax.GetLocation();
+            if (attrSyntax.Name.DescendantNodesAndSelf().OfType<TypeArgumentListSyntax>().LastOrDefault() is { Arguments: var typeArgs } && index < typeArgs.Count)
+            {
+                return typeArgs[index].GetLocation();
+            }
+
+            return attrSyntax.GetLocation();
         }
 
         return fallbackSymbol.Locations.FirstOrDefault() ?? Location.None;
@@ -136,6 +150,35 @@ public static class SymbolExtensions
         return false;
     }
 
+    public static bool IsDirectlyAutoLayout(this INamedTypeSymbol named)
+    {
+        if (named.IsTupleType || named.SpecialType == SpecialType.System_DateTime || named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+        {
+            return true;
+        }
+
+        if (named.ContainingNamespace is { IsGlobalNamespace: false } ns &&
+            ns.ToDisplayString() == "System" &&
+            named.Name is "ValueTuple" or "DateTimeOffset")
+        {
+            return true;
+        }
+
+        foreach (var attr in named.OriginalDefinition.GetAttributes())
+        {
+            if (attr.AttributeClass?.ToDisplayString() == StructLayoutAttributeFullName &&
+                attr.ConstructorArguments is { Length: > 0 } args &&
+                args[0].Value is (int)LayoutKind.Auto)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool HasAutoLayout(this ITypeSymbol type) => HasAutoLayoutCore(type, visited: null);
+
     public static IEnumerable<AttributeData> EnumerateStructLayoutAttributes(this INamedTypeSymbol symbol)
     {
         foreach (var attr in symbol.GetAttributes())
@@ -148,11 +191,9 @@ public static class SymbolExtensions
         }
     }
 
-    public static bool HasStructLayoutAttribute(this INamedTypeSymbol symbol) =>
-        symbol.EnumerateStructLayoutAttributes().Any();
+    public static bool HasStructLayoutAttribute(this INamedTypeSymbol symbol) => symbol.EnumerateStructLayoutAttributes().Any();
 
-    public static bool HasUserInstanceStateMembers(this INamedTypeSymbol symbol) =>
-        symbol.EnumerateUserInstanceStateMembers().Any();
+    public static bool HasUserInstanceStateMembers(this INamedTypeSymbol symbol) => symbol.EnumerateUserInstanceStateMembers().Any();
 
     public static IEnumerable<ISymbol> EnumerateUserInstanceStateMembers(this INamedTypeSymbol symbol)
     {
@@ -179,7 +220,7 @@ public static class SymbolExtensions
         var list = new List<IMethodSymbol>(1);
         foreach (var member in symbol.GetMembers(methodName))
         {
-            if (member is IMethodSymbol { MethodKind: MethodKind.Ordinary } method && !method.IsImplicitlyDeclared)
+            if (member is IMethodSymbol { MethodKind: MethodKind.Ordinary, IsImplicitlyDeclared: false } method)
             {
                 list.Add(method);
             }
@@ -188,16 +229,36 @@ public static class SymbolExtensions
         return list;
     }
 
-    private static bool IsGeneratedSyntaxReference(SyntaxReference? syntaxReference)
+    private static bool HasAutoLayoutCore(ITypeSymbol type, HashSet<ITypeSymbol>? visited)
     {
-        if (syntaxReference is null)
+        if (type.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer or TypeKind.Enum or TypeKind.TypeParameter ||
+            type is not INamedTypeSymbol named)
         {
             return false;
         }
 
-        var path = syntaxReference.SyntaxTree.FilePath;
-        return !string.IsNullOrEmpty(path) &&
-               (path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase) ||
-                path.EndsWith(".generated.cs", StringComparison.OrdinalIgnoreCase));
+        if (named.IsDirectlyAutoLayout())
+        {
+            return true;
+        }
+
+        visited ??= new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+        if (!visited.Add(named))
+        {
+            return false;
+        }
+
+        foreach (var member in named.GetMembers())
+        {
+            if (member is IFieldSymbol { IsStatic: false, IsConst: false } field && HasAutoLayoutCore(field.Type, visited))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
+
+    private static bool IsGeneratedSyntaxReference(SyntaxReference? syntaxReference) => syntaxReference?.SyntaxTree.FilePath is { Length: > 0 } path
+        && (path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".generated.cs", StringComparison.OrdinalIgnoreCase));
 }

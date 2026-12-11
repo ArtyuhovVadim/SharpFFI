@@ -7,7 +7,6 @@ namespace SharpFFI.Generators.Analyzers;
 
 public sealed class AttributeRule(string attributeFullName)
 {
-    public const string RequiredModifierPropertyName = "RequiredModifier";
     public const string DisableRuntimeMarshallingAttributeFullName = "System.Runtime.CompilerServices.DisableRuntimeMarshallingAttribute";
 
     public string AttributeFullName { get; } = attributeFullName;
@@ -94,14 +93,16 @@ public sealed class AttributeRule(string attributeFullName)
         return this;
     }
 
-    public bool IsCompilationValid(Compilation compilation) =>
-        IsCompilationValid(
-            compilation.Options is CSharpCompilationOptions { AllowUnsafe: true },
-            HasDisableRuntimeMarshalling(compilation));
+    public bool IsCompilationValid(Compilation compilation) => IsCompilationValid(compilation, out _);
 
-    public bool IsCompilationValid(bool allowUnsafe, bool hasDisableRuntimeMarshalling) =>
-        (!RequiresAllowUnsafe || allowUnsafe) &&
-        (!RequiresDisableRuntimeMarshalling || hasDisableRuntimeMarshalling);
+    public bool IsCompilationValid(Compilation compilation, out bool allowUnsafe)
+    {
+        allowUnsafe = compilation.Options is CSharpCompilationOptions { AllowUnsafe: true };
+        return (!RequiresAllowUnsafe || allowUnsafe) &&
+               (!RequiresDisableRuntimeMarshalling || HasDisableRuntimeMarshalling(compilation));
+    }
+
+    public bool IsCompilationValid(bool allowUnsafe, bool hasDisableRuntimeMarshalling) => (!RequiresAllowUnsafe || allowUnsafe) && (!RequiresDisableRuntimeMarshalling || hasDisableRuntimeMarshalling);
 
     public bool IsSyntaxValid(SyntaxNode syntaxNode)
     {

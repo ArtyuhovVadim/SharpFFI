@@ -3,7 +3,7 @@ using SharpFFI.Generators.Core;
 
 namespace SharpFFI.Generators.Marshalling;
 
-public static class InteropCallStubEmitter
+internal static class InteropCallStubEmitter
 {
     public static string FormatFunctionPointerType(
         in MethodMarshalPlan plan,

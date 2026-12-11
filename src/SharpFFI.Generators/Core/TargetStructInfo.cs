@@ -6,6 +6,7 @@ namespace SharpFFI.Generators.Core;
 public readonly record struct TargetStructInfo(
     string Namespace,
     string EnclosingScopes,
+    string Accessibility,
     string RawName,
     string DeclarationName,
     string DisplayName,
@@ -19,18 +20,18 @@ public readonly record struct TargetStructInfo(
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
         genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters);
 
-    public static TargetStructInfo From(INamedTypeSymbol symbol, bool allowUnsafe = false, CancellationToken cancellationToken = default) =>
-        new(
-            Namespace: symbol.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() : string.Empty,
-            EnclosingScopes: BuildEnclosingScopes(symbol),
-            RawName: SymbolExtensions.EscapeIdentifier(symbol.Name),
-            DeclarationName: symbol.GetShortName(),
-            DisplayName: BuildInterpolatedDisplayName(symbol),
-            HintName: BuildHintName(symbol),
-            IsReadOnly: symbol.IsReadOnly,
-            IsRefLike: symbol.IsRefLikeType,
-            AllowUnsafe: allowUnsafe,
-            HasUserRemarks: ContainsUserRemarks(symbol, cancellationToken));
+    public static TargetStructInfo From(INamedTypeSymbol symbol, bool allowUnsafe = false, CancellationToken cancellationToken = default) => new(
+        Namespace: symbol.GetEscapedNamespace(),
+        EnclosingScopes: BuildEnclosingScopes(symbol),
+        Accessibility: symbol.DeclaredAccessibility.FormatAccessibility(),
+        RawName: SymbolExtensions.EscapeIdentifier(symbol.Name),
+        DeclarationName: symbol.GetShortName(),
+        DisplayName: BuildInterpolatedDisplayName(symbol),
+        HintName: BuildHintName(symbol),
+        IsReadOnly: symbol.IsReadOnly,
+        IsRefLike: symbol.IsRefLikeType,
+        AllowUnsafe: allowUnsafe,
+        HasUserRemarks: ContainsUserRemarks(symbol, cancellationToken));
 
     public string SkipLocalsInitAttribute => AllowUnsafe ? "[SkipLocalsInit]" : string.Empty;
 
@@ -70,6 +71,8 @@ public readonly record struct TargetStructInfo(
 
         for (var parent = symbol.ContainingType; parent is not null; parent = parent.ContainingType)
         {
+            var accessibility = parent.DeclaredAccessibility.FormatAccessibility();
+            var refPrefix = parent.IsRefLikeType ? "ref " : string.Empty;
             var kind = parent switch
             {
                 { IsRecord: true, IsValueType: true } => "record struct",
@@ -79,26 +82,24 @@ public readonly record struct TargetStructInfo(
                 _ => "class"
             };
 
-            scopes.Push($"partial {kind} {parent.GetShortName()}");
+            scopes.Push($"{accessibility} {refPrefix}partial {kind} {parent.GetShortName()}");
         }
 
         return string.Join("\n", scopes);
     }
 
-    private static string BuildInterpolatedDisplayName(INamedTypeSymbol symbol) =>
-        symbol.TypeParameters.IsEmpty
-            ? symbol.Name
-            : $"{symbol.Name}<{string.Join(", ", symbol.TypeParameters.Select(static p => $"{{typeof({SymbolExtensions.EscapeIdentifier(p.Name)}).Name}}"))}>";
-
-    private static string BuildHintName(INamedTypeSymbol symbol)
+    private static string BuildInterpolatedDisplayName(INamedTypeSymbol symbol)
     {
-        var typePath = symbol.ToDisplayString(HintNameFormat)
-            .Replace('<', '{')
-            .Replace('>', '}')
-            .Replace(" ", "");
+        if (symbol.TypeParameters.IsEmpty)
+        {
+            return symbol.Name;
+        }
 
-        return $"{typePath}.g.cs";
+        var formattedParams = string.Join(", ", symbol.TypeParameters.Select(static p => $"{{typeof({SymbolExtensions.EscapeIdentifier(p.Name)}).Name}}"));
+        return $"{symbol.Name}<{formattedParams}>";
     }
+
+    private static string BuildHintName(INamedTypeSymbol symbol) => $"{symbol.ToDisplayString(HintNameFormat).Replace('<', '{').Replace('>', '}').Replace(" ", "")}.g.cs";
 
     private static bool ContainsUserRemarks(INamedTypeSymbol symbol, CancellationToken cancellationToken)
     {

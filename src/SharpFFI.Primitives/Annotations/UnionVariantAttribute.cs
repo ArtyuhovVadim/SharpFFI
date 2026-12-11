@@ -12,7 +12,9 @@ public sealed class UnionVariantAttribute : Attribute
     /// <summary>
     /// Initializes a new <see cref="UnionVariantAttribute"/> with default configuration.
     /// </summary>
-    public UnionVariantAttribute() { }
+    public UnionVariantAttribute()
+    {
+    }
 
     /// <summary>
     /// Initializes a new <see cref="UnionVariantAttribute"/> with an explicit discriminator enum or integer constant value.

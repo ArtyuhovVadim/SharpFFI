@@ -536,11 +536,9 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
 
             if (!HasPartialModifier(nested, cancellationToken))
             {
-                var properties = ImmutableDictionary<string, string?>.Empty.Add(AttributeRule.RequiredModifierPropertyName, "partial");
                 context.ReportDiagnostic(Diagnostic.Create(
                     DiagnosticDescriptors.RequiredModifierMissingError,
                     variantLocation,
-                    properties,
                     nested.Name,
                     "UnionVariantAttribute",
                     "partial"));

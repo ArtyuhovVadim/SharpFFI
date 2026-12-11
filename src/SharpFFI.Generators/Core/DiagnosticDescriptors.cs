@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis;
 
 namespace SharpFFI.Generators.Core;
 
-public static class DiagnosticDescriptors
+internal static class DiagnosticDescriptors
 {
     public static readonly DiagnosticDescriptor InvalidInlineSizeError = new(
         id: "FFI0001",
