@@ -10,7 +10,9 @@ public readonly record struct InlineListContext(
     TargetStructInfo Target,
     int Capacity,
     string ElementTypeName,
-    string ExtensionAccessibility);
+    string ExtensionAccessibility,
+    string ExtensionClassPrefix,
+    string ExtensionTargetTypeName);
 
 public sealed class InlineListSpec : TypeGenerationSpec<InlineListContext>
 {
@@ -26,20 +28,31 @@ public sealed class InlineListSpec : TypeGenerationSpec<InlineListContext>
 
     public override void Analyze(SymbolAnalysisContext context, AttributeData attribute)
     {
-        if (attribute.ConstructorArguments.Length == 0 || attribute.ConstructorArguments[0].Value is not int capacity || capacity > 0)
-            return;
-
         var symbol = (INamedTypeSymbol)context.Symbol;
-        context.ReportDiagnostic(Diagnostic.Create(
-            DiagnosticDescriptors.InvalidInlineSizeError,
-            attribute.GetArgumentLocation(0, symbol, context.CancellationToken),
-            symbol.Name,
-            attribute.AttributeClass!.GetShortName(),
-            capacity));
+        var attributeName = attribute.AttributeClass!.GetShortName();
+
+        if (attribute.ConstructorArguments is { Length: > 0 } args && args[0].Value is int capacity && capacity <= 0)
+        {
+            context.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.InvalidInlineSizeError,
+                attribute.GetArgumentLocation(0, symbol, context.CancellationToken),
+                symbol.Name,
+                attributeName,
+                capacity));
+        }
+
+        if (symbol.TypeParameters is { Length: 1 } typeParams && typeParams[0] is { AllowsRefLikeType: true } typeParam)
+        {
+            context.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.RefLikeElementTypeNotAllowedError,
+                typeParam.Locations.FirstOrDefault() ?? symbol.Locations.FirstOrDefault() ?? Location.None,
+                symbol.Name,
+                typeParam.Name,
+                attributeName));
+        }
     }
 
-    public override bool IsSemanticValid(GeneratorAttributeSyntaxContext generatorContext, in InlineListContext context, CancellationToken token) =>
-        context.Capacity > 0 && !string.IsNullOrEmpty(context.ElementTypeName);
+    public override bool IsSemanticValid(GeneratorAttributeSyntaxContext generatorContext, in InlineListContext context, CancellationToken token) => context.Capacity > 0 && !string.IsNullOrEmpty(context.ElementTypeName);
 
     public override InlineListContext CreateContext(GeneratorAttributeSyntaxContext generatorContext, TargetStructInfo target)
     {
@@ -50,19 +63,23 @@ public sealed class InlineListSpec : TypeGenerationSpec<InlineListContext>
         if (targetType.TypeParameters.Length == 1 && !targetType.TypeParameters[0].AllowsRefLikeType)
         {
             var typeParam = targetType.TypeParameters[0];
-            var extensionAccessibility = targetType.ContainingType is null && !typeParam.HasReferenceTypeConstraint && typeParam.ConstraintTypes.IsEmpty
-                ? targetType.DeclaredAccessibility switch
-                {
-                    Accessibility.Public => "public",
-                    Accessibility.Internal => "internal",
-                    _ => string.Empty
-                }
-                : string.Empty;
+            var extensionAccessibility = string.Empty;
+            var extensionClassPrefix = string.Empty;
+            var extensionTargetTypeName = string.Empty;
 
-            return new InlineListContext(target, capacity, typeParam.Name, extensionAccessibility);
+            if (!typeParam.HasReferenceTypeConstraint &&
+                typeParam.ConstraintTypes.IsEmpty &&
+                targetType.TryGetTopLevelExtensionTarget(out var acc, out var prefix, out var qualifiedName))
+            {
+                extensionAccessibility = acc;
+                extensionClassPrefix = prefix;
+                extensionTargetTypeName = qualifiedName;
+            }
+
+            return new InlineListContext(target, capacity, SymbolExtensions.EscapeIdentifier(typeParam.Name), extensionAccessibility, extensionClassPrefix, extensionTargetTypeName);
         }
 
-        return new InlineListContext(target, capacity, string.Empty, string.Empty);
+        return new InlineListContext(target, capacity, string.Empty, string.Empty, string.Empty, string.Empty);
     }
 }
 
@@ -78,8 +95,8 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
             using System.Runtime.CompilerServices;
             using System.Runtime.InteropServices;
             using SharpFFI.Primitives.Collections;
-            using SharpFFI.Primitives.Utf8;
             using SharpFFI.Primitives.Utf16;
+            using SharpFFI.Primitives.Utf8;
             """
         : """
             using System;
@@ -91,17 +108,15 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
             using SharpFFI.Primitives.Collections;
             """;
 
-    private static string GetExtensionClass(string accessibility, string rawName) => $$"""
+    private static string GetExtensionClass(string accessibility, string classPrefix, string targetTypeName) => $$"""
         [EditorBrowsable(EditorBrowsableState.Never)]
-        {{accessibility}} static class {{rawName}}StringViewExtensions
+        {{accessibility}} static class {{classPrefix}}StringViewExtensions
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly {{rawName}}<byte> list) =>
-                ReadOnlyUtf8StringView.FromUtf8Span(list.AsReadOnlySpan());
+            public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly {{targetTypeName}}<byte> list) => ReadOnlyUtf8StringView.FromUtf8Span(list.AsReadOnlySpan());
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly {{rawName}}<char> list) =>
-                ReadOnlyUtf16StringView.FromUtf16Span(list.AsReadOnlySpan());
+            public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly {{targetTypeName}}<char> list) => ReadOnlyUtf16StringView.FromUtf16Span(list.AsReadOnlySpan());
         }
         """;
 
@@ -112,14 +127,15 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
         var name = target.DeclarationName;
         var capacity = context.Capacity;
         var elementType = context.ElementTypeName;
+        var rawElementType = elementType.TrimStart('@');
         var hasExtensions = !string.IsNullOrEmpty(context.ExtensionAccessibility);
 
         return target.FormatSourceFile(
             usings: GetUsings(hasExtensions),
             docComment: $$"""
                 /// <remarks>
-                /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable when <typeparamref name="{{elementType}}"/> is blittable):</b>
-                /// <c>[0..4): int _count</c> followed at <c>align_up(4, alignof({{elementType}}))</c> by <c>{{elementType}}[{{capacity}}]</c> (C ABI equivalent: <c>struct { int32_t count; {{elementType}} items[{{capacity}}]; }</c>).
+                /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable when <typeparamref name="{{rawElementType}}"/> is blittable):</b>
+                /// <c>[0..4): int _count</c> followed at <c>align_up(4, alignof({{rawElementType}}))</c> by <c>{{rawElementType}}[{{capacity}}]</c> (C ABI equivalent: <c>struct { int32_t count; {{rawElementType}} items[{{capacity}}]; }</c>).
                 /// </remarks>
                 """,
             attributes:
@@ -128,7 +144,7 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
                 "[StructLayout(LayoutKind.Sequential)]",
                 target.SkipLocalsInitAttribute
             ],
-            typeHeader: $"partial struct {name} : IInlineList<{name}, {elementType}>",
+            typeHeader: $"{target.Accessibility} partial struct {name} : IInlineList<{name}, {elementType}>",
             members:
             [
                 $$"""
@@ -208,6 +224,8 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 static InlineListView<{{elementType}}> IInlineList<{{name}}, {{elementType}}>.AsView([UnscopedRef] ref {{name}} self) => self._inner.AsView();
+
+                public readonly override string ToString() => $"{{target.DisplayName}}[{_inner.Count}/{{capacity}}]";
 
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -320,8 +338,6 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public readonly ReadOnlySpan<{{elementType}}>.Enumerator GetEnumerator() => _inner.GetEnumerator();
 
-                public readonly override string ToString() => $"{{target.DisplayName}}[{_inner.Count}/{{capacity}}]";
-
                 [InlineArray({{capacity}})]
                 private struct __InlineBuffer : IInlineBuffer<__InlineBuffer, {{elementType}}>
                 {
@@ -335,6 +351,6 @@ public sealed class InlineListGenerator() : TypeGenerator<InlineListContext>(Inl
                 }
                 """
             ],
-            trailingDeclaration: hasExtensions ? GetExtensionClass(context.ExtensionAccessibility, rawName) : null);
+            trailingDeclaration: hasExtensions ? GetExtensionClass(context.ExtensionAccessibility, context.ExtensionClassPrefix, context.ExtensionTargetTypeName) : null);
     }
 }

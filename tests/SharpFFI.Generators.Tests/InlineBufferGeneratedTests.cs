@@ -157,6 +157,37 @@ public class InlineBufferGeneratedTests
         });
     }
 
+    [Fact]
+    public void SpanConstructor_ZeroesTrailingElementsOverPrePopulatedMemory_AndInParametersSupportViewExtensions()
+    {
+        Span<byte> dirtyStorage = stackalloc byte[Unsafe.SizeOf<CustomBuffer12<int>>()];
+        dirtyStorage.Fill(0xCC);
+        ref var inPlace = ref Unsafe.As<byte, CustomBuffer12<int>>(ref MemoryMarshal.GetReference(dirtyStorage));
+        inPlace = new CustomBuffer12<int>([100, 200, 300]);
+
+        Assert.Equal(100, inPlace[0]);
+        Assert.Equal(200, inPlace[1]);
+        Assert.Equal(300, inPlace[2]);
+        Assert.All(inPlace.AsReadOnlySpan(3).ToArray(), static x => Assert.Equal(0, x));
+
+        var nestedByteBuf = NativeBufferInterop.VertexPacket.Position3<byte>.FromSpan("AB\0"u8);
+        var nestedCharBuf = NativeBufferInterop.VertexPacket.Position3<char>.FromSpan("XY\0");
+        AssertInParameterViews(in nestedByteBuf, in nestedCharBuf);
+    }
+
+    private static void AssertInParameterViews(
+        in NativeBufferInterop.VertexPacket.Position3<byte> utf8Buf,
+        in NativeBufferInterop.VertexPacket.Position3<char> utf16Buf)
+    {
+        Assert.Equal(3, utf8Buf.AsReadOnlyUtf8View().Length);
+        Assert.Equal("AB", utf8Buf.AsReadOnlyUtf8View(2).ToString());
+        Assert.Equal("AB", utf8Buf.AsNullTerminatedUtf8View().ToString());
+
+        Assert.Equal(3, utf16Buf.AsReadOnlyUtf16View().Length);
+        Assert.Equal("XY", utf16Buf.AsReadOnlyUtf16View(2).ToString());
+        Assert.Equal("XY", utf16Buf.AsNullTerminatedUtf16View().ToString());
+    }
+
     private static unsafe int SumReadOnlyBufferByRefReadOnlyForeach(in InlineBuffer4<int> buffer)
     {
         fixed (int* basePtr = buffer)

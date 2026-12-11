@@ -118,4 +118,38 @@ public class InlineBufferAnalyzerTests
 
         AssertIncrementalCaching<InlineBufferGenerator>(initialSource, updatedSource);
     }
+
+    [Fact]
+    public async Task AllowsRefStruct_ReportsFFI0031_AndKeywordTypeParameterCompilesCleanly()
+    {
+        const string refStructConstraintSource = """
+            using SharpFFI.Primitives.Annotations;
+
+            namespace TestNs;
+
+            [InlineBuffer(4)]
+            public partial struct InvalidRefStructBuffer<T> where T : allows ref struct;
+            """;
+
+        var diagnostics = await GetAnalyzerDiagnosticsAsync(refStructConstraintSource);
+        var diag = Assert.Single(diagnostics);
+        Assert.Equal("FFI0031", diag.Id);
+        Assert.Empty(RunGenerators(refStructConstraintSource, new InlineBufferGenerator()).GeneratedTrees);
+
+        const string keywordTypeParamSource = """
+            using SharpFFI.Primitives.Annotations;
+
+            namespace TestNs;
+
+            [InlineBuffer(4)]
+            public partial struct KeywordParamBuffer<@in>;
+            """;
+
+        var ct = TestContext.Current.CancellationToken;
+        var compilation = CreateCompilation(keywordTypeParamSource);
+        Microsoft.CodeAnalysis.GeneratorDriver driver = Microsoft.CodeAnalysis.CSharp.CSharpGeneratorDriver.Create(new InlineBufferGenerator());
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var updatedCompilation, out var genDiagnostics, ct);
+        Assert.Empty(genDiagnostics);
+        Assert.Empty(updatedCompilation.GetDiagnostics(ct).Where(static d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error));
+    }
 }

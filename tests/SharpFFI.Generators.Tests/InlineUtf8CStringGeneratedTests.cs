@@ -27,6 +27,12 @@ public partial struct MutablePlayerName;
 [InlineList(32)]
 public partial struct InlineBuilder32<T>;
 
+[InlineUtf8CString(1)]
+public partial struct SingleByteUtf8Tag;
+
+[InlineUtf8CString(300)]
+public partial struct LargeUtf8Path;
+
 internal static partial class NativeUtf8CStringInterop
 {
     internal partial struct Header
@@ -71,21 +77,32 @@ public class InlineUtf8CStringGeneratedTests
         Assert.Equal("Vulkan_1.4", tag.ToString());
         Assert.Equal("Vulkan_1.4", tag.ToUtf8String().ToString());
         Assert.Equal(10, tag.AsReadOnlySpan().Length);
+        Assert.Equal(5, tag.AsReadOnlySpan(1, 5).Length);
         Assert.Equal(10, tag.AsReadOnlyView().Length);
-        Assert.Equal("ulkan", tag[1..6].ToString());
+        Assert.Equal("ulkan", tag.AsReadOnlyView(1, 5).ToString());
+        Assert.Equal("1.4", tag.AsReadOnlyView(7).ToString());
         Assert.Equal("Vulkan_1.4"u8.ToArray(), tag.ToArray());
 
-        // CopyTo / TryCopyTo(Utf8StringView)
+        // CopyTo / TryCopyTo(Span<byte> and Utf8StringView) including byte[] array without ambiguity
+        var arrayCopy = new byte[10];
+        tag.CopyTo(arrayCopy);
+        Assert.Equal("Vulkan_1.4"u8.ToArray(), arrayCopy);
+        Assert.True(tag.TryCopyTo(arrayCopy));
+
         Span<byte> viewBuf = stackalloc byte[10];
         var dstView = Utf8StringView.FromUtf8Span(viewBuf);
         Assert.False(tag.TryCopyTo(dstView.Slice(0, 4)));
         tag.CopyTo(dstView);
         Assert.Equal("Vulkan_1.4", dstView.ToString());
 
-        // Equality, view/span StringComparison, sorting, and hashing
+        // Equality, span operators, view/span StringComparison, sorting, and hashing
         var same = DeviceTag.FromUtf8Span("Vulkan_1.4\0ignored"u8);
         Assert.Equal(10, same.Length);
         Assert.True(tag == same);
+        Assert.True(tag == "Vulkan_1.4"u8);
+        Assert.True("Vulkan_1.4"u8 == tag);
+        Assert.True(tag != "Other"u8);
+        Assert.True(tag == same.AsReadOnlyView());
         Assert.True(tag.Equals(same.AsReadOnlyView()));
         Assert.True(tag.Equals("VULKAN_1.4"u8, StringComparison.OrdinalIgnoreCase));
         Assert.Equal(0, tag.CompareTo(same.AsReadOnlyView()));
@@ -104,7 +121,7 @@ public class InlineUtf8CStringGeneratedTests
         // Value & cross-encoding CString factories
         using var nativeUtf8 = NativeUtf8CString.FromString("PtrTag");
         Assert.Equal("PtrTag", DeviceTag.FromPointer(nativeUtf8.Pointer).ToString());
-        Assert.Equal("Ptr", DeviceTag.FromPointerLength((ReadOnlyPtr)nativeUtf8.Pointer, 3).ToString());
+        Assert.Equal("Ptr", DeviceTag.FromPointerLength(nativeUtf8.Pointer, 3).ToString());
         Assert.Equal("PtrTag", DeviceTag.FromUtf8CString(nativeUtf8.AsCString()).ToString());
 
         using var nativeUtf16 = NativeUtf16CString.FromString("WideTag");
@@ -126,11 +143,15 @@ public class InlineUtf8CStringGeneratedTests
     [Fact]
     public unsafe void OverflowTryFromAndRuneTruncation_BehaveConsistentlyWithPrimitives()
     {
-        Assert.Throws<ArgumentNullException>(() => _ = TinyUtf8Tag.FromString(null!));
+        // Uniform null -> empty null-terminated string across factories (while IParsable.Parse throws on null)
+        Assert.True(TinyUtf8Tag.FromString(null).IsEmpty);
+        Assert.True(TinyUtf8Tag.FromStringTruncated(null).IsEmpty);
+        Assert.Throws<ArgumentNullException>(() => _ = ParseStringGeneric<TinyUtf8Tag>(null!));
+        Assert.False(TryParseStringGeneric<TinyUtf8Tag>(null, out _));
         Assert.Throws<ArgumentException>(() => _ = TinyUtf8Tag.FromString("12345678")); // 8 bytes > MaxByteLength (7)
         Assert.Throws<ArgumentException>(() => _ = TinyUtf8Tag.FromUtf8Span("12345678"u8));
 
-        Assert.False(TinyUtf8Tag.TryFromString(null, out var nullRes));
+        Assert.True(TinyUtf8Tag.TryFromString(null, out var nullRes));
         Assert.True(nullRes.IsEmpty);
         Assert.False(TinyUtf8Tag.TryFromString("12345678", out _));
         Assert.True(TinyUtf8Tag.TryFromUtf16Span("1234567", out var okUtf16));
@@ -169,6 +190,36 @@ public class InlineUtf8CStringGeneratedTests
     {
         var name = MutablePlayerName.FromString("PlayerOne\nLineTwo");
         Assert.Equal(17, name.Length);
+
+        // O(1) buffer-backed indexer over [0..MaxByteLength) allows direct write into empty string while protecting final '\0'
+        var direct = MutablePlayerName.Empty;
+        direct[0] = (byte)'O';
+        direct[1] = (byte)'K';
+        Assert.Equal("OK", direct.ToString());
+        Assert.Equal((byte)0, direct[MutablePlayerName.MaxByteLength - 1]);
+        Assert.Throws<IndexOutOfRangeException>(() => _ = direct[MutablePlayerName.MaxByteLength]);
+
+        var single = SingleByteUtf8Tag.FromString(null);
+        Assert.Equal(0, SingleByteUtf8Tag.MaxByteLength);
+        Assert.True(single.IsEmpty);
+        Assert.Throws<IndexOutOfRangeException>(() => _ = single[0]);
+
+        var largeText = new string('L', 280);
+        var large = LargeUtf8Path.FromString(largeText);
+        Assert.Equal(280, large.Length);
+        Assert.Equal(largeText, large.ToString());
+
+        // Mutable null semantics & view/span slice overloads
+        direct.SetString(null);
+        Assert.True(direct.IsEmpty);
+        direct.SetString("SliceMe");
+        Assert.Equal("ice", direct.AsView(2, 3).ToString());
+        Assert.Equal("ceMe", direct.AsSpan(3).Length == 4 ? Encoding.UTF8.GetString(direct.AsSpan(3)) : string.Empty);
+        Assert.True(direct.TrySetString(null));
+        Assert.True(direct.IsEmpty);
+        direct.SetString("BeforeTruncNull");
+        direct.SetStringTruncated(null);
+        Assert.True(direct.IsEmpty);
 
         // Mutable indexer
         name[0] = (byte)'p';
@@ -423,6 +474,10 @@ public class InlineUtf8CStringGeneratedTests
             arg?.ToString()?.ToUpperInvariant() ?? string.Empty;
     }
 
+    private static T ParseStringGeneric<T>(string text) where T : IParsable<T> => T.Parse(text, CultureInfo.InvariantCulture);
+
+    private static bool TryParseStringGeneric<T>(string? text, out T? result) where T : IParsable<T> => T.TryParse(text, CultureInfo.InvariantCulture, out result);
+
     private static T ParseGeneric<T>(ReadOnlySpan<char> text) where T : ISpanParsable<T> => T.Parse(text, CultureInfo.InvariantCulture);
 
     private static bool TryParseUtf8Generic<T>(ReadOnlySpan<byte> utf8, out T? result) where T : IUtf8SpanParsable<T> =>
@@ -453,7 +508,7 @@ public class InlineUtf8CStringGeneratedTests
                     _ = SafeReadOnlyTag.FromPointer(ReadOnlyPtr<byte>.Null);
                     _ = SafeReadOnlyTag.FromUtf8CString(ReadOnlyUtf8CString.Null);
                     _ = SafeReadOnlyTag.FromUtf16CString(ReadOnlyUtf16CString.Null);
-                    var slice = ro[1..5];
+                    var slice = ro.AsReadOnlyView(1, 4);
 
                     var mut = SafeMutableTag.FromString("Init");
                     mut.SetString("Updated");

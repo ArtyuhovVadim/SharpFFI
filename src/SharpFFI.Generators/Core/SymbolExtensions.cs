@@ -229,6 +229,49 @@ internal static class SymbolExtensions
         return list;
     }
 
+    public static bool TryGetTopLevelExtensionTarget(
+        this INamedTypeSymbol symbol,
+        out string extensionAccessibility,
+        out string extensionClassPrefix,
+        out string qualifiedRawTypeName)
+    {
+        extensionAccessibility = string.Empty;
+        extensionClassPrefix = string.Empty;
+        qualifiedRawTypeName = string.Empty;
+
+        var isAllPublic = true;
+        var segments = new Stack<string>();
+        var rawSegments = new Stack<string>();
+
+        for (var current = symbol; current is not null; current = current.ContainingType)
+        {
+            if (!SymbolEqualityComparer.Default.Equals(current, symbol) && (!current.TypeParameters.IsEmpty || current.IsRefLikeType))
+            {
+                return false;
+            }
+
+            switch (current.DeclaredAccessibility)
+            {
+                case Accessibility.Public:
+                    break;
+                case Accessibility.Internal:
+                case Accessibility.ProtectedOrInternal:
+                    isAllPublic = false;
+                    break;
+                default:
+                    return false;
+            }
+
+            segments.Push(EscapeIdentifier(current.Name));
+            rawSegments.Push(current.Name);
+        }
+
+        extensionAccessibility = isAllPublic ? "public" : "internal";
+        extensionClassPrefix = string.Join("_", rawSegments);
+        qualifiedRawTypeName = string.Join(".", segments);
+        return true;
+    }
+
     private static bool HasAutoLayoutCore(ITypeSymbol type, HashSet<ITypeSymbol>? visited)
     {
         if (type.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer or TypeKind.Enum or TypeKind.TypeParameter ||

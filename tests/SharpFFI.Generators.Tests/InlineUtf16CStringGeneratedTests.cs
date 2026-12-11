@@ -24,6 +24,12 @@ public readonly partial struct TinyUtf16Tag;
 [InlineUtf16CString(32)]
 public partial struct MutableWideLabel;
 
+[InlineUtf16CString(1)]
+public partial struct SingleCharUtf16Tag;
+
+[InlineUtf16CString(300)]
+public partial struct LargeUtf16Path;
+
 internal static partial class NativeUtf16CStringInterop
 {
     internal partial struct LogFont
@@ -69,9 +75,16 @@ public class InlineUtf16CStringGeneratedTests
         Assert.Equal("Consolas", font.ToString());
         Assert.Equal("Consolas", font.ToUtf8String().ToString());
         Assert.Equal(8, font.AsReadOnlySpan().Length);
+        Assert.Equal(5, font.AsReadOnlySpan(3, 5).Length);
         Assert.Equal(8, font.AsReadOnlyView().Length);
-        Assert.Equal("solas", font[3..8].ToString());
+        Assert.Equal("solas", font.AsReadOnlyView(3, 5).ToString());
+        Assert.Equal("las", font.AsReadOnlyView(5).ToString());
         Assert.Equal("Consolas".ToCharArray(), font.ToArray());
+
+        var charArrayCopy = new char[8];
+        font.CopyTo(charArrayCopy);
+        Assert.Equal("Consolas".ToCharArray(), charArrayCopy);
+        Assert.True(font.TryCopyTo(charArrayCopy));
 
         fixed (char* ptr = font)
         {
@@ -91,6 +104,12 @@ public class InlineUtf16CStringGeneratedTests
         var sameFromUtf8 = Win32FaceName.FromUtf8Span("Consolas\0ignored"u8);
         Assert.Equal(8, sameFromUtf8.Length);
         Assert.True(font == sameFromUtf8);
+        Assert.True(font == "Consolas");
+        Assert.True("Consolas" == font);
+        Assert.True(font != (string?)null);
+        Assert.True(font == "Consolas".AsSpan());
+        Assert.True("Consolas".AsSpan() == font);
+        Assert.True(font != "Other".AsSpan());
         Assert.True(font.Equals(sameFromUtf8.AsReadOnlyView()));
         Assert.True(font.Equals("CONSOLAS", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(0, font.CompareTo(sameFromUtf8.AsReadOnlyView()));
@@ -114,7 +133,7 @@ public class InlineUtf16CStringGeneratedTests
         // Value & cross-encoding CString factories
         using var nativeUtf16 = NativeUtf16CString.FromString("Tahoma");
         Assert.Equal("Tahoma", Win32FaceName.FromPointer(nativeUtf16.Pointer).ToString());
-        Assert.Equal("Taho", Win32FaceName.FromPointerLength((ReadOnlyPtr)nativeUtf16.Pointer, 4).ToString());
+        Assert.Equal("Taho", Win32FaceName.FromPointerLength(nativeUtf16.Pointer, 4).ToString());
         Assert.Equal("Tahoma", Win32FaceName.FromUtf16CString(nativeUtf16.AsCString()).ToString());
 
         using var nativeUtf8 = NativeUtf8CString.FromString("Verdana");
@@ -141,11 +160,14 @@ public class InlineUtf16CStringGeneratedTests
     public unsafe void OverflowTryFromAndSurrogateTruncation_BehaveConsistentlyWithPrimitives()
     {
         // TinyUtf16Tag has Capacity = 5 -> MaxCharLength = 4
-        Assert.Throws<ArgumentNullException>(() => _ = TinyUtf16Tag.FromString(null!));
+        Assert.True(TinyUtf16Tag.FromString(null).IsEmpty);
+        Assert.True(TinyUtf16Tag.FromStringTruncated(null).IsEmpty);
+        Assert.Throws<ArgumentNullException>(() => _ = ParseStringGeneric<TinyUtf16Tag>(null!));
+        Assert.False(TryParseStringGeneric<TinyUtf16Tag>(null, out _));
         Assert.Throws<ArgumentException>(() => _ = TinyUtf16Tag.FromString("12345")); // 5 chars > MaxCharLength (4)
         Assert.Throws<ArgumentException>(() => _ = TinyUtf16Tag.FromUtf8Span("12345"u8));
 
-        Assert.False(TinyUtf16Tag.TryFromString(null, out var nullRes));
+        Assert.True(TinyUtf16Tag.TryFromString(null, out var nullRes));
         Assert.True(nullRes.IsEmpty);
         Assert.False(TinyUtf16Tag.TryFromUtf8Span("12345"u8, out _));
         Assert.True(TinyUtf16Tag.TryFromUtf8Span("1234"u8, out var okUtf8));
@@ -191,6 +213,35 @@ public class InlineUtf16CStringGeneratedTests
     {
         var label = MutableWideLabel.FromString("FirstLine\r\nSecondLine");
         Assert.Equal(21, label.Length);
+
+        // O(1) buffer-backed indexer over [0..MaxCharLength) allows direct write into empty string while protecting final '\0'
+        var direct = MutableWideLabel.Empty;
+        direct[0] = 'O';
+        direct[1] = 'K';
+        Assert.Equal("OK", direct.ToString());
+        Assert.Equal('\0', direct[MutableWideLabel.MaxCharLength - 1]);
+        Assert.Throws<IndexOutOfRangeException>(() => _ = direct[MutableWideLabel.MaxCharLength]);
+
+        var single = SingleCharUtf16Tag.FromString(null);
+        Assert.Equal(0, SingleCharUtf16Tag.MaxCharLength);
+        Assert.True(single.IsEmpty);
+        Assert.Throws<IndexOutOfRangeException>(() => _ = single[0]);
+
+        var largeText = new string('W', 280);
+        var large = LargeUtf16Path.FromString(largeText);
+        Assert.Equal(280, large.Length);
+        Assert.Equal(largeText, large.ToString());
+
+        direct.SetString(null);
+        Assert.True(direct.IsEmpty);
+        direct.SetString("SliceWide");
+        Assert.Equal("ice", direct.AsView(2, 3).ToString());
+        Assert.Equal("Wide", direct.AsSpan(5).ToString());
+        Assert.True(direct.TrySetString(null));
+        Assert.True(direct.IsEmpty);
+        direct.SetString("BeforeTruncNull");
+        direct.SetStringTruncated(null);
+        Assert.True(direct.IsEmpty);
 
         // Mutable indexer
         label[0] = 'f';
@@ -274,6 +325,10 @@ public class InlineUtf16CStringGeneratedTests
         Assert.Equal(20, label.Length);
     }
 
+    private static T ParseStringGeneric<T>(string text) where T : IParsable<T> => T.Parse(text, CultureInfo.InvariantCulture);
+
+    private static bool TryParseStringGeneric<T>(string? text, out T? result) where T : IParsable<T> => T.TryParse(text, CultureInfo.InvariantCulture, out result);
+
     private static T ParseGeneric<T>(ReadOnlySpan<char> text) where T : ISpanParsable<T> => T.Parse(text, CultureInfo.InvariantCulture);
 
     private static bool TryParseUtf8Generic<T>(ReadOnlySpan<byte> utf8, out T? result) where T : IUtf8SpanParsable<T> =>
@@ -304,7 +359,7 @@ public class InlineUtf16CStringGeneratedTests
                     _ = SafeReadOnlyWideTag.FromPointer(ReadOnlyPtr<char>.Null);
                     _ = SafeReadOnlyWideTag.FromUtf16CString(ReadOnlyUtf16CString.Null);
                     _ = SafeReadOnlyWideTag.FromUtf8CString(ReadOnlyUtf8CString.Null);
-                    var slice = ro[1..5];
+                    var slice = ro.AsReadOnlyView(1, 4);
 
                     var mut = SafeMutableWideTag.FromString("Init");
                     mut.SetString("Updated");

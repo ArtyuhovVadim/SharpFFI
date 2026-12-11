@@ -245,6 +245,14 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor RefLikeElementTypeNotAllowedError = new(
+        id: "FFI0031",
+        title: "Ref-like element type is not allowed",
+        messageFormat: "Type parameter '{1}' on '{0}' decorated with [{2}] cannot declare 'allows ref struct' because inline array storage does not support ref-like element types",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     public static ImmutableArray<DiagnosticDescriptor> All { get; } =
     [
         InvalidInlineSizeError,
@@ -276,6 +284,7 @@ internal static class DiagnosticDescriptors
         InvalidFunctionPointerInvokeMethodError,
         FunctionCallbackMemberNotAllowedError,
         InvalidFunctionCallbackTargetError,
-        InvalidFunctionCallbackInvokeMethodError
+        InvalidFunctionCallbackInvokeMethodError,
+        RefLikeElementTypeNotAllowedError
     ];
 }

@@ -10,7 +10,9 @@ public readonly record struct InlineBufferContext(
     TargetStructInfo Target,
     int Length,
     string ElementTypeName,
-    string ExtensionAccessibility);
+    string ExtensionAccessibility,
+    string ExtensionClassPrefix,
+    string ExtensionTargetTypeName);
 
 public sealed class InlineBufferSpec : TypeGenerationSpec<InlineBufferContext>
 {
@@ -26,20 +28,31 @@ public sealed class InlineBufferSpec : TypeGenerationSpec<InlineBufferContext>
 
     public override void Analyze(SymbolAnalysisContext context, AttributeData attribute)
     {
-        if (attribute.ConstructorArguments.Length == 0 || attribute.ConstructorArguments[0].Value is not int length || length > 0)
-            return;
-
         var symbol = (INamedTypeSymbol)context.Symbol;
-        context.ReportDiagnostic(Diagnostic.Create(
-            DiagnosticDescriptors.InvalidInlineSizeError,
-            attribute.GetArgumentLocation(0, symbol, context.CancellationToken),
-            symbol.Name,
-            attribute.AttributeClass!.GetShortName(),
-            length));
+        var attributeName = attribute.AttributeClass!.GetShortName();
+
+        if (attribute.ConstructorArguments is { Length: > 0 } args && args[0].Value is int length && length <= 0)
+        {
+            context.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.InvalidInlineSizeError,
+                attribute.GetArgumentLocation(0, symbol, context.CancellationToken),
+                symbol.Name,
+                attributeName,
+                length));
+        }
+
+        if (symbol.TypeParameters is { Length: 1 } typeParams && typeParams[0] is { AllowsRefLikeType: true } typeParam)
+        {
+            context.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.RefLikeElementTypeNotAllowedError,
+                typeParam.Locations.FirstOrDefault() ?? symbol.Locations.FirstOrDefault() ?? Location.None,
+                symbol.Name,
+                typeParam.Name,
+                attributeName));
+        }
     }
 
-    public override bool IsSemanticValid(GeneratorAttributeSyntaxContext generatorContext, in InlineBufferContext context, CancellationToken token) =>
-        context.Length > 0 && !string.IsNullOrEmpty(context.ElementTypeName);
+    public override bool IsSemanticValid(GeneratorAttributeSyntaxContext generatorContext, in InlineBufferContext context, CancellationToken token) => context.Length > 0 && !string.IsNullOrEmpty(context.ElementTypeName);
 
     public override InlineBufferContext CreateContext(GeneratorAttributeSyntaxContext generatorContext, TargetStructInfo target)
     {
@@ -50,19 +63,23 @@ public sealed class InlineBufferSpec : TypeGenerationSpec<InlineBufferContext>
         if (targetType.TypeParameters.Length == 1 && !targetType.TypeParameters[0].AllowsRefLikeType)
         {
             var typeParam = targetType.TypeParameters[0];
-            var extensionAccessibility = targetType.ContainingType is null && !typeParam.HasReferenceTypeConstraint && typeParam.ConstraintTypes.IsEmpty
-                ? targetType.DeclaredAccessibility switch
-                {
-                    Accessibility.Public => "public",
-                    Accessibility.Internal => "internal",
-                    _ => string.Empty
-                }
-                : string.Empty;
+            var extensionAccessibility = string.Empty;
+            var extensionClassPrefix = string.Empty;
+            var extensionTargetTypeName = string.Empty;
 
-            return new InlineBufferContext(target, length, typeParam.Name, extensionAccessibility);
+            if (!typeParam.HasReferenceTypeConstraint &&
+                typeParam.ConstraintTypes.IsEmpty &&
+                targetType.TryGetTopLevelExtensionTarget(out var acc, out var prefix, out var qualifiedName))
+            {
+                extensionAccessibility = acc;
+                extensionClassPrefix = prefix;
+                extensionTargetTypeName = qualifiedName;
+            }
+
+            return new InlineBufferContext(target, length, SymbolExtensions.EscapeIdentifier(typeParam.Name), extensionAccessibility, extensionClassPrefix, extensionTargetTypeName);
         }
 
-        return new InlineBufferContext(target, length, string.Empty, string.Empty);
+        return new InlineBufferContext(target, length, string.Empty, string.Empty, string.Empty, string.Empty);
     }
 }
 
@@ -78,8 +95,8 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
             using System.Runtime.CompilerServices;
             using SharpFFI.Primitives.Collections;
             using SharpFFI.Primitives.Helpers;
-            using SharpFFI.Primitives.Utf8;
             using SharpFFI.Primitives.Utf16;
+            using SharpFFI.Primitives.Utf8;
             """
         : """
             using System;
@@ -91,27 +108,27 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
             using SharpFFI.Primitives.Helpers;
             """;
 
-    private static string GetExtensionClass(string accessibility, string rawName) => $$"""
+    private static string GetExtensionClass(string accessibility, string classPrefix, string targetTypeName) => $$"""
         [EditorBrowsable(EditorBrowsableState.Never)]
-        {{accessibility}} static class {{rawName}}StringViewExtensions
+        {{accessibility}} static class {{classPrefix}}StringViewExtensions
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly {{rawName}}<byte> buffer) => InlineBufferUtf8Extensions.AsReadOnlyUtf8View(ref Unsafe.AsRef(in buffer));
+            public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly {{targetTypeName}}<byte> buffer) => InlineBufferUtf8Extensions.AsReadOnlyUtf8View(ref Unsafe.AsRef(in buffer));
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly {{rawName}}<byte> buffer, int length) => InlineBufferUtf8Extensions.AsReadOnlyUtf8View(ref Unsafe.AsRef(in buffer), length);
+            public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly {{targetTypeName}}<byte> buffer, int length) => InlineBufferUtf8Extensions.AsReadOnlyUtf8View(ref Unsafe.AsRef(in buffer), length);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static ReadOnlyUtf8StringView AsNullTerminatedUtf8View([UnscopedRef] this ref readonly {{rawName}}<byte> buffer) => InlineBufferUtf8Extensions.AsNullTerminatedUtf8View(ref Unsafe.AsRef(in buffer));
+            public static ReadOnlyUtf8StringView AsNullTerminatedUtf8View([UnscopedRef] this ref readonly {{targetTypeName}}<byte> buffer) => InlineBufferUtf8Extensions.AsNullTerminatedUtf8View(ref Unsafe.AsRef(in buffer));
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly {{rawName}}<char> buffer) => InlineBufferUtf16Extensions.AsReadOnlyUtf16View(ref Unsafe.AsRef(in buffer));
+            public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly {{targetTypeName}}<char> buffer) => InlineBufferUtf16Extensions.AsReadOnlyUtf16View(ref Unsafe.AsRef(in buffer));
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly {{rawName}}<char> buffer, int length) => InlineBufferUtf16Extensions.AsReadOnlyUtf16View(ref Unsafe.AsRef(in buffer), length);
+            public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly {{targetTypeName}}<char> buffer, int length) => InlineBufferUtf16Extensions.AsReadOnlyUtf16View(ref Unsafe.AsRef(in buffer), length);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static ReadOnlyUtf16StringView AsNullTerminatedUtf16View([UnscopedRef] this ref readonly {{rawName}}<char> buffer) => InlineBufferUtf16Extensions.AsNullTerminatedUtf16View(ref Unsafe.AsRef(in buffer));
+            public static ReadOnlyUtf16StringView AsNullTerminatedUtf16View([UnscopedRef] this ref readonly {{targetTypeName}}<char> buffer) => InlineBufferUtf16Extensions.AsNullTerminatedUtf16View(ref Unsafe.AsRef(in buffer));
         }
         """;
 
@@ -122,14 +139,15 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
         var name = target.DeclarationName;
         var length = context.Length;
         var elementType = context.ElementTypeName;
+        var rawElementType = elementType.TrimStart('@');
         var hasExtensions = !string.IsNullOrEmpty(context.ExtensionAccessibility);
 
         return target.FormatSourceFile(
             usings: GetUsings(hasExtensions),
             docComment: $"""
                 /// <remarks>
-                /// <b>Memory layout (<see cref="InlineArrayAttribute"/>, blittable when <typeparamref name="{elementType}"/> is blittable):</b>
-                /// <c>sizeof == {length} * sizeof({elementType})</c>, <c>alignof == alignof({elementType})</c>, contiguous storage <c>[0..{length} * sizeof({elementType})): {elementType}[{length}]</c> (C ABI equivalent: <c>{elementType} items[{length}]</c>).
+                /// <b>Memory layout (<see cref="InlineArrayAttribute"/>, blittable when <typeparamref name="{rawElementType}"/> is blittable):</b>
+                /// <c>sizeof == {length} * sizeof({rawElementType})</c>, <c>alignof == alignof({rawElementType})</c>, contiguous storage <c>[0..{length} * sizeof({rawElementType})): {rawElementType}[{length}]</c> (C ABI equivalent: <c>{rawElementType} items[{length}]</c>).
                 /// </remarks>
                 """,
             attributes:
@@ -138,7 +156,7 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
                 $"[InlineArray({length})]",
                 target.SkipLocalsInitAttribute
             ],
-            typeHeader: $"partial struct {name} : IInlineBuffer<{name}, {elementType}>",
+            typeHeader: $"{target.Accessibility} partial struct {name} : IInlineBuffer<{name}, {elementType}>",
             members:
             [
                 $$"""
@@ -170,8 +188,12 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
                         ThrowLengthExceeded();
 
                     Unsafe.SkipInit(out _item0);
+                    var destination = SpanBufferHelper.AsSpan(ref _item0, {{length}});
                     if (count != 0)
-                        items.CopyTo(SpanBufferHelper.AsSpan(ref _item0, count));
+                        items.CopyTo(destination);
+
+                    if (count < {{length}})
+                        destination[count..].Clear();
                 }
 
                 public static int Length
@@ -182,6 +204,8 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
 
                 [DoesNotReturn]
                 private static void ThrowLengthExceeded() => throw new ArgumentException("Source span exceeds the inline buffer length ({{length}}).");
+
+                public readonly override string ToString() => $"{{target.DisplayName}}[{{length}}]";
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public void Clear() => AsSpan().Clear();
@@ -230,10 +254,8 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
                 [UnscopedRef]
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public readonly ReadOnlySpan<{{elementType}}>.Enumerator GetEnumerator() => AsReadOnlySpan().GetEnumerator();
-
-                public readonly override string ToString() => $"{{target.DisplayName}}[{{length}}]";
                 """
             ],
-            trailingDeclaration: hasExtensions ? GetExtensionClass(context.ExtensionAccessibility, rawName) : null);
+            trailingDeclaration: hasExtensions ? GetExtensionClass(context.ExtensionAccessibility, context.ExtensionClassPrefix, context.ExtensionTargetTypeName) : null);
     }
 }

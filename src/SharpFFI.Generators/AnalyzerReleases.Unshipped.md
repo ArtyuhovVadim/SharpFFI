@@ -35,3 +35,4 @@ FFI0027 | Design   | Error    | Invalid or missing Invoke partial method in func
 FFI0028 | Design   | Error    | Manual field or layout attribute is not allowed in function callback
 FFI0029 | Design   | Error    | Invalid target function pointer type in [FunctionCallback]
 FFI0030 | Design   | Error    | Invalid or missing static Invoke method in function callback
+FFI0031 | Design   | Error    | Ref-like element type is not allowed
