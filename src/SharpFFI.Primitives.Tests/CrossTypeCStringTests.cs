@@ -124,7 +124,7 @@ public unsafe class CrossTypeCStringTests
         Assert.Equal(expectedUtf8, native16.AsReadOnlyView().ToUtf8String());
         Assert.Equal(expectedUtf8, ((ReadOnlyUtf16CString)native16).ToUtf8String());
         Assert.Equal(expectedUtf8, Utf8String.FromUtf16Pointer(native16.Pointer));
-        Assert.Equal(expectedUtf8, Utf8String.FromUtf16PointerLength((ReadOnlyPtr)native16.Pointer, native16.Length));
+        Assert.Equal(expectedUtf8, Utf8String.FromUtf16PointerLength(native16.Pointer, native16.Length));
         Assert.Equal(expectedUtf8, Utf8String.FromUtf16CString(native16));
 
         // Native*CString FromPointer* and cross-encoding From*CString

@@ -251,15 +251,12 @@ public readonly struct Bool32 :
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int CompareTo(object? obj)
+    public int CompareTo(object? obj) => obj switch
     {
-        return obj switch
-        {
-            null => 1,
-            Bool32 other => CompareTo(other),
-            _ => throw new ArgumentException($"Object must be of type {nameof(Bool32)}", nameof(obj))
-        };
-    }
+        null => 1,
+        Bool32 other => CompareTo(other),
+        _ => throw new ArgumentException($"Object must be of type {nameof(Bool32)}", nameof(obj))
+    };
 
     /// <summary>
     /// Attempts to format the value of the current <see cref="Bool32"/> instance into the provided span of characters.

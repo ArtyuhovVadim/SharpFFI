@@ -298,16 +298,13 @@ public readonly unsafe struct Ptr<T> :
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int CompareTo(object? obj)
+    public int CompareTo(object? obj) => obj switch
     {
-        return obj switch
-        {
-            null => 1,
-            Ptr<T> other => CompareTo(other),
-            ReadOnlyPtr<T> roOther => CompareTo(roOther),
-            _ => throw new ArgumentException($"Object must be of type {nameof(Ptr<>)} or {nameof(ReadOnlyPtr<>)}", nameof(obj))
-        };
-    }
+        null => 1,
+        Ptr<T> other => CompareTo(other),
+        ReadOnlyPtr<T> roOther => CompareTo(roOther),
+        _ => throw new ArgumentException($"Object must be of type {nameof(Ptr<>)} or {nameof(ReadOnlyPtr<>)}", nameof(obj))
+    };
 
     /// <summary>
     /// Formats the pointer address using the specified format string (or <c>0x{Address:X}</c> when <paramref name="format"/> is empty).
@@ -893,16 +890,13 @@ public readonly unsafe struct Ptr :
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int CompareTo(object? obj)
+    public int CompareTo(object? obj) => obj switch
     {
-        return obj switch
-        {
-            null => 1,
-            Ptr other => CompareTo(other),
-            ReadOnlyPtr roOther => CompareTo(roOther),
-            _ => throw new ArgumentException($"Object must be of type {nameof(Ptr)} or {nameof(ReadOnlyPtr)}", nameof(obj))
-        };
-    }
+        null => 1,
+        Ptr other => CompareTo(other),
+        ReadOnlyPtr roOther => CompareTo(roOther),
+        _ => throw new ArgumentException($"Object must be of type {nameof(Ptr)} or {nameof(ReadOnlyPtr)}", nameof(obj))
+    };
 
     /// <summary>
     /// Formats the pointer address using the specified format string (or <c>0x{Address:X}</c> when <paramref name="format"/> is empty).
