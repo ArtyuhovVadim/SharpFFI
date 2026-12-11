@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -16,6 +17,7 @@ public enum TaggedCUnionLayoutType
 
 public readonly record struct TaggedCUnionVariantInfo(
     string Name,
+    string RawName,
     string Accessibility,
     string TagExpression,
     string? ExplicitEnumValue,
@@ -24,16 +26,17 @@ public readonly record struct TaggedCUnionVariantInfo(
     bool IsRecord,
     bool HasManualStructLayout,
     bool ImplementsIEquatable,
-    bool IsUtf8SpanFormattable,
-    bool MapsToZero);
+    bool IsUtf8SpanFormattable);
 
 public readonly record struct TaggedCUnionContext(
     TargetStructInfo Target,
     string TypeFieldName,
+    string TypeFieldRawName,
     string TagTypeFullName,
     string TagTypeShortName,
     string TagUnderlyingKeyword,
     string? GeneratedEnumName,
+    string? NoneTagExpression,
     TaggedCUnionLayoutType Layout,
     bool HasNone,
     bool EmitHasValue,
@@ -46,8 +49,8 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
 {
     public static readonly TaggedCUnionSpec Instance = new();
 
-    private const string StructLayoutAttributeFullName = "System.Runtime.InteropServices.StructLayoutAttribute";
     private const string UnionVariantAttributeFullName = "SharpFFI.Primitives.Annotations.UnionVariantAttribute";
+    private const string FieldOffsetAttributeFullName = "System.Runtime.InteropServices.FieldOffsetAttribute";
     private const string CSharpUnionAttributeFullName = "System.Runtime.CompilerServices.UnionAttribute";
     private const string CSharpIUnionFullName = "System.Runtime.CompilerServices.IUnion";
     private const int CSharp15LanguageVersion = 1500;
@@ -57,18 +60,20 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
         new AttributeRule("SharpFFI.Primitives.Annotations.TaggedCUnionAttribute")
             .Require(SyntaxKind.PartialKeyword)
             .Forbid(SyntaxKind.RefKeyword)
-            .RequireArity(0),
+            .RequireArity(0)
+            .ForbidEnclosingTypeParameters(),
 
         new AttributeRule("SharpFFI.Primitives.Annotations.TaggedCUnionAttribute`1")
             .Require(SyntaxKind.PartialKeyword)
             .Forbid(SyntaxKind.RefKeyword)
             .RequireArity(0)
+            .ForbidEnclosingTypeParameters()
     ];
 
     private static UnionAttributeOptions ReadAttributeOptions(AttributeData attribute)
     {
-        var typeFieldName = "Type";
-        var enumName = "VariantType";
+        var typeFieldRawName = "Type";
+        var enumRawName = "VariantType";
         var layout = TaggedCUnionLayoutType.Adjacent;
         var hasNone = true;
         var size = 0;
@@ -79,10 +84,10 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
             switch (pair.Key)
             {
                 case "TypeFieldName" when pair.Value.Value is string s && !string.IsNullOrWhiteSpace(s):
-                    typeFieldName = s;
+                    typeFieldRawName = s.TrimStart('@');
                     break;
                 case "EnumName" when pair.Value.Value is string s && !string.IsNullOrWhiteSpace(s):
-                    enumName = s;
+                    enumRawName = s.TrimStart('@');
                     break;
                 case "Layout" when pair.Value.Value is int layoutVal and >= 0 and <= 1:
                     layout = (TaggedCUnionLayoutType)layoutVal;
@@ -99,7 +104,15 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
             }
         }
 
-        return new UnionAttributeOptions(typeFieldName, enumName, layout, hasNone, size, pack);
+        return new UnionAttributeOptions(
+            TypeFieldRawName: typeFieldRawName,
+            TypeFieldName: SymbolExtensions.EscapeIdentifier(typeFieldRawName),
+            EnumRawName: enumRawName,
+            EnumName: SymbolExtensions.EscapeIdentifier(enumRawName),
+            Layout: layout,
+            HasNone: hasNone,
+            Size: size,
+            Pack: pack);
     }
 
     private static bool IsValidPack(int pack) => pack is 0 or 1 or 2 or 4 or 8 or 16 or 32 or 64 or 128;
@@ -130,6 +143,7 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
                     TagTypeFullName: enumSymbol.GetFullyQualifiedName(),
                     TagTypeShortName: enumSymbol.GetShortName(),
                     GeneratedEnumName: null,
+                    GeneratedEnumRawName: null,
                     Integer: enumInteger);
                 return true;
             }
@@ -140,8 +154,9 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
                     IsExternalEnum: false,
                     ExternalEnumSymbol: null,
                     TagTypeFullName: options.EnumName,
-                    TagTypeShortName: options.EnumName,
+                    TagTypeShortName: options.EnumRawName,
                     GeneratedEnumName: options.EnumName,
+                    GeneratedEnumRawName: options.EnumRawName,
                     Integer: integer);
                 return true;
             }
@@ -155,21 +170,35 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
             IsExternalEnum: false,
             ExternalEnumSymbol: null,
             TagTypeFullName: options.EnumName,
-            TagTypeShortName: options.EnumName,
+            TagTypeShortName: options.EnumRawName,
             GeneratedEnumName: options.EnumName,
+            GeneratedEnumRawName: options.EnumRawName,
             Integer: IntegerTypeInfo.Byte);
         return true;
     }
 
-    private static bool HasStructLayoutAttribute(INamedTypeSymbol symbol) =>
-        symbol.GetAttributes().Any(static attr => attr.AttributeClass?.ToDisplayString() == StructLayoutAttributeFullName);
+    private static string? ResolveNoneTagExpression(TagTypeSpec tagSpec, bool hasNone)
+    {
+        if (!hasNone)
+            return null;
+
+        if (!tagSpec.IsExternalEnum)
+            return $"{tagSpec.TagTypeFullName}.None";
+
+        var zeroMember = FindEnumMemberNameByValue(tagSpec.ExternalEnumSymbol!, tagSpec.Integer, 0);
+        return zeroMember is not null
+            ? $"{tagSpec.TagTypeFullName}.{SymbolExtensions.EscapeIdentifier(zeroMember)}"
+            : $"({tagSpec.TagTypeFullName})0";
+    }
 
     private static AttributeData? FindUnionVariantAttribute(INamedTypeSymbol variant)
     {
         foreach (var attr in variant.GetAttributes())
         {
             if (attr.AttributeClass?.ToDisplayString() == UnionVariantAttributeFullName)
+            {
                 return attr;
+            }
         }
 
         return null;
@@ -198,7 +227,9 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
         foreach (var member in type.GetMembers())
         {
             if (member is IFieldSymbol { IsStatic: false, IsConst: false })
+            {
                 return true;
+            }
         }
 
         return false;
@@ -208,9 +239,9 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
     {
         foreach (var attr in field.GetAttributes())
         {
-            if (attr.AttributeClass?.ToDisplayString() == "System.Runtime.InteropServices.FieldOffsetAttribute" &&
-                attr.ConstructorArguments.Length == 1 &&
-                attr.ConstructorArguments[0].Value is 0)
+            if (attr.AttributeClass?.ToDisplayString() == FieldOffsetAttributeFullName &&
+                attr.ConstructorArguments is { Length: 1 } args &&
+                args[0].Value is 0)
             {
                 return true;
             }
@@ -223,9 +254,9 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
     {
         foreach (var attr in type.GetAttributes())
         {
-            if (attr.AttributeClass?.ToDisplayString() == StructLayoutAttributeFullName &&
-                attr.ConstructorArguments.Length == 1 &&
-                attr.ConstructorArguments[0].Value is 2) // LayoutKind.Explicit == 2
+            if (attr.AttributeClass?.ToDisplayString() == SymbolExtensions.StructLayoutAttributeFullName &&
+                attr.ConstructorArguments is { Length: > 0 } args &&
+                args[0].Value is (int)LayoutKind.Explicit)
             {
                 return true;
             }
@@ -234,16 +265,96 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
         return false;
     }
 
-    private static bool MatchesOverlayTagType(ITypeSymbol fieldType, TagTypeSpec tagSpec)
+    private static TypeSyntax? TryGetFieldTypeSyntax(IFieldSymbol field) => (field.AssociatedSymbol ?? field).DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() switch
     {
+        VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax varDecl } => varDecl.Type,
+        ParameterSyntax param => param.Type,
+        PropertyDeclarationSyntax prop => prop.Type,
+        _ => null
+    };
+
+    private static bool IsPendingGeneratedEnumReference(IFieldSymbol field, INamedTypeSymbol unionSymbol, TagTypeSpec tagSpec)
+    {
+        if (tagSpec.IsExternalEnum || field.Type.TypeKind != TypeKind.Error || field.Type.Name != tagSpec.GeneratedEnumRawName)
+            return false;
+
+        return TryGetFieldTypeSyntax(field) switch
+        {
+            IdentifierNameSyntax id => id.Identifier.ValueText == tagSpec.GeneratedEnumRawName,
+            QualifiedNameSyntax { Left: IdentifierNameSyntax left, Right.Identifier.ValueText: var right } =>
+                left.Identifier.ValueText == unionSymbol.Name && right == tagSpec.GeneratedEnumRawName,
+            _ => false
+        };
+    }
+
+    private static bool IsUnmanagedVariantType(
+        INamedTypeSymbol variantType,
+        INamedTypeSymbol unionSymbol,
+        TagTypeSpec tagSpec,
+        out bool hasUnresolvedErrorField,
+        int depth = 0)
+    {
+        hasUnresolvedErrorField = false;
+        if (depth > 8)
+            return false;
+
+        foreach (var member in variantType.GetMembers())
+        {
+            if (member is not IFieldSymbol { IsStatic: false, IsConst: false } field)
+            {
+                continue;
+            }
+
+            if (IsPendingGeneratedEnumReference(field, unionSymbol, tagSpec))
+            {
+                continue;
+            }
+
+            if (field.Type.TypeKind == TypeKind.Error)
+            {
+                hasUnresolvedErrorField = true;
+                return false;
+            }
+
+            if (field.Type is INamedTypeSymbol { TypeKind: TypeKind.Struct } nestedStruct)
+            {
+                if (!IsUnmanagedVariantType(nestedStruct, unionSymbol, tagSpec, out hasUnresolvedErrorField, depth + 1))
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (!field.Type.IsUnmanagedType)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool MatchesOverlayTagType(IFieldSymbol field, INamedTypeSymbol unionSymbol, TagTypeSpec tagSpec)
+    {
+        var fieldType = field.Type;
         if (tagSpec.IsExternalEnum)
             return SymbolEqualityComparer.Default.Equals(fieldType, tagSpec.ExternalEnumSymbol);
 
-        return fieldType.SpecialType == tagSpec.Integer.SpecialType ||
-               (fieldType is INamedTypeSymbol { TypeKind: TypeKind.Enum, Name: var name } && name == tagSpec.GeneratedEnumName);
+        if (fieldType.SpecialType == tagSpec.Integer.SpecialType)
+            return true;
+
+        if (fieldType is INamedTypeSymbol { TypeKind: TypeKind.Enum, Name: var name } enumType &&
+            name == tagSpec.GeneratedEnumRawName &&
+            SymbolEqualityComparer.Default.Equals(enumType.ContainingType, unionSymbol))
+        {
+            return true;
+        }
+
+        return IsPendingGeneratedEnumReference(field, unionSymbol, tagSpec);
     }
 
-    private static bool HasLeadingOverlayTagField(INamedTypeSymbol variantType, TagTypeSpec tagSpec, int depth = 0)
+    private static bool HasLeadingOverlayTagField(INamedTypeSymbol variantType, INamedTypeSymbol unionSymbol, TagTypeSpec tagSpec, int depth = 0)
     {
         if (depth > 8)
             return false;
@@ -253,13 +364,17 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
             foreach (var member in variantType.GetMembers())
             {
                 if (member is not IFieldSymbol { IsStatic: false, IsConst: false } field || !HasExplicitZeroOffset(field))
+                {
                     continue;
+                }
 
-                if (MatchesOverlayTagType(field.Type, tagSpec))
+                if (MatchesOverlayTagType(field, unionSymbol, tagSpec))
+                {
                     return true;
+                }
 
                 if (field.Type is INamedTypeSymbol { TypeKind: TypeKind.Struct } nested &&
-                    HasLeadingOverlayTagField(nested, tagSpec, depth + 1))
+                    HasLeadingOverlayTagField(nested, unionSymbol, tagSpec, depth + 1))
                 {
                     return true;
                 }
@@ -271,13 +386,17 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
         foreach (var member in variantType.GetMembers())
         {
             if (member is not IFieldSymbol { IsStatic: false, IsConst: false } firstField)
+            {
                 continue;
+            }
 
-            if (MatchesOverlayTagType(firstField.Type, tagSpec))
+            if (MatchesOverlayTagType(firstField, unionSymbol, tagSpec))
+            {
                 return true;
+            }
 
             return firstField.Type is INamedTypeSymbol { TypeKind: TypeKind.Struct } nested &&
-                   HasLeadingOverlayTagField(nested, tagSpec, depth + 1);
+                   HasLeadingOverlayTagField(nested, unionSymbol, tagSpec, depth + 1);
         }
 
         return false;
@@ -315,6 +434,12 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
         explicitEnumValue = null;
         errorMessage = null;
 
+        if (options.HasNone && variant.Name == "None")
+        {
+            errorMessage = "variant cannot be named 'None' when HasNone is true";
+            return false;
+        }
+
         var integer = tagSpec.Integer;
         var hasExplicitValue = variantAttr is { ConstructorArguments.Length: 1 };
 
@@ -346,13 +471,25 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
                     return false;
                 }
 
+                if (options.HasNone && numericKey == 0)
+                {
+                    errorMessage = "discriminator value 0 is reserved for 'None' when HasNone is true; set HasNone = false to allow a variant with value 0";
+                    return false;
+                }
+
                 var literal = integer.Format(numericKey);
                 var matchedMember = FindEnumMemberNameByValue(enumSymbol, integer, numericKey);
-                tagExpression = matchedMember is not null
-                    ? $"{tagSpec.TagTypeFullName}.{matchedMember}"
-                    : integer.IsNegative(numericKey)
+                if (matchedMember is not null)
+                {
+                    tagExpression = $"{tagSpec.TagTypeFullName}.{SymbolExtensions.EscapeIdentifier(matchedMember)}";
+                }
+                else
+                {
+                    tagExpression = integer.IsNegative(numericKey)
                         ? $"({tagSpec.TagTypeFullName})({literal})"
                         : $"({tagSpec.TagTypeFullName}){literal}";
+                }
+
                 return true;
             }
 
@@ -362,7 +499,13 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
                     field.Name == variant.Name &&
                     integer.TryParse(field.ConstantValue, out numericKey))
                 {
-                    tagExpression = $"{tagSpec.TagTypeFullName}.{field.Name}";
+                    if (options.HasNone && numericKey == 0)
+                    {
+                        errorMessage = "discriminator value 0 is reserved for 'None' when HasNone is true; set HasNone = false to allow a variant with value 0";
+                        return false;
+                    }
+
+                    tagExpression = $"{tagSpec.TagTypeFullName}.{SymbolExtensions.EscapeIdentifier(field.Name)}";
                     return true;
                 }
             }
@@ -371,11 +514,7 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
             return false;
         }
 
-        if (options.HasNone && variant.Name == "None")
-        {
-            errorMessage = "variant cannot be named 'None' when HasNone is true";
-            return false;
-        }
+        var escapedVariantName = SymbolExtensions.EscapeIdentifier(variant.Name);
 
         if (hasExplicitValue)
         {
@@ -393,7 +532,7 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
             }
 
             explicitEnumValue = integer.Format(numericKey);
-            tagExpression = $"{tagSpec.TagTypeFullName}.{variant.Name}";
+            tagExpression = $"{tagSpec.TagTypeFullName}.{escapedVariantName}";
             nextAutoOverflowed = !integer.TryIncrement(numericKey, out nextAutoValue);
             return true;
         }
@@ -405,7 +544,7 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
         }
 
         numericKey = nextAutoValue;
-        tagExpression = $"{tagSpec.TagTypeFullName}.{variant.Name}";
+        tagExpression = $"{tagSpec.TagTypeFullName}.{escapedVariantName}";
         nextAutoOverflowed = !integer.TryIncrement(numericKey, out nextAutoValue);
         return true;
     }
@@ -439,20 +578,6 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
             i.ContainingNamespace is { IsGlobalNamespace: false } ns &&
             ns.ToDisplayString() == "System");
 
-    private static bool HasUserInstanceFields(INamedTypeSymbol symbol)
-    {
-        foreach (var member in symbol.GetMembers())
-        {
-            if (member is IFieldSymbol { IsStatic: false, IsConst: false } field &&
-                (!field.IsImplicitlyDeclared || field.AssociatedSymbol is IPropertySymbol or IEventSymbol))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     public override void Analyze(SymbolAnalysisContext context, AttributeData attribute)
     {
         var symbol = (INamedTypeSymbol)context.Symbol;
@@ -477,11 +602,8 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
                 $"Pack '{options.Pack}' must be 0 or a power of two between 1 and 128"));
         }
 
-        foreach (var attr in symbol.GetAttributes())
+        foreach (var attr in symbol.EnumerateStructLayoutAttributes())
         {
-            if (attr.AttributeClass?.ToDisplayString() != StructLayoutAttributeFullName)
-                continue;
-
             var location = attr.ApplicationSyntaxReference?.GetSyntax(cancellationToken).GetLocation()
                 ?? symbol.Locations.FirstOrDefault()
                 ?? Location.None;
@@ -493,21 +615,13 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
                 "cannot declare [StructLayout] manually because [TaggedCUnion] controls struct layout"));
         }
 
-        foreach (var member in symbol.GetMembers())
+        foreach (var stateMember in symbol.EnumerateUserInstanceStateMembers())
         {
-            if (member is not IFieldSymbol { IsStatic: false, IsConst: false } field)
-                continue;
-
-            var target = !field.IsImplicitlyDeclared ? field : field.AssociatedSymbol as IPropertySymbol ?? (ISymbol?)(field.AssociatedSymbol as IEventSymbol);
-
-            if (target is not null)
-            {
-                context.ReportDiagnostic(Diagnostic.Create(
-                    DiagnosticDescriptors.UnionFieldNotAllowedError,
-                    target.Locations.FirstOrDefault() ?? Location.None,
-                    symbol.Name,
-                    target.Name));
-            }
+            context.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.UnionFieldNotAllowedError,
+                stateMember.Locations.FirstOrDefault() ?? Location.None,
+                symbol.Name,
+                stateMember.Name));
         }
 
         var tagValid = TryResolveTagSpec(attribute, options, out var tagSpec, out var invalidTagType);
@@ -528,7 +642,9 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
         foreach (var nested in symbol.GetTypeMembers())
         {
             if (!IsCandidateVariant(nested, cancellationToken))
+            {
                 continue;
+            }
 
             variantCount++;
             var variantLocation = nested.Locations.FirstOrDefault() ?? Location.None;
@@ -565,17 +681,29 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
                     nested.Arity));
             }
 
-            if (nested.TypeKind != TypeKind.Error && !nested.IsUnmanagedType)
+            if (nested.TypeKind != TypeKind.Error)
             {
-                context.ReportDiagnostic(Diagnostic.Create(
-                    DiagnosticDescriptors.NonUnmanagedUnionMemberError,
-                    variantLocation,
-                    symbol.Name,
-                    nested.Name,
-                    nested.GetShortName()));
+                var isUnmanaged = IsUnmanagedVariantType(nested, symbol, tagSpec, out var hasUnresolvedErrorField);
+                if (!isUnmanaged && !hasUnresolvedErrorField)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        DiagnosticDescriptors.NonUnmanagedUnionMemberError,
+                        variantLocation,
+                        symbol.Name,
+                        nested.Name,
+                        nested.GetShortName()));
+                }
+                else if (isUnmanaged && nested.HasAutoLayout())
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        DiagnosticDescriptors.InvalidUnionLayoutError,
+                        variantLocation,
+                        symbol.Name,
+                        $"variant '{nested.Name}' uses LayoutKind.Auto (directly or via a field), which is forbidden inside a union payload"));
+                }
             }
 
-            if (nested.Name == options.TypeFieldName || (!tagSpec.IsExternalEnum && nested.Name == options.EnumName))
+            if (nested.Name == options.TypeFieldRawName || (!tagSpec.IsExternalEnum && nested.Name == options.EnumRawName))
             {
                 context.ReportDiagnostic(Diagnostic.Create(
                     DiagnosticDescriptors.InvalidUnionVariantTagError,
@@ -589,7 +717,7 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
             {
                 if (options.Layout == TaggedCUnionLayoutType.Overlay &&
                     HasInstanceFields(nested) &&
-                    !HasLeadingOverlayTagField(nested, tagSpec))
+                    !HasLeadingOverlayTagField(nested, symbol, tagSpec))
                 {
                     context.ReportDiagnostic(Diagnostic.Create(
                         DiagnosticDescriptors.InvalidOverlayVariantPrefixError,
@@ -640,7 +768,7 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
         var attribute = generatorContext.Attributes[0];
         var options = ReadAttributeOptions(attribute);
 
-        if (HasStructLayoutAttribute(symbol) || HasUserInstanceFields(symbol))
+        if (symbol.HasStructLayoutAttribute() || symbol.HasUserInstanceStateMembers())
             return false;
 
         if (!TryResolveTagSpec(attribute, options, out var tagSpec, out _))
@@ -653,22 +781,25 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
         foreach (var nested in symbol.GetTypeMembers())
         {
             if (!IsCandidateVariant(nested, token))
+            {
                 continue;
+            }
 
             if (!HasPartialModifier(nested, token) ||
                 nested.IsRefLikeType ||
                 nested.Arity != 0 ||
                 nested.TypeKind == TypeKind.Error ||
-                !nested.IsUnmanagedType ||
-                nested.Name == options.TypeFieldName ||
-                (!tagSpec.IsExternalEnum && nested.Name == options.EnumName))
+                !IsUnmanagedVariantType(nested, symbol, tagSpec, out _) ||
+                nested.HasAutoLayout() ||
+                nested.Name == options.TypeFieldRawName ||
+                (!tagSpec.IsExternalEnum && nested.Name == options.EnumRawName))
             {
                 return false;
             }
 
             if (options.Layout == TaggedCUnionLayoutType.Overlay &&
                 HasInstanceFields(nested) &&
-                !HasLeadingOverlayTagField(nested, tagSpec))
+                !HasLeadingOverlayTagField(nested, symbol, tagSpec))
             {
                 return false;
             }
@@ -695,9 +826,11 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
             return new TaggedCUnionContext(
                 target,
                 options.TypeFieldName,
+                options.TypeFieldRawName,
                 string.Empty,
                 string.Empty,
                 string.Empty,
+                null,
                 null,
                 options.Layout,
                 options.HasNone,
@@ -716,41 +849,49 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
         foreach (var nested in symbol.GetTypeMembers())
         {
             if (!IsCandidateVariant(nested, CancellationToken.None))
+            {
                 continue;
+            }
 
             var variantAttr = FindUnionVariantAttribute(nested);
             if (!TryResolveVariantTag(nested, variantAttr, tagSpec, options, ref nextAutoValue, ref nextAutoOverflowed, out var numericKey, out var tagExpression, out var explicitEnumValue, out _))
+            {
                 continue;
+            }
 
-            var mapsToZero = numericKey == 0;
-            if (mapsToZero)
+            if (numericKey == 0)
+            {
                 anyVariantMapsToZero = true;
+            }
 
             builder.Add(new TaggedCUnionVariantInfo(
-                Name: nested.Name,
+                Name: SymbolExtensions.EscapeIdentifier(nested.Name),
+                RawName: nested.Name,
                 Accessibility: nested.DeclaredAccessibility.FormatAccessibility(),
                 TagExpression: tagExpression,
                 ExplicitEnumValue: explicitEnumValue,
                 IsEmpty: !HasInstanceFields(nested),
                 IsReadOnly: nested.IsReadOnly,
                 IsRecord: nested.IsRecord,
-                HasManualStructLayout: HasStructLayoutAttribute(nested),
+                HasManualStructLayout: nested.HasStructLayoutAttribute(),
                 ImplementsIEquatable: ImplementsIEquatable(nested),
-                IsUtf8SpanFormattable: ImplementsIUtf8SpanFormattable(nested),
-                MapsToZero: mapsToZero));
+                IsUtf8SpanFormattable: ImplementsIUtf8SpanFormattable(nested)));
         }
 
         var variants = new EquatableArray<TaggedCUnionVariantInfo>(builder.ToImmutable());
         var emitHasValue = options.HasNone || !anyVariantMapsToZero;
         var emitCSharpUnion = SupportsNativeCSharpUnion(generatorContext.SemanticModel.Compilation);
+        var noneTagExpression = ResolveNoneTagExpression(tagSpec, options.HasNone);
 
         return new TaggedCUnionContext(
             target,
             options.TypeFieldName,
+            options.TypeFieldRawName,
             tagSpec.TagTypeFullName,
             tagSpec.TagTypeShortName,
             tagSpec.Integer.Keyword,
             tagSpec.GeneratedEnumName,
+            noneTagExpression,
             options.Layout,
             options.HasNone,
             emitHasValue,
@@ -761,7 +902,9 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
     }
 
     private readonly record struct UnionAttributeOptions(
+        string TypeFieldRawName,
         string TypeFieldName,
+        string EnumRawName,
         string EnumName,
         TaggedCUnionLayoutType Layout,
         bool HasNone,
@@ -774,6 +917,7 @@ public sealed class TaggedCUnionSpec : TypeGenerationSpec<TaggedCUnionContext>
         string TagTypeFullName,
         string TagTypeShortName,
         string? GeneratedEnumName,
+        string? GeneratedEnumRawName,
         IntegerTypeInfo Integer);
 }
 
@@ -815,10 +959,11 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
             _ => string.Empty
         };
 
-        var variantsList = string.Join(", ", context.Variants.Select(static v => $"<c>{v.Name}</c>"));
+        var escapedTagShort = SymbolExtensions.EscapeXml(context.TagTypeShortName);
+        var variantsList = string.Join(", ", context.Variants.Select(static v => $"<c>{SymbolExtensions.EscapeXml(v.RawName)}</c>"));
         var layoutDetails = context.Layout == TaggedCUnionLayoutType.Overlay
-            ? $"overlaid at offset <c>0</c>: <c>{context.TagTypeShortName} {context.TypeFieldName}</c> + {variantsList}"
-            : $"<c>{context.TagTypeShortName} {context.TypeFieldName}</c> followed by overlaid payload: {variantsList}";
+            ? $"overlaid at offset <c>0</c>: <c>{escapedTagShort} {context.TypeFieldRawName}</c> + {variantsList}"
+            : $"<c>{escapedTagShort} {context.TypeFieldRawName}</c> followed by overlaid payload: {variantsList}";
 
         return $"""
             /// <remarks>
@@ -834,7 +979,7 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
         var ro = target.IsReadOnly ? "readonly " : string.Empty;
         var name = target.DeclarationName;
 
-        var interfaces = new List<string>();
+        var interfaces = new List<string>(5);
         if (context.EmitCSharpUnion)
             interfaces.Add("global::System.Runtime.CompilerServices.IUnion");
 
@@ -847,15 +992,15 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
 
         var interfaceList = string.Join(",\n    ", interfaces);
         return $"""
-            {ro}partial struct {name} :
+            {target.Accessibility} {ro}partial struct {name} :
                 {interfaceList}
             """;
     }
 
     private static string GetFieldAccess(TaggedCUnionContext context, TaggedCUnionVariantInfo variant, string receiver = "") =>
         context.Layout == TaggedCUnionLayoutType.Overlay
-            ? $"{receiver}__{variant.Name}"
-            : $"{receiver}__payload.__{variant.Name}";
+            ? $"{receiver}__{variant.RawName}"
+            : $"{receiver}__payload.__{variant.RawName}";
 
     private static string GetFieldsSection(TaggedCUnionContext context, bool hasNonEmptyVariants)
     {
@@ -877,7 +1022,7 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
                     .Where(static v => !v.IsEmpty)
                     .Select(v => $"""
                         [FieldOffset(0)]
-                        private {ro}{v.Name} __{v.Name};
+                        private {ro}{v.Name} __{v.RawName};
                         """));
 
             return $"{tagField}\n\n{variantFields}";
@@ -892,17 +1037,42 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
             """;
     }
 
-    private static string GetEmptyVariantFactoriesSection(TaggedCUnionContext context)
+    private static string FormatEmptyVariantFactory(string name, TaggedCUnionVariantInfo v) => $"""
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        {v.Accessibility} static {name} From{v.RawName}() => new(default({v.Name}));
+        """;
+
+    private static string GetNonPrivateEmptyVariantFactoriesSection(TaggedCUnionContext context)
     {
         var name = context.Target.DeclarationName;
         return string.Join(
             "\n\n",
             context.Variants
-                .Where(static v => v.IsEmpty)
-                .Select(v => $"""
-                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    {v.Accessibility} static {name} From{v.Name}() => new(default({v.Name}));
-                    """));
+                .Where(static v => v.IsEmpty && v.Accessibility != "private")
+                .OrderBy(static v => SymbolExtensions.GetVisibilitySortOrder(v.Accessibility))
+                .Select(v => FormatEmptyVariantFactory(name, v)));
+    }
+
+    private static string GetStaticHelperMethodsSection(TaggedCUnionContext context, bool hasNonEmptyVariants)
+    {
+        var name = context.Target.DeclarationName;
+        var blocks = new List<string>(4);
+
+        foreach (var v in context.Variants.Where(static v => v.IsEmpty && v.Accessibility == "private"))
+        {
+            blocks.Add(FormatEmptyVariantFactory(name, v));
+        }
+
+        if (hasNonEmptyVariants)
+        {
+            blocks.Add($$"""
+                [DoesNotReturn]
+                private static void ThrowInvalidVariant({{context.TagTypeFullName}} actual, {{context.TagTypeFullName}} expected) =>
+                    throw new InvalidOperationException($"Tagged union '{{context.Target.DisplayName}}' holds variant '{actual}', expected '{expected}'.");
+                """);
+        }
+
+        return string.Join("\n\n", blocks);
     }
 
     private static string GetConstructorsSection(TaggedCUnionContext context, bool hasNonEmptyVariants)
@@ -913,152 +1083,173 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
 
         return string.Join(
             "\n\n",
-            context.Variants.Select(v =>
-            {
-                if (v.IsEmpty)
+            context.Variants
+                .OrderBy(static v => SymbolExtensions.GetVisibilitySortOrder(v.Accessibility))
+                .Select(v =>
                 {
+                    if (v.IsEmpty)
+                    {
+                        if (context.Layout == TaggedCUnionLayoutType.Overlay)
+                        {
+                            return $$"""
+                                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                                {{v.Accessibility}} {{rawName}}({{v.Name}} _)
+                                {
+                                    this = default;
+                                    {{typeField}} = {{v.TagExpression}};
+                                }
+                                """;
+                        }
+
+                        return hasNonEmptyVariants
+                            ? $$"""
+                                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                                {{v.Accessibility}} {{rawName}}({{v.Name}} _)
+                                {
+                                    {{typeField}} = {{v.TagExpression}};
+                                    __payload = default;
+                                }
+                                """
+                            : $"""
+                                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                                {v.Accessibility} {rawName}({v.Name} _) => {typeField} = {v.TagExpression};
+                                """;
+                    }
+
                     if (context.Layout == TaggedCUnionLayoutType.Overlay)
                     {
                         return $$"""
                             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                            {{v.Accessibility}} {{rawName}}({{v.Name}} _)
+                            {{v.Accessibility}} {{rawName}}(scoped in {{v.Name}} value)
                             {
-                                this = default;
+                                if (Unsafe.SizeOf<{{v.Name}}>() < Unsafe.SizeOf<{{name}}>())
+                                {
+                                    this = default;
+                                }
+                                else
+                                {
+                                    Unsafe.SkipInit(out this);
+                                }
+
+                                __{{v.RawName}} = value;
                                 {{typeField}} = {{v.TagExpression}};
                             }
                             """;
                     }
 
-                    return hasNonEmptyVariants
-                        ? $$"""
-                            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                            {{v.Accessibility}} {{rawName}}({{v.Name}} _)
-                            {
-                                {{typeField}} = {{v.TagExpression}};
-                                __payload = default;
-                            }
-                            """
-                        : $"""
-                            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                            {v.Accessibility} {rawName}({v.Name} _) => {typeField} = {v.TagExpression};
-                            """;
-                }
-
-                if (context.Layout == TaggedCUnionLayoutType.Overlay)
-                {
                     return $$"""
                         [MethodImpl(MethodImplOptions.AggressiveInlining)]
                         {{v.Accessibility}} {{rawName}}(scoped in {{v.Name}} value)
                         {
-                            if (Unsafe.SizeOf<{{v.Name}}>() < Unsafe.SizeOf<{{name}}>())
-                                this = default;
+                            __Payload payload;
+                            if (Unsafe.SizeOf<{{v.Name}}>() < Unsafe.SizeOf<__Payload>())
+                            {
+                                payload = default;
+                            }
                             else
-                                Unsafe.SkipInit(out this);
+                            {
+                                Unsafe.SkipInit(out payload);
+                            }
 
-                            __{{v.Name}} = value;
+                            payload.__{{v.RawName}} = value;
                             {{typeField}} = {{v.TagExpression}};
+                            __payload = payload;
                         }
                         """;
-                }
-
-                return $$"""
-                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    {{v.Accessibility}} {{rawName}}(scoped in {{v.Name}} value)
-                    {
-                        __Payload payload;
-                        if (Unsafe.SizeOf<{{v.Name}}>() < Unsafe.SizeOf<__Payload>())
-                            payload = default;
-                        else
-                            Unsafe.SkipInit(out payload);
-
-                        payload.__{{v.Name}} = value;
-                        {{typeField}} = {{v.TagExpression}};
-                        __payload = payload;
-                    }
-                    """;
-            }));
+                }));
     }
+
+    private static string FormatHasValueProperty(TaggedCUnionContext context, string ro)
+    {
+        if (!context.EmitHasValue)
+            return string.Empty;
+
+        var typeField = context.TypeFieldName;
+        var condition = context.GeneratedEnumName is not null && context.HasNone
+            ? $"{typeField} != {context.NoneTagExpression}"
+            : $"{typeField} is {string.Join(" or ", context.Variants.Select(static v => v.TagExpression))}";
+
+        return $$"""
+            public {{ro}}bool HasValue
+            {
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                get => {{condition}};
+            }
+            """;
+    }
+
+    private static string FormatIsVariantProperty(TaggedCUnionVariantInfo v, string ro, string typeField) => $$"""
+        {{v.Accessibility}} {{ro}}bool Is{{v.RawName}}
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => {{typeField}} == {{v.TagExpression}};
+        }
+        """;
 
     private static string GetPropertiesSection(TaggedCUnionContext context)
     {
         var ro = context.Target.IsReadOnly ? string.Empty : "readonly ";
         var typeField = context.TypeFieldName;
-        var isAutoNone = context.GeneratedEnumName is not null && context.HasNone;
+        var blocks = new List<string>(context.Variants.Length + 3);
 
-        var hasValueProp = context.EmitHasValue
-            ? isAutoNone
-                ? $$"""
-                    public {{ro}}bool HasValue
-                    {
-                        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                        get => {{typeField}} != {{context.TagTypeFullName}}.None;
-                    }
-                    """
-                : $$"""
-                    public {{ro}}bool HasValue
-                    {
-                        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                        get => {{typeField}} is {{string.Join(" or ", context.Variants.Select(static v => v.TagExpression))}};
-                    }
-                    """
-            : string.Empty;
+        var hasValueProp = FormatHasValueProperty(context, ro);
+        if (!string.IsNullOrEmpty(hasValueProp))
+            blocks.Add(hasValueProp);
 
-        var isNoneProp = isAutoNone
-            ? $$"""
+        if (context.HasNone && context.NoneTagExpression is not null)
+        {
+            blocks.Add($$"""
                 public {{ro}}bool IsNone
                 {
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    get => {{typeField}} == {{context.TagTypeFullName}}.None;
+                    get => {{typeField}} == {{context.NoneTagExpression}};
                 }
-                """
-            : string.Empty;
+                """);
+        }
 
-        var variantChecks = string.Join(
-            "\n\n",
-            context.Variants.Select(v => $$"""
-                {{v.Accessibility}} {{ro}}bool Is{{v.Name}}
-                {
-                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    get => {{typeField}} == {{v.TagExpression}};
-                }
-                """));
+        foreach (var v in context.Variants.Where(static v => v.Accessibility == "public"))
+        {
+            blocks.Add(FormatIsVariantProperty(v, ro, typeField));
+        }
 
-        var objectValueArms = string.Join(
-            "\n    ",
-            context.Variants.Select(v => v.IsEmpty
-                ? $"{v.TagExpression} => default({v.Name}),"
-                : $"{v.TagExpression} => {GetFieldAccess(context, v)},"));
+        if (context.EmitCSharpUnion)
+        {
+            var objectValueArms = string.Join(
+                "\n    ",
+                context.Variants.Select(v => v.IsEmpty
+                    ? $"{v.TagExpression} => default({v.Name}),"
+                    : $"{v.TagExpression} => {GetFieldAccess(context, v)},"));
 
-        var objectValueProp = context.EmitCSharpUnion
-            ? $$"""
+            blocks.Add($$"""
                 [EditorBrowsable(EditorBrowsableState.Never)]
                 public {{ro}}object? Value => {{typeField}} switch
                 {
                     {{objectValueArms}}
                     _ => null
                 };
-                """
-            : string.Empty;
+                """);
+        }
 
-        return string.Join(
-            "\n\n",
-            new[] { hasValueProp, isNoneProp, variantChecks, objectValueProp }
-                .Where(static s => !string.IsNullOrEmpty(s)));
+        foreach (var v in context.Variants
+            .Where(static v => v.Accessibility != "public")
+            .OrderBy(static v => SymbolExtensions.GetVisibilitySortOrder(v.Accessibility)))
+        {
+            blocks.Add(FormatIsVariantProperty(v, ro, typeField));
+        }
+
+        return string.Join("\n\n", blocks);
     }
 
-    private static string GetMutableSettersSection(TaggedCUnionContext context)
+    private static void AppendVariantInstanceMethods(List<string> blocks, TaggedCUnionContext context, TaggedCUnionVariantInfo v)
     {
-        if (context.Target.IsReadOnly)
-            return string.Empty;
+        var isReadOnly = context.Target.IsReadOnly;
+        var ro = isReadOnly ? string.Empty : "readonly ";
+        var refReturn = isReadOnly ? "ref readonly " : "ref ";
+        var typeField = context.TypeFieldName;
 
-        var clearMethod = """
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public void Clear() => this = default;
-            """;
-
-        var setMethods = string.Join(
-            "\n\n",
-            context.Variants.Select(v => v.IsEmpty
+        if (!isReadOnly)
+        {
+            blocks.Add(v.IsEmpty
                 ? $"""
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
                     {v.Accessibility} void Set({v.Name} value) => this = new(value);
@@ -1066,77 +1257,61 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
                 : $"""
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
                     {v.Accessibility} void Set(scoped in {v.Name} value) => this = new(in value);
-                    """));
+                    """);
+        }
 
-        return $"{clearMethod}\n\n{setMethods}";
-    }
-
-    private static string GetTryGetValueMethodsSection(TaggedCUnionContext context)
-    {
-        var ro = context.Target.IsReadOnly ? string.Empty : "readonly ";
-        var typeField = context.TypeFieldName;
-
-        return string.Join(
-            "\n\n",
-            context.Variants.Select(v => v.IsEmpty
-                ? $$"""
-                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    {{v.Accessibility}} {{ro}}bool TryGetValue(out {{v.Name}} value)
+        blocks.Add(v.IsEmpty
+            ? $$"""
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                {{v.Accessibility}} {{ro}}bool TryGetValue(out {{v.Name}} value)
+                {
+                    value = default;
+                    return {{typeField}} == {{v.TagExpression}};
+                }
+                """
+            : $$"""
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                {{v.Accessibility}} {{ro}}bool TryGetValue(out {{v.Name}} value)
+                {
+                    if ({{typeField}} == {{v.TagExpression}})
                     {
-                        value = default;
-                        return {{typeField}} == {{v.TagExpression}};
-                    }
-                    """
-                : $$"""
-                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    {{v.Accessibility}} {{ro}}bool TryGetValue(out {{v.Name}} value)
-                    {
-                        if ({{typeField}} == {{v.TagExpression}})
-                        {
-                            value = {{GetFieldAccess(context, v)}};
-                            return true;
-                        }
-
-                        value = default;
-                        return false;
-                    }
-                    """));
-    }
-
-    private static string GetRefAccessorsSection(TaggedCUnionContext context)
-    {
-        var refReturn = context.Target.IsReadOnly ? "ref readonly " : "ref ";
-        var typeField = context.TypeFieldName;
-
-        return string.Join(
-            "\n\n",
-            context.Variants
-                .Where(static v => !v.IsEmpty)
-                .Select(v => $$"""
-                    [UnscopedRef]
-                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    {{v.Accessibility}} {{refReturn}}{{v.Name}} As{{v.Name}}Ref()
-                    {
-                        if ({{typeField}} != {{v.TagExpression}})
-                            ThrowInvalidVariant({{typeField}}, {{v.TagExpression}});
-
-                        return ref {{GetFieldAccess(context, v)}};
+                        value = {{GetFieldAccess(context, v)}};
+                        return true;
                     }
 
-                    [UnscopedRef]
-                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    {{v.Accessibility}} {{refReturn}}{{v.Name}} As{{v.Name}}Unchecked() => ref {{GetFieldAccess(context, v)}};
-                    """));
+                    value = default;
+                    return false;
+                }
+                """);
+
+        if (!v.IsEmpty)
+        {
+            blocks.Add($$"""
+                [UnscopedRef]
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                {{v.Accessibility}} {{refReturn}}{{v.Name}} As{{v.RawName}}Ref()
+                {
+                    if ({{typeField}} != {{v.TagExpression}})
+                        ThrowInvalidVariant({{typeField}}, {{v.TagExpression}});
+
+                    return ref {{GetFieldAccess(context, v)}};
+                }
+
+                [UnscopedRef]
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                {{v.Accessibility}} {{refReturn}}{{v.Name}} As{{v.RawName}}Unchecked() => ref {{GetFieldAccess(context, v)}};
+                """);
+        }
     }
 
-    private static string GetEqualityAndFormattingSection(TaggedCUnionContext context, bool supportsUtf8Format)
+    private static string GetInstanceMethodsSection(TaggedCUnionContext context, bool supportsUtf8Format)
     {
         var target = context.Target;
         var name = target.DeclarationName;
         var displayName = target.DisplayName;
         var ro = target.IsReadOnly ? string.Empty : "readonly ";
         var typeField = context.TypeFieldName;
-        var isAutoNone = context.GeneratedEnumName is not null && context.HasNone;
+        var blocks = new List<string>(24);
 
         var equalsArms = string.Join(
             "\n        ",
@@ -1168,32 +1343,24 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
         var toStringArms = string.Join(
             "\n    ",
             context.Variants.Select(v => v.IsEmpty
-                ? $"{v.TagExpression} => \"{displayName}.{v.Name}\","
-                : $"{v.TagExpression} => $\"{displayName}.{v.Name}({{{GetFieldAccess(context, v)}}})\"," ));
+                ? $"{v.TagExpression} => \"{displayName}.{v.RawName}\","
+                : $"{v.TagExpression} => $\"{displayName}.{v.RawName}({{{GetFieldAccess(context, v)}}})\","));
 
         var tryFormatCharArms = string.Join(
             "\n    ",
             context.Variants.Select(v => v.IsEmpty
-                ? $"{v.TagExpression} => MemoryExtensions.TryWrite(destination, provider, $\"{displayName}.{v.Name}\", out charsWritten),"
-                : $"{v.TagExpression} => MemoryExtensions.TryWrite(destination, provider, $\"{displayName}.{v.Name}({{{GetFieldAccess(context, v)}}})\", out charsWritten),"));
+                ? $"{v.TagExpression} => MemoryExtensions.TryWrite(destination, provider, $\"{displayName}.{v.RawName}\", out charsWritten),"
+                : $"{v.TagExpression} => MemoryExtensions.TryWrite(destination, provider, $\"{displayName}.{v.RawName}({{{GetFieldAccess(context, v)}}})\", out charsWritten),"));
 
-        var noneToStringArm = isAutoNone
-            ? $"\n    {context.TagTypeFullName}.None => \"{displayName}.None\","
+        var noneToStringArm = context.HasNone && context.NoneTagExpression is not null
+            ? $"\n    {context.NoneTagExpression} => \"{displayName}.None\","
             : string.Empty;
 
-        var noneTryFormatCharArm = isAutoNone
-            ? $"\n    {context.TagTypeFullName}.None => MemoryExtensions.TryWrite(destination, provider, $\"{displayName}.None\", out charsWritten),"
+        var noneTryFormatCharArm = context.HasNone && context.NoneTagExpression is not null
+            ? $"\n    {context.NoneTagExpression} => MemoryExtensions.TryWrite(destination, provider, $\"{displayName}.None\", out charsWritten),"
             : string.Empty;
 
-        var coreMethods = $$"""
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public {{ro}}bool Equals(in {{name}} other) =>
-                {{typeField}} == other.{{typeField}} && {{typeField}} switch
-                {
-                    {{equalsArms}}
-                    _ => true
-                };
-
+        blocks.Add($$"""
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public {{ro}}override bool Equals(object? obj) => obj is {{name}} other && Equals(in other);
 
@@ -1209,87 +1376,138 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
                 {{toStringArms}}{{noneToStringArm}}
                 _ => $"{{displayName}}({{{typeField}}})"
             };
+            """);
+
+        if (!target.IsReadOnly)
+        {
+            blocks.Add("""
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public void Clear() => this = default;
+                """);
+        }
+
+        foreach (var v in context.Variants.Where(static v => v.Accessibility == "public"))
+        {
+            AppendVariantInstanceMethods(blocks, context, v);
+        }
+
+        blocks.Add($$"""
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public {{ro}}bool Equals(in {{name}} other) =>
+                {{typeField}} == other.{{typeField}} && {{typeField}} switch
+                {
+                    {{equalsArms}}
+                    _ => true
+                };
 
             public {{ro}}bool TryFormat(Span<char> destination, out int charsWritten, IFormatProvider? provider = null) => {{typeField}} switch
             {
                 {{tryFormatCharArms}}{{noneTryFormatCharArm}}
                 _ => MemoryExtensions.TryWrite(destination, provider, $"{{displayName}}({{{typeField}}})", out charsWritten)
             };
-            """;
+            """);
 
-        if (!supportsUtf8Format)
+        if (supportsUtf8Format)
         {
-            return $"""
-                {coreMethods}
+            var tryFormatUtf8Arms = string.Join(
+                "\n    ",
+                context.Variants.Select(v => v.IsEmpty
+                    ? $"{v.TagExpression} => Utf8.TryWrite(utf8Destination, provider, $\"{displayName}.{v.RawName}\", out bytesWritten),"
+                    : $"{v.TagExpression} => Utf8.TryWrite(utf8Destination, provider, $\"{displayName}.{v.RawName}({{{GetFieldAccess(context, v)}}})\", out bytesWritten),"));
 
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                {ro}bool IEquatable<{name}>.Equals({name} other) => Equals(in other);
+            var noneTryFormatUtf8Arm = context.HasNone && context.NoneTagExpression is not null
+                ? $"\n    {context.NoneTagExpression} => Utf8.TryWrite(utf8Destination, provider, $\"{displayName}.None\", out bytesWritten),"
+                : string.Empty;
 
-                {ro}string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
-
-                {ro}bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) =>
-                    TryFormat(destination, out charsWritten, provider);
-                """;
+            blocks.Add($$"""
+                public {{ro}}bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, IFormatProvider? provider = null) => {{typeField}} switch
+                {
+                    {{tryFormatUtf8Arms}}{{noneTryFormatUtf8Arm}}
+                    _ => Utf8.TryWrite(utf8Destination, provider, $"{{displayName}}({{{typeField}}})", out bytesWritten)
+                };
+                """);
         }
 
-        var tryFormatUtf8Arms = string.Join(
-            "\n    ",
-            context.Variants.Select(v => v.IsEmpty
-                ? $"{v.TagExpression} => Utf8.TryWrite(utf8Destination, provider, $\"{displayName}.{v.Name}\", out bytesWritten),"
-                : $"{v.TagExpression} => Utf8.TryWrite(utf8Destination, provider, $\"{displayName}.{v.Name}({{{GetFieldAccess(context, v)}}})\", out bytesWritten),"));
+        foreach (var v in context.Variants
+            .Where(static v => v.Accessibility is not "public" and not "private")
+            .OrderBy(static v => SymbolExtensions.GetVisibilitySortOrder(v.Accessibility)))
+        {
+            AppendVariantInstanceMethods(blocks, context, v);
+        }
 
-        var noneTryFormatUtf8Arm = isAutoNone
-            ? $"\n    {context.TagTypeFullName}.None => Utf8.TryWrite(utf8Destination, provider, $\"{displayName}.None\", out bytesWritten),"
-            : string.Empty;
-
-        return $$"""
-            {{coreMethods}}
-
-            public {{ro}}bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, IFormatProvider? provider = null) => {{typeField}} switch
-            {
-                {{tryFormatUtf8Arms}}{{noneTryFormatUtf8Arm}}
-                _ => Utf8.TryWrite(utf8Destination, provider, $"{{displayName}}({({{context.TagUnderlyingKeyword}}){{typeField}}})", out bytesWritten)
-            };
-
+        blocks.Add($"""
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            {{ro}}bool IEquatable<{{name}}>.Equals({{name}} other) => Equals(in other);
+            {ro}bool IEquatable<{name}>.Equals({name} other) => Equals(in other);
 
-            {{ro}}string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
+            {ro}string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
 
-            {{ro}}bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) =>
+            {ro}bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) =>
                 TryFormat(destination, out charsWritten, provider);
+            """);
 
-            {{ro}}bool IUtf8SpanFormattable.TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider) =>
-                TryFormat(utf8Destination, out bytesWritten, provider);
-            """;
+        if (supportsUtf8Format)
+        {
+            blocks.Add($"""
+                {ro}bool IUtf8SpanFormattable.TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider) =>
+                    TryFormat(utf8Destination, out bytesWritten, provider);
+                """);
+        }
+
+        foreach (var v in context.Variants.Where(static v => v.Accessibility == "private"))
+        {
+            AppendVariantInstanceMethods(blocks, context, v);
+        }
+
+        return string.Join("\n\n", blocks);
     }
 
-    private static string GetOperatorMembers(string name) =>
-        $"""
+    private static string GetOperatorMembers(TaggedCUnionContext context)
+    {
+        var name = context.Target.DeclarationName;
+        var blocks = new List<string>(context.Variants.Length + 2)
+        {
+            $"""
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static bool operator ==(in {name} left, in {name} right) => left.Equals(in right);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static bool operator !=(in {name} left, in {name} right) => !left.Equals(in right);
+            """
+        };
 
+        foreach (var v in context.Variants.Where(static v => v.Accessibility == "public"))
+        {
+            var ctorArg = v.IsEmpty ? "value" : "in value";
+            blocks.Add($"""
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static implicit operator {name}({v.Name} value) => new({ctorArg});
+                """);
+        }
+
+        blocks.Add($"""
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             static bool IEqualityOperators<{name}, {name}, bool>.operator ==({name} left, {name} right) => left.Equals(in right);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             static bool IEqualityOperators<{name}, {name}, bool>.operator !=({name} left, {name} right) => !left.Equals(in right);
-            """;
+            """);
+
+        return string.Join("\n\n", blocks);
+    }
 
     private static string GetGeneratedEnumSection(TaggedCUnionContext context)
     {
         if (context.GeneratedEnumName is null)
             return string.Empty;
 
-        var entries = new List<string>();
+        var entries = new List<string>(context.Variants.Length + 1);
         if (context.HasNone)
             entries.Add("None = 0");
 
         foreach (var v in context.Variants)
+        {
             entries.Add(v.ExplicitEnumValue is not null ? $"{v.Name} = {v.ExplicitEnumValue}" : v.Name);
+        }
 
         var body = string.Join(",\n    ", entries);
         return $$"""
@@ -1303,17 +1521,19 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
     private static string GetVariantLayoutPartialsSection(TaggedCUnionContext context) =>
         string.Join(
             "\n\n",
-            context.Variants.Select(static v =>
-            {
-                var ro = v.IsReadOnly ? "readonly " : string.Empty;
-                var kind = v.IsRecord ? "record struct" : "struct";
-                return v.HasManualStructLayout
-                    ? $"{ro}partial {kind} {v.Name};"
-                    : $"""
-                        [StructLayout(LayoutKind.Sequential)]
-                        {ro}partial {kind} {v.Name};
-                        """;
-            }));
+            context.Variants
+                .OrderBy(static v => SymbolExtensions.GetVisibilitySortOrder(v.Accessibility))
+                .Select(static v =>
+                {
+                    var ro = v.IsReadOnly ? "readonly " : string.Empty;
+                    var kind = v.IsRecord ? "record struct" : "struct";
+                    return v.HasManualStructLayout
+                        ? $"{v.Accessibility} {ro}partial {kind} {v.Name};"
+                        : $"""
+                            [StructLayout(LayoutKind.Sequential)]
+                            {v.Accessibility} {ro}partial {kind} {v.Name};
+                            """;
+                }));
 
     private static string GetNestedPayloadStructSection(TaggedCUnionContext context, bool hasNonEmptyVariants)
     {
@@ -1328,7 +1548,7 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
             "\n\n    ",
             context.Variants
                 .Where(static v => !v.IsEmpty)
-                .Select(static v => $"[FieldOffset(0)]\n    public {v.Name} __{v.Name};"));
+                .Select(static v => $"[FieldOffset(0)]\n    public {v.Name} __{v.RawName};"));
 
         return $$"""
             {{layoutAttr}}
@@ -1345,7 +1565,6 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
         var name = target.DeclarationName;
         var hasNonEmptyVariants = context.Variants.Any(static v => !v.IsEmpty);
         var supportsUtf8Format = context.Variants.All(static v => v.IsEmpty || v.IsUtf8SpanFormattable);
-        var isAutoNone = context.GeneratedEnumName is not null && context.HasNone;
 
         return target.FormatSourceFile(
             usings: CommonUsings,
@@ -1361,20 +1580,13 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
             members:
             [
                 GetFieldsSection(context, hasNonEmptyVariants),
-                isAutoNone ? $"public static {name} None => default;" : string.Empty,
-                GetEmptyVariantFactoriesSection(context),
+                context.HasNone ? $"public static {name} None => default;" : string.Empty,
+                GetNonPrivateEmptyVariantFactoriesSection(context),
                 GetConstructorsSection(context, hasNonEmptyVariants),
                 GetPropertiesSection(context),
-                hasNonEmptyVariants ? $$"""
-                [DoesNotReturn]
-                private static void ThrowInvalidVariant({{context.TagTypeFullName}} actual, {{context.TagTypeFullName}} expected) =>
-                    throw new InvalidOperationException($"Tagged union '{{target.DisplayName}}' holds variant '{actual}', expected '{expected}'.");
-                """ : string.Empty,
-                GetMutableSettersSection(context),
-                GetTryGetValueMethodsSection(context),
-                GetRefAccessorsSection(context),
-                GetEqualityAndFormattingSection(context, supportsUtf8Format),
-                GetOperatorMembers(name),
+                GetStaticHelperMethodsSection(context, hasNonEmptyVariants),
+                GetInstanceMethodsSection(context, supportsUtf8Format),
+                GetOperatorMembers(context),
                 GetGeneratedEnumSection(context),
                 GetVariantLayoutPartialsSection(context),
                 GetNestedPayloadStructSection(context, hasNonEmptyVariants)

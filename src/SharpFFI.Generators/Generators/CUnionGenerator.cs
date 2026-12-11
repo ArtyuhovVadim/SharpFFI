@@ -10,9 +10,12 @@ namespace SharpFFI.Generators.Generators;
 
 public readonly record struct CUnionMemberInfo(
     string Name,
+    string RawName,
     string TypeFullName,
     string TypeShortName,
     string Accessibility,
+    string? GetterAccessibility,
+    string? SetterAccessibility,
     RefKind RefKind,
     bool HasGetter,
     bool HasSetter,
@@ -26,13 +29,12 @@ public readonly record struct CUnionContext(
     TargetStructInfo Target,
     int Size,
     int Pack,
+    bool EmitIsZero,
     EquatableArray<CUnionMemberInfo> Members);
 
 public sealed class CUnionSpec : TypeGenerationSpec<CUnionContext>
 {
     public static readonly CUnionSpec Instance = new();
-
-    private const string StructLayoutAttributeFullName = "System.Runtime.InteropServices.StructLayoutAttribute";
 
     public override IReadOnlyList<AttributeRule> Rules { get; } =
     [
@@ -40,6 +42,7 @@ public sealed class CUnionSpec : TypeGenerationSpec<CUnionContext>
             .Require(SyntaxKind.PartialKeyword)
             .Forbid(SyntaxKind.RefKeyword)
             .RequireArity(0)
+            .ForbidEnclosingTypeParameters()
     ];
 
     private static (int Size, int Pack) ReadLayoutArguments(AttributeData attribute)
@@ -50,9 +53,13 @@ public sealed class CUnionSpec : TypeGenerationSpec<CUnionContext>
         foreach (var pair in attribute.NamedArguments)
         {
             if (pair is { Key: "Size", Value.Value: int sizeValue })
+            {
                 size = sizeValue;
+            }
             else if (pair is { Key: "Pack", Value.Value: int packValue })
+            {
                 pack = packValue;
+            }
         }
 
         return (size, pack);
@@ -60,36 +67,67 @@ public sealed class CUnionSpec : TypeGenerationSpec<CUnionContext>
 
     private static bool IsValidPack(int pack) => pack is 0 or 1 or 2 or 4 or 8 or 16 or 32 or 64 or 128;
 
-    private static bool HasStructLayoutAttribute(INamedTypeSymbol symbol) =>
-        symbol.GetAttributes().Any(static attr => attr.AttributeClass?.ToDisplayString() == StructLayoutAttributeFullName);
+    private static string? FormatAccessorAccessibility(Accessibility propertyAccessibility, IMethodSymbol? accessor) => accessor is not null && accessor.DeclaredAccessibility != propertyAccessibility ? accessor.DeclaredAccessibility.FormatAccessibility() : null;
 
-    private static bool AreMembersValid(INamedTypeSymbol symbol)
+    private static bool HasUserIsZeroMember(INamedTypeSymbol symbol)
     {
+        foreach (var member in symbol.GetMembers("IsZero"))
+        {
+            if (!member.IsImplicitlyDeclared &&
+                member.DeclaringSyntaxReferences.Any(static r => !r.SyntaxTree.FilePath.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool AreMembersValid(INamedTypeSymbol symbol, bool allowUnsafe)
+    {
+        if (symbol.HasUserInstanceStateMembers())
+            return false;
+
         foreach (var member in symbol.GetMembers())
         {
-            switch (member)
+            if (member is not IPropertySymbol { IsPartialDefinition: true, IsStatic: false, IsIndexer: false } prop)
             {
-                case IFieldSymbol { IsStatic: false, IsConst: false } field when !field.IsImplicitlyDeclared || field.AssociatedSymbol is IPropertySymbol or IEventSymbol:
-                case IPropertySymbol { IsPartialDefinition: true, IsStatic: false, IsIndexer: false } prop when prop.Type.TypeKind == TypeKind.Error || !prop.Type.IsUnmanagedType || prop.GetMethod is null:
-                    return false;
+                continue;
+            }
+
+            if (prop.Type.TypeKind == TypeKind.Error ||
+                !prop.Type.IsUnmanagedType ||
+                prop.Type.HasAutoLayout() ||
+                prop.GetMethod is null)
+            {
+                return false;
+            }
+
+            if (!allowUnsafe && prop.Type.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer)
+            {
+                return false;
+            }
+
+            if (symbol.IsReadOnly && (prop.RefKind == RefKind.Ref || prop.SetMethod is { IsInitOnly: false }))
+            {
+                return false;
             }
         }
 
         return true;
     }
 
-    private static Location GetPropertyTypeLocation(IPropertySymbol property, CancellationToken cancellationToken)
+    private static Location GetPropertyTypeLocation(IPropertySymbol property, CancellationToken cancellationToken) => property.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) switch
     {
-        if (property.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) is PropertyDeclarationSyntax propSyntax)
-            return propSyntax.Type.GetLocation();
-
-        return property.Locations.FirstOrDefault() ?? Location.None;
-    }
+        PropertyDeclarationSyntax propSyntax => propSyntax.Type.GetLocation(),
+        _ => property.Locations.FirstOrDefault() ?? Location.None
+    };
 
     public override void Analyze(SymbolAnalysisContext context, AttributeData attribute)
     {
         var symbol = (INamedTypeSymbol)context.Symbol;
         var cancellationToken = context.CancellationToken;
+        var allowUnsafe = context.Compilation.Options is CSharpCompilationOptions { AllowUnsafe: true };
         var (size, pack) = ReadLayoutArguments(attribute);
 
         if (size < 0)
@@ -110,11 +148,8 @@ public sealed class CUnionSpec : TypeGenerationSpec<CUnionContext>
                 $"Pack '{pack}' must be 0 or a power of two between 1 and 128"));
         }
 
-        foreach (var attr in symbol.GetAttributes())
+        foreach (var attr in symbol.EnumerateStructLayoutAttributes())
         {
-            if (attr.AttributeClass?.ToDisplayString() != StructLayoutAttributeFullName)
-                continue;
-
             var location = attr.ApplicationSyntaxReference?.GetSyntax(cancellationToken).GetLocation()
                 ?? symbol.Locations.FirstOrDefault()
                 ?? Location.None;
@@ -126,49 +161,93 @@ public sealed class CUnionSpec : TypeGenerationSpec<CUnionContext>
                 "cannot declare [StructLayout] manually because [CUnion] generates [StructLayout(LayoutKind.Explicit)]"));
         }
 
+        foreach (var stateMember in symbol.EnumerateUserInstanceStateMembers())
+        {
+            context.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.UnionFieldNotAllowedError,
+                stateMember.Locations.FirstOrDefault() ?? Location.None,
+                symbol.Name,
+                stateMember.Name));
+        }
+
         var memberCount = 0;
+        var hasPointerMember = false;
 
         foreach (var member in symbol.GetMembers())
         {
-            if (member is IFieldSymbol { IsStatic: false, IsConst: false } field)
+            if (member is not IPropertySymbol { IsPartialDefinition: true, IsStatic: false, IsIndexer: false } prop)
             {
-                var target = !field.IsImplicitlyDeclared ? field : field.AssociatedSymbol as IPropertySymbol ?? (ISymbol?)(field.AssociatedSymbol as IEventSymbol);
-
-                if (target is not null)
-                {
-                    context.ReportDiagnostic(Diagnostic.Create(
-                        DiagnosticDescriptors.UnionFieldNotAllowedError,
-                        target.Locations.FirstOrDefault() ?? Location.None,
-                        symbol.Name,
-                        target.Name));
-                }
-
                 continue;
             }
 
-            if (member is not IPropertySymbol { IsPartialDefinition: true, IsStatic: false, IsIndexer: false } prop)
-                continue;
-
             memberCount++;
+            var propLoc = prop.Locations.FirstOrDefault() ?? Location.None;
 
-            if (prop.Type.TypeKind != TypeKind.Error && !prop.Type.IsUnmanagedType)
+            if (prop.Type.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer)
             {
-                context.ReportDiagnostic(Diagnostic.Create(
-                    DiagnosticDescriptors.NonUnmanagedUnionMemberError,
-                    GetPropertyTypeLocation(prop, cancellationToken),
-                    symbol.Name,
-                    prop.Name,
-                    prop.Type.GetShortName()));
+                hasPointerMember = true;
+            }
+
+            if (prop.Type.TypeKind != TypeKind.Error)
+            {
+                if (!prop.Type.IsUnmanagedType)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        DiagnosticDescriptors.NonUnmanagedUnionMemberError,
+                        GetPropertyTypeLocation(prop, cancellationToken),
+                        symbol.Name,
+                        prop.Name,
+                        prop.Type.GetShortName()));
+                }
+                else if (prop.Type.HasAutoLayout())
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        DiagnosticDescriptors.InvalidUnionLayoutError,
+                        GetPropertyTypeLocation(prop, cancellationToken),
+                        symbol.Name,
+                        $"member '{prop.Name}' of type '{prop.Type.GetShortName()}' uses LayoutKind.Auto, which is forbidden inside [StructLayout(LayoutKind.Explicit)]"));
+                }
             }
 
             if (prop.GetMethod is null)
             {
                 context.ReportDiagnostic(Diagnostic.Create(
                     DiagnosticDescriptors.UnionMemberMissingGetterError,
-                    prop.Locations.FirstOrDefault() ?? Location.None,
+                    propLoc,
                     symbol.Name,
                     prop.Name));
             }
+
+            if (symbol.IsReadOnly && prop.RefKind == RefKind.Ref)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(
+                    DiagnosticDescriptors.InvalidUnionLayoutError,
+                    propLoc,
+                    symbol.Name,
+                    $"readonly union cannot return member '{prop.Name}' by mutable 'ref'; use 'ref readonly' or remove 'readonly' from the struct"));
+            }
+
+            if (symbol.IsReadOnly && prop.SetMethod is { IsInitOnly: false })
+            {
+                context.ReportDiagnostic(Diagnostic.Create(
+                    DiagnosticDescriptors.InvalidUnionLayoutError,
+                    prop.SetMethod.Locations.FirstOrDefault() ?? propLoc,
+                    symbol.Name,
+                    $"readonly union member '{prop.Name}' cannot declare a mutable 'set' accessor; use 'init' instead"));
+            }
+        }
+
+        if (!allowUnsafe && hasPointerMember)
+        {
+            var attrLoc = attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken).GetLocation()
+                ?? symbol.Locations.FirstOrDefault()
+                ?? Location.None;
+
+            context.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.UnsafeBlocksRequiredError,
+                attrLoc,
+                symbol.Name,
+                attribute.AttributeClass!.GetShortName()));
         }
 
         if (memberCount == 0)
@@ -186,7 +265,7 @@ public sealed class CUnionSpec : TypeGenerationSpec<CUnionContext>
             return false;
 
         var symbol = (INamedTypeSymbol)generatorContext.TargetSymbol;
-        return !HasStructLayoutAttribute(symbol) && AreMembersValid(symbol);
+        return !symbol.HasStructLayoutAttribute() && AreMembersValid(symbol, context.Target.AllowUnsafe);
     }
 
     public override CUnionContext CreateContext(GeneratorAttributeSyntaxContext generatorContext, TargetStructInfo target)
@@ -199,7 +278,9 @@ public sealed class CUnionSpec : TypeGenerationSpec<CUnionContext>
         foreach (var member in symbol.GetMembers())
         {
             if (member is not IPropertySymbol { IsPartialDefinition: true, IsStatic: false, IsIndexer: false } prop)
+            {
                 continue;
+            }
 
             var propSyntax = prop.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() as PropertyDeclarationSyntax;
             var isPropertyReadOnly = propSyntax?.Modifiers.Any(SyntaxKind.ReadOnlyKeyword) == true;
@@ -212,10 +293,13 @@ public sealed class CUnionSpec : TypeGenerationSpec<CUnionContext>
                     ns.ToDisplayString() == "System");
 
             builder.Add(new CUnionMemberInfo(
-                Name: prop.Name,
+                Name: SymbolExtensions.EscapeIdentifier(prop.Name),
+                RawName: prop.Name,
                 TypeFullName: prop.Type.GetFullyQualifiedName(),
                 TypeShortName: prop.Type.GetShortName(),
                 Accessibility: prop.DeclaredAccessibility.FormatAccessibility(),
+                GetterAccessibility: FormatAccessorAccessibility(prop.DeclaredAccessibility, prop.GetMethod),
+                SetterAccessibility: FormatAccessorAccessibility(prop.DeclaredAccessibility, prop.SetMethod),
                 RefKind: prop.RefKind,
                 HasGetter: prop.GetMethod is not null,
                 HasSetter: prop.SetMethod is not null,
@@ -226,7 +310,8 @@ public sealed class CUnionSpec : TypeGenerationSpec<CUnionContext>
                 IsUtf8SpanFormattable: isUtf8SpanFormattable));
         }
 
-        return new CUnionContext(target, size, pack, new EquatableArray<CUnionMemberInfo>(builder.ToImmutable()));
+        var emitIsZero = !HasUserIsZeroMember(symbol);
+        return new CUnionContext(target, size, pack, emitIsZero, new EquatableArray<CUnionMemberInfo>(builder.ToImmutable()));
     }
 }
 
@@ -264,7 +349,7 @@ public sealed class CUnionGenerator() : TypeGenerator<CUnionContext>(CUnionSpec.
 
         var membersList = string.Join(
             ", ",
-            context.Members.Select(static m => $"<c>{EscapeXml(m.TypeShortName)} {m.Name}</c>"));
+            context.Members.Select(static m => $"<c>{SymbolExtensions.EscapeXml(m.TypeShortName)} {m.RawName}</c>"));
 
         return $"""
             /// <remarks>
@@ -282,14 +367,14 @@ public sealed class CUnionGenerator() : TypeGenerator<CUnionContext>(CUnionSpec.
 
         return supportsUtf8Format
             ? $"""
-                {ro}{uns}partial struct {name} :
+                {target.Accessibility} {ro}{uns}partial struct {name} :
                     IEquatable<{name}>,
                     IEqualityOperators<{name}, {name}, bool>,
                     ISpanFormattable,
                     IUtf8SpanFormattable
                 """
             : $"""
-                {ro}{uns}partial struct {name} :
+                {target.Accessibility} {ro}{uns}partial struct {name} :
                     IEquatable<{name}>,
                     IEqualityOperators<{name}, {name}, bool>,
                     ISpanFormattable
@@ -303,112 +388,247 @@ public sealed class CUnionGenerator() : TypeGenerator<CUnionContext>(CUnionSpec.
             "\n\n",
             members.Select(m => $"""
                 [FieldOffset(0)]
-                private {ro}{m.TypeFullName} __{m.Name};
+                private {ro}{m.TypeFullName} __{m.RawName};
                 """));
     }
 
-    private static string GetStaticFactoriesSection(string name, EquatableArray<CUnionMemberInfo> members, bool isReadOnly) =>
-        string.Join(
-            "\n\n",
-            members.Select(m =>
+    private static string FormatFactoryMethod(string name, CUnionMemberInfo m, bool isReadOnly)
+    {
+        var paramDecl = m.IsPointerType ? $"{m.TypeFullName} value" : $"scoped in {m.TypeFullName} value";
+        var sizeType = m.IsPointerType ? "nint" : m.TypeFullName;
+        var assignStmt = isReadOnly switch
+        {
+            true when m.IsPointerType => $"*({m.TypeFullName}*)&result = value;",
+            true => $"Unsafe.AsRef(in result.__{m.RawName}) = value;",
+            _ => $"result.__{m.RawName} = value;"
+        };
+
+        return $$"""
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            {{m.Accessibility}} static {{name}} From{{m.RawName}}({{paramDecl}})
             {
-                var paramDecl = m.IsPointerType ? $"{m.TypeFullName} value" : $"scoped in {m.TypeFullName} value";
-                var sizeType = m.IsPointerType ? "nint" : m.TypeFullName;
-                var assignStmt = isReadOnly switch
+                {{name}} result;
+                if (Unsafe.SizeOf<{{sizeType}}>() < Unsafe.SizeOf<{{name}}>())
                 {
-                    true when m.IsPointerType => $"*({m.TypeFullName}*)&result = value;",
-                    true => $"Unsafe.AsRef(in result.__{m.Name}) = value;",
-                    _ => $"result.__{m.Name} = value;"
-                };
-
-                return $$"""
-                         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                         {{m.Accessibility}} static {{name}} From{{m.Name}}({{paramDecl}})
-                         {
-                             {{name}} result;
-                             if (Unsafe.SizeOf<{{sizeType}}>() < Unsafe.SizeOf<{{name}}>())
-                                 result = default;
-                             else
-                                 Unsafe.SkipInit(out result);
-
-                             {{assignStmt}}
-                             return result;
-                         }
-                         """;
-            }));
-
-    private static string GetPropertiesSection(EquatableArray<CUnionMemberInfo> members, bool isStructReadOnly) =>
-        string.Join(
-            "\n\n",
-            members.Select(m =>
-            {
-                var refPrefix = m.RefKind switch
+                    result = default;
+                }
+                else
                 {
-                    RefKind.Ref => "ref ",
-                    RefKind.RefReadOnly => "ref readonly ",
-                    _ => string.Empty
-                };
-                var propReadOnly = !isStructReadOnly && m.IsReadOnly ? "readonly " : string.Empty;
-                var getterReadOnly = !isStructReadOnly && m is { IsReadOnly: false, IsGetterReadOnly: true } ? "readonly " : string.Empty;
-
-                if (m.RefKind is RefKind.Ref or RefKind.RefReadOnly)
-                {
-                    return $$"""
-                        [UnscopedRef]
-                        {{m.Accessibility}} {{propReadOnly}}partial {{refPrefix}}{{m.TypeFullName}} {{m.Name}}
-                        {
-                            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                            {{getterReadOnly}}get => ref __{{m.Name}};
-                        }
-                        """;
+                    Unsafe.SkipInit(out result);
                 }
 
-                if (m.HasSetter)
-                {
-                    var setKeyword = m.IsInitOnly ? "init" : "set";
-                    return $$"""
-                        {{m.Accessibility}} {{propReadOnly}}partial {{m.TypeFullName}} {{m.Name}}
-                        {
-                            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                            {{getterReadOnly}}get => __{{m.Name}};
-                            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                            {{setKeyword}} => __{{m.Name}} = value;
-                        }
-                        """;
-                }
+                {{assignStmt}}
+                return result;
+            }
+            """;
+    }
 
-                return $$"""
+    private static string GetNonPrivateFactoriesSection(string name, EquatableArray<CUnionMemberInfo> members, bool isReadOnly)
+    {
+        var blocks = new List<string>(members.Length + 2);
+        foreach (var m in members.Where(static m => m.Accessibility == "public"))
+        {
+            blocks.Add(FormatFactoryMethod(name, m, isReadOnly));
+        }
+
+        blocks.Add($"""
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static {name} FromBytes(scoped ReadOnlySpan<byte> bytes) => MemoryMarshal.Read<{name}>(bytes);
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static bool TryFromBytes(scoped ReadOnlySpan<byte> bytes, out {name} result) => MemoryMarshal.TryRead(bytes, out result);
+            """);
+
+        foreach (var m in members
+            .Where(static m => m.Accessibility is not "public" and not "private")
+            .OrderBy(static m => SymbolExtensions.GetVisibilitySortOrder(m.Accessibility)))
+        {
+            blocks.Add(FormatFactoryMethod(name, m, isReadOnly));
+        }
+
+        return string.Join("\n\n", blocks);
+    }
+
+    private static string GetPrivateFactoriesSection(string name, EquatableArray<CUnionMemberInfo> members, bool isReadOnly) =>
+        string.Join(
+            "\n\n",
+            members
+                .Where(static m => m.Accessibility == "private")
+                .Select(m => FormatFactoryMethod(name, m, isReadOnly)));
+
+    private static string GetPropertiesSection(CUnionContext context)
+    {
+        var isStructReadOnly = context.Target.IsReadOnly;
+        var ro = isStructReadOnly ? string.Empty : "readonly ";
+        var blocks = new List<string>(context.Members.Length + 1);
+
+        if (context.EmitIsZero)
+        {
+            blocks.Add($$"""
+                public {{ro}}bool IsZero
+                {
+                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                    get => !AsReadOnlyBytes().ContainsAnyExcept((byte)0);
+                }
+                """);
+        }
+
+        foreach (var m in context.Members.OrderBy(static m => SymbolExtensions.GetVisibilitySortOrder(m.Accessibility)))
+        {
+            var refPrefix = m.RefKind switch
+            {
+                RefKind.Ref => "ref ",
+                RefKind.RefReadOnly => "ref readonly ",
+                _ => string.Empty
+            };
+            var propReadOnly = !isStructReadOnly && m.IsReadOnly ? "readonly " : string.Empty;
+            var getAcc = m.GetterAccessibility is not null ? $"{m.GetterAccessibility} " : string.Empty;
+            var getterReadOnly = !isStructReadOnly && m is { IsReadOnly: false, IsGetterReadOnly: true } ? "readonly " : string.Empty;
+
+            if (m.RefKind is RefKind.Ref or RefKind.RefReadOnly)
+            {
+                blocks.Add($$"""
+                    [UnscopedRef]
+                    {{m.Accessibility}} {{propReadOnly}}partial {{refPrefix}}{{m.TypeFullName}} {{m.Name}}
+                    {
+                        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                        {{getAcc}}{{getterReadOnly}}get => ref __{{m.RawName}};
+                    }
+                    """);
+                continue;
+            }
+
+            if (m.HasSetter)
+            {
+                var setAcc = m.SetterAccessibility is not null ? $"{m.SetterAccessibility} " : string.Empty;
+                var setKeyword = m.IsInitOnly ? "init" : "set";
+                blocks.Add($$"""
                     {{m.Accessibility}} {{propReadOnly}}partial {{m.TypeFullName}} {{m.Name}}
                     {
                         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                        {{getterReadOnly}}get => __{{m.Name}};
+                        {{getAcc}}{{getterReadOnly}}get => __{{m.RawName}};
+                        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                        {{setAcc}}{{setKeyword}} => __{{m.RawName}} = value;
                     }
-                    """;
-            }));
+                    """);
+                continue;
+            }
 
-    private static string GetRefAccessorsSection(EquatableArray<CUnionMemberInfo> members, bool isReadOnly)
-    {
-        var refReturn = isReadOnly ? "ref readonly " : "ref ";
-        return string.Join(
-            "\n\n",
-            members
-                .Where(static m => m.RefKind == RefKind.None)
-                .Select(m => $"""
-                    [UnscopedRef]
+            blocks.Add($$"""
+                {{m.Accessibility}} {{propReadOnly}}partial {{m.TypeFullName}} {{m.Name}}
+                {
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    {m.Accessibility} {refReturn}{m.TypeFullName} As{m.Name}Ref() => ref __{m.Name};
-                    """));
+                    {{getAcc}}{{getterReadOnly}}get => __{{m.RawName}};
+                }
+                """);
+        }
+
+        return string.Join("\n\n", blocks);
     }
+
+    private static string FormatRefAccessor(CUnionMemberInfo m, string refReturn) => $"""
+        [UnscopedRef]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        {m.Accessibility} {refReturn}{m.TypeFullName} As{m.RawName}Ref() => ref __{m.RawName};
+        """;
 
     private static string FormatToStringInterpolation(TargetStructInfo target, EquatableArray<CUnionMemberInfo> members)
     {
-        var items = string.Join(", ", members.Select(static m => m.IsPointerType ? $"{m.Name}: 0x{{(nuint)__{m.Name}:X}}" : $"{m.Name}: {{__{m.Name}}}"));
-
+        var items = string.Join(", ", members.Select(static m => m.IsPointerType ? $"{m.RawName}: 0x{{(nuint)__{m.RawName}:X}}" : $"{m.RawName}: {{__{m.RawName}}}"));
         return $"{target.DisplayName}({items})";
     }
 
-    private static string GetOperatorMembers(string name) =>
-        $"""
+    private static string GetInstanceMethodsSection(CUnionContext context, bool supportsUtf8Format, string toStringInterpolation)
+    {
+        var target = context.Target;
+        var name = target.DeclarationName;
+        var ro = target.IsReadOnly ? string.Empty : "readonly ";
+        var refReturn = target.IsReadOnly ? "ref readonly " : "ref ";
+        var blocks = new List<string>(16);
+
+        blocks.Add($"""
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public {ro}override bool Equals(object? obj) => obj is {name} other && Equals(in other);
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public {ro}override int GetHashCode() => SpanHashHelper.GetHashCode(AsReadOnlyBytes());
+
+            public {ro}override string ToString() => $"{toStringInterpolation}";
+            """);
+
+        foreach (var m in context.Members.Where(static m => m.RefKind == RefKind.None && m.Accessibility == "public"))
+        {
+            blocks.Add(FormatRefAccessor(m, refReturn));
+        }
+
+        if (!target.IsReadOnly)
+        {
+            blocks.Add("""
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public void Clear() => this = default;
+
+                [UnscopedRef]
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public Span<byte> AsBytes() => MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref this, 1));
+                """);
+        }
+
+        blocks.Add($"""
+            [UnscopedRef]
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public {ro}ReadOnlySpan<byte> AsReadOnlyBytes() => MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(in this, 1));
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public {ro}void CopyTo(scoped Span<byte> destination) => AsReadOnlyBytes().CopyTo(destination);
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public {ro}bool TryCopyTo(scoped Span<byte> destination) => AsReadOnlyBytes().TryCopyTo(destination);
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public {ro}bool Equals(in {name} other) => AsReadOnlyBytes().SequenceEqual(other.AsReadOnlyBytes());
+
+            public {ro}bool TryFormat(Span<char> destination, out int charsWritten) => MemoryExtensions.TryWrite(destination, $"{toStringInterpolation}", out charsWritten);
+            """);
+
+        if (supportsUtf8Format)
+        {
+            blocks.Add($"""
+                public {ro}bool TryFormat(Span<byte> utf8Destination, out int bytesWritten) => Utf8.TryWrite(utf8Destination, $"{toStringInterpolation}", out bytesWritten);
+                """);
+        }
+
+        foreach (var m in context.Members
+            .Where(static m => m.RefKind == RefKind.None && m.Accessibility is not "public" and not "private")
+            .OrderBy(static m => SymbolExtensions.GetVisibilitySortOrder(m.Accessibility)))
+        {
+            blocks.Add(FormatRefAccessor(m, refReturn));
+        }
+
+        blocks.Add($"""
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            {ro}bool IEquatable<{name}>.Equals({name} other) => Equals(in other);
+
+            {ro}string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
+
+            {ro}bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => MemoryExtensions.TryWrite(destination, provider, $"{toStringInterpolation}", out charsWritten);
+            """);
+
+        if (supportsUtf8Format)
+        {
+            blocks.Add($"""
+                {ro}bool IUtf8SpanFormattable.TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => Utf8.TryWrite(utf8Destination, provider, $"{toStringInterpolation}", out bytesWritten);
+                """);
+        }
+
+        foreach (var m in context.Members.Where(static m => m.RefKind == RefKind.None && m.Accessibility == "private"))
+        {
+            blocks.Add(FormatRefAccessor(m, refReturn));
+        }
+
+        return string.Join("\n\n", blocks);
+    }
+
+    private static string GetOperatorMembers(string name) => $"""
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static bool operator ==(in {name} left, in {name} right) => left.Equals(in right);
 
@@ -422,13 +642,10 @@ public sealed class CUnionGenerator() : TypeGenerator<CUnionContext>(CUnionSpec.
             static bool IEqualityOperators<{name}, {name}, bool>.operator !=({name} left, {name} right) => !left.Equals(in right);
             """;
 
-    private static string EscapeXml(string text) => text.Replace("<", "&lt;").Replace(">", "&gt;");
-
     protected override string GenerateSource(CUnionContext context)
     {
         var target = context.Target;
         var name = target.DeclarationName;
-        var ro = target.IsReadOnly ? string.Empty : "readonly ";
         var hasPointerMembers = context.Members.Any(static m => m.IsPointerType);
         var supportsUtf8Format = context.Members.All(static m => m.IsUtf8SpanFormattable);
         var toStringInterpolation = FormatToStringInterpolation(target, context.Members);
@@ -447,66 +664,10 @@ public sealed class CUnionGenerator() : TypeGenerator<CUnionContext>(CUnionSpec.
             [
                 GetFieldsSection(context.Members, target.IsReadOnly),
                 $"public static {name} Zero => default;",
-                GetStaticFactoriesSection(name, context.Members, target.IsReadOnly),
-                $"""
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static {name} FromBytes(scoped ReadOnlySpan<byte> bytes) => MemoryMarshal.Read<{name}>(bytes);
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public static bool TryFromBytes(scoped ReadOnlySpan<byte> bytes, out {name} result) => MemoryMarshal.TryRead(bytes, out result);
-                """,
-                GetPropertiesSection(context.Members, target.IsReadOnly),
-                GetRefAccessorsSection(context.Members, target.IsReadOnly),
-                target.IsReadOnly ? string.Empty : """
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public void Clear() => this = default;
-
-                [UnscopedRef]
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public Span<byte> AsBytes() => MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref this, 1));
-                """,
-                $"""
-                [UnscopedRef]
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {ro}ReadOnlySpan<byte> AsReadOnlyBytes() => MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(in this, 1));
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {ro}void CopyTo(scoped Span<byte> destination) => AsReadOnlyBytes().CopyTo(destination);
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {ro}bool TryCopyTo(scoped Span<byte> destination) => AsReadOnlyBytes().TryCopyTo(destination);
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {ro}bool Equals(in {name} other) => AsReadOnlyBytes().SequenceEqual(other.AsReadOnlyBytes());
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {ro}override bool Equals(object? obj) => obj is {name} other && Equals(in other);
-
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                public {ro}override int GetHashCode() => SpanHashHelper.GetHashCode(AsReadOnlyBytes());
-
-                public {ro}override string ToString() => $"{toStringInterpolation}";
-
-                public {ro}bool TryFormat(Span<char> destination, out int charsWritten) =>
-                    MemoryExtensions.TryWrite(destination, $"{toStringInterpolation}", out charsWritten);
-                """,
-                supportsUtf8Format ? $"""
-                public {ro}bool TryFormat(Span<byte> utf8Destination, out int bytesWritten) =>
-                    Utf8.TryWrite(utf8Destination, $"{toStringInterpolation}", out bytesWritten);
-                """ : string.Empty,
-                $"""
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                {ro}bool IEquatable<{name}>.Equals({name} other) => Equals(in other);
-
-                {ro}string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
-
-                {ro}bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) =>
-                    MemoryExtensions.TryWrite(destination, provider, $"{toStringInterpolation}", out charsWritten);
-                """,
-                supportsUtf8Format ? $"""
-                {ro}bool IUtf8SpanFormattable.TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider) =>
-                    Utf8.TryWrite(utf8Destination, provider, $"{toStringInterpolation}", out bytesWritten);
-                """ : string.Empty,
+                GetNonPrivateFactoriesSection(name, context.Members, target.IsReadOnly),
+                GetPropertiesSection(context),
+                GetPrivateFactoriesSection(name, context.Members, target.IsReadOnly),
+                GetInstanceMethodsSection(context, supportsUtf8Format, toStringInterpolation),
                 GetOperatorMembers(name)
             ]);
     }

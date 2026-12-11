@@ -19,6 +19,7 @@ public enum BitfieldMemberKind
 
 public readonly record struct BitfieldMemberInfo(
     string Name,
+    string RawName,
     string TypeFullName,
     string TypeShortName,
     string Accessibility,
@@ -37,13 +38,13 @@ public readonly record struct BitfieldMemberInfo(
 public readonly record struct BitfieldContext(
     TargetStructInfo Target,
     IntegerTypeInfo Storage,
+    bool EmitIsZero,
     EquatableArray<BitfieldMemberInfo> Members);
 
 public sealed class BitfieldSpec : TypeGenerationSpec<BitfieldContext>
 {
     public static readonly BitfieldSpec Instance = new();
 
-    private const string StructLayoutAttributeFullName = "System.Runtime.InteropServices.StructLayoutAttribute";
     private const string BitsAttributeFullName = "SharpFFI.Primitives.Annotations.BitsAttribute";
 
     public override IReadOnlyList<AttributeRule> Rules { get; } =
@@ -51,7 +52,6 @@ public sealed class BitfieldSpec : TypeGenerationSpec<BitfieldContext>
         new AttributeRule("SharpFFI.Primitives.Annotations.BitfieldAttribute`1")
             .Require(SyntaxKind.PartialKeyword)
             .Forbid(SyntaxKind.RefKeyword)
-            .Forbid(SyntaxKind.RecordKeyword)
             .RequireArity(0)
     ];
 
@@ -60,7 +60,9 @@ public sealed class BitfieldSpec : TypeGenerationSpec<BitfieldContext>
         foreach (var pair in attribute.NamedArguments)
         {
             if (pair is { Key: "AllowOverlapping", Value.Value: bool b })
+            {
                 return b;
+            }
         }
 
         return false;
@@ -92,15 +94,14 @@ public sealed class BitfieldSpec : TypeGenerationSpec<BitfieldContext>
         return false;
     }
 
-    private static bool HasStructLayoutAttribute(INamedTypeSymbol symbol) =>
-        symbol.GetAttributes().Any(static attr => attr.AttributeClass?.ToDisplayString() == StructLayoutAttributeFullName);
-
     private static AttributeData? FindBitsAttribute(IPropertySymbol property)
     {
         foreach (var attr in property.GetAttributes())
         {
             if (attr.AttributeClass?.ToDisplayString() == BitsAttributeFullName)
+            {
                 return attr;
+            }
         }
 
         return null;
@@ -109,14 +110,16 @@ public sealed class BitfieldSpec : TypeGenerationSpec<BitfieldContext>
     private static (int Width, int ExplicitOffset) ReadBitsArguments(AttributeData bitsAttr)
     {
         var width = 1;
-        if (bitsAttr.ConstructorArguments.Length == 1 && bitsAttr.ConstructorArguments[0].Value is int w)
+        if (bitsAttr.ConstructorArguments is { Length: 1 } args && args[0].Value is int w)
             width = w;
 
         var offset = -1;
         foreach (var pair in bitsAttr.NamedArguments)
         {
             if (pair is { Key: "Offset", Value.Value: int o })
+            {
                 offset = o;
+            }
         }
 
         return (width, offset);
@@ -182,25 +185,35 @@ public sealed class BitfieldSpec : TypeGenerationSpec<BitfieldContext>
         return false;
     }
 
-    private static Location GetPropertyTypeLocation(IPropertySymbol property, CancellationToken cancellationToken)
+    private static Location GetPropertyTypeLocation(IPropertySymbol property, CancellationToken cancellationToken) => property.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) switch
     {
-        if (property.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) is PropertyDeclarationSyntax propSyntax)
-            return propSyntax.Type.GetLocation();
+        PropertyDeclarationSyntax propSyntax => propSyntax.Type.GetLocation(),
+        _ => property.Locations.FirstOrDefault() ?? Location.None
+    };
 
-        return property.Locations.FirstOrDefault() ?? Location.None;
+    private static string? FormatAccessorAccessibility(Accessibility propertyAccessibility, IMethodSymbol? accessor) => accessor is not null && accessor.DeclaredAccessibility != propertyAccessibility ? accessor.DeclaredAccessibility.FormatAccessibility() : null;
+
+    private static bool HasDisallowedUserStateMembers(INamedTypeSymbol symbol)
+    {
+        foreach (var member in symbol.EnumerateUserInstanceStateMembers())
+        {
+            if (member is IPropertySymbol prop && FindBitsAttribute(prop) is not null)
+            {
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
     }
 
-    private static string? FormatAccessorAccessibility(Accessibility propertyAccessibility, IMethodSymbol? accessor) =>
-        accessor is not null && accessor.DeclaredAccessibility != propertyAccessibility
-            ? accessor.DeclaredAccessibility.FormatAccessibility()
-            : null;
-
-    private static bool HasUserInstanceFields(INamedTypeSymbol symbol)
+    private static bool HasUserIsZeroMember(INamedTypeSymbol symbol)
     {
-        foreach (var member in symbol.GetMembers())
+        foreach (var member in symbol.GetMembers("IsZero"))
         {
-            if (member is IFieldSymbol { IsStatic: false, IsConst: false } field &&
-                (!field.IsImplicitlyDeclared || field.AssociatedSymbol is IPropertySymbol or IEventSymbol))
+            if (!member.IsImplicitlyDeclared &&
+                member.DeclaringSyntaxReferences.Any(static r => !r.SyntaxTree.FilePath.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase)))
             {
                 return true;
             }
@@ -225,11 +238,8 @@ public sealed class BitfieldSpec : TypeGenerationSpec<BitfieldContext>
                 invalidStorageType.GetShortName()));
         }
 
-        foreach (var attr in symbol.GetAttributes())
+        foreach (var attr in symbol.EnumerateStructLayoutAttributes())
         {
-            if (attr.AttributeClass?.ToDisplayString() != StructLayoutAttributeFullName)
-                continue;
-
             var location = attr.ApplicationSyntaxReference?.GetSyntax(cancellationToken).GetLocation()
                 ?? symbol.Locations.FirstOrDefault()
                 ?? Location.None;
@@ -241,39 +251,36 @@ public sealed class BitfieldSpec : TypeGenerationSpec<BitfieldContext>
                 "[StructLayout]"));
         }
 
-        var nextOffset = 0;
+        foreach (var stateMember in symbol.EnumerateUserInstanceStateMembers())
+        {
+            if (stateMember is IPropertySymbol bitProp && FindBitsAttribute(bitProp) is not null)
+            {
+                continue;
+            }
+
+            context.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.BitfieldFieldNotAllowedError,
+                stateMember.Locations.FirstOrDefault() ?? Location.None,
+                symbol.Name,
+                stateMember.Name));
+        }
+
+        var nextOffset = 0L;
         var memberCount = 0;
         var placedRanges = new List<(string Name, int Start, int End)>();
 
         foreach (var member in symbol.GetMembers())
         {
-            if (member is IFieldSymbol { IsStatic: false, IsConst: false } field)
+            if (member is not IPropertySymbol prop)
             {
-                if (field.AssociatedSymbol is IPropertySymbol associatedProp && FindBitsAttribute(associatedProp) is not null)
-                    continue;
-
-                var target = !field.IsImplicitlyDeclared
-                    ? (ISymbol)field
-                    : field.AssociatedSymbol as IPropertySymbol ?? (ISymbol?)(field.AssociatedSymbol as IEventSymbol);
-
-                if (target is not null)
-                {
-                    context.ReportDiagnostic(Diagnostic.Create(
-                        DiagnosticDescriptors.BitfieldFieldNotAllowedError,
-                        target.Locations.FirstOrDefault() ?? Location.None,
-                        symbol.Name,
-                        target.Name));
-                }
-
                 continue;
             }
 
-            if (member is not IPropertySymbol prop)
-                continue;
-
             var bitsAttr = FindBitsAttribute(prop);
             if (bitsAttr is null)
+            {
                 continue;
+            }
 
             memberCount++;
             var propLoc = prop.Locations.FirstOrDefault() ?? Location.None;
@@ -308,6 +315,16 @@ public sealed class BitfieldSpec : TypeGenerationSpec<BitfieldContext>
                     symbol.Name,
                     prop.Name,
                     "must declare a 'get' accessor"));
+            }
+
+            if (symbol.IsReadOnly && prop.SetMethod is { IsInitOnly: false })
+            {
+                context.ReportDiagnostic(Diagnostic.Create(
+                    DiagnosticDescriptors.InvalidBitfieldMemberError,
+                    prop.SetMethod.Locations.FirstOrDefault() ?? propLoc,
+                    symbol.Name,
+                    prop.Name,
+                    "cannot declare a mutable 'set' accessor inside a 'readonly' bitfield struct; use 'init' instead"));
             }
 
             if (prop.Name == "RawValue")
@@ -385,22 +402,27 @@ public sealed class BitfieldSpec : TypeGenerationSpec<BitfieldContext>
             }
 
             if (!rangeValid || !storageValid)
+            {
                 continue;
+            }
 
-            var offset = hasExplicitOffset ? explicitOffset : nextOffset;
-            var end = offset + width;
-            nextOffset = end;
+            var offsetLong = hasExplicitOffset ? explicitOffset : nextOffset;
+            var endLong = offsetLong + width;
+            nextOffset = endLong;
 
-            if (end > storage.BitWidth)
+            if (endLong > storage.BitWidth)
             {
                 context.ReportDiagnostic(Diagnostic.Create(
                     DiagnosticDescriptors.InvalidBitfieldRangeError,
                     attrLoc,
                     symbol.Name,
                     prop.Name,
-                    $"bits [{offset}..{end}) exceed the {storage.BitWidth}-bit capacity of '{storage.Keyword}'"));
+                    $"bits [{offsetLong}..{endLong}) exceed the {storage.BitWidth}-bit capacity of '{storage.Keyword}'"));
                 continue;
             }
+
+            var offset = (int)offsetLong;
+            var end = (int)endLong;
 
             if (!allowOverlapping)
             {
@@ -444,33 +466,40 @@ public sealed class BitfieldSpec : TypeGenerationSpec<BitfieldContext>
         var attribute = generatorContext.Attributes[0];
         var allowOverlapping = ReadAllowOverlapping(attribute);
 
-        if (HasStructLayoutAttribute(symbol) || HasUserInstanceFields(symbol))
+        if (symbol.HasStructLayoutAttribute() || HasDisallowedUserStateMembers(symbol))
             return false;
 
         if (!TryResolveStorageType(attribute, out var storage, out _))
             return false;
 
-        var nextOffset = 0;
+        var nextOffset = 0L;
         var placedRanges = new List<(int Start, int End)>();
 
         foreach (var member in symbol.GetMembers())
         {
             if (member is not IPropertySymbol prop)
+            {
                 continue;
+            }
 
             var bitsAttr = FindBitsAttribute(prop);
             if (bitsAttr is null)
+            {
                 continue;
+            }
 
             if (prop.IsStatic || prop.IsIndexer || !prop.IsPartialDefinition ||
                 prop.RefKind != RefKind.None || prop.GetMethod is null || prop.Name == "RawValue" ||
+                (symbol.IsReadOnly && prop.SetMethod is { IsInitOnly: false }) ||
                 prop.Type.TypeKind == TypeKind.Error)
             {
                 return false;
             }
 
             if (!TryClassifyMemberType(prop.Type, out var memberKind, out var maxTypeBits, out _, out _))
+            {
                 return false;
+            }
 
             var (width, explicitOffset) = ReadBitsArguments(bitsAttr);
             var hasExplicitOffset = bitsAttr.NamedArguments.Any(static p => p.Key == "Offset");
@@ -483,19 +512,26 @@ public sealed class BitfieldSpec : TypeGenerationSpec<BitfieldContext>
                 return false;
             }
 
-            var offset = hasExplicitOffset ? explicitOffset : nextOffset;
-            var end = offset + width;
-            nextOffset = end;
+            var offsetLong = hasExplicitOffset ? explicitOffset : nextOffset;
+            var endLong = offsetLong + width;
+            nextOffset = endLong;
 
-            if (end > storage.BitWidth)
+            if (endLong > storage.BitWidth)
+            {
                 return false;
+            }
+
+            var offset = (int)offsetLong;
+            var end = (int)endLong;
 
             if (!allowOverlapping)
             {
                 foreach (var (placedStart, placedEnd) in placedRanges)
                 {
                     if (offset < placedEnd && placedStart < end)
+                    {
                         return false;
+                    }
                 }
             }
 
@@ -511,19 +547,23 @@ public sealed class BitfieldSpec : TypeGenerationSpec<BitfieldContext>
         var attribute = generatorContext.Attributes[0];
 
         if (!TryResolveStorageType(attribute, out var storage, out _))
-            return new BitfieldContext(target, default, EquatableArray<BitfieldMemberInfo>.Empty);
+            return new BitfieldContext(target, default, EmitIsZero: false, EquatableArray<BitfieldMemberInfo>.Empty);
 
         var builder = ImmutableArray.CreateBuilder<BitfieldMemberInfo>();
-        var nextOffset = 0;
+        var nextOffset = 0L;
 
         foreach (var member in symbol.GetMembers())
         {
             if (member is not IPropertySymbol { IsPartialDefinition: true, IsStatic: false, IsIndexer: false } prop)
+            {
                 continue;
+            }
 
             var bitsAttr = FindBitsAttribute(prop);
             if (bitsAttr is null)
+            {
                 continue;
+            }
 
             if (prop.Type.TypeKind == TypeKind.Error ||
                 !TryClassifyMemberType(prop.Type, out var kind, out _, out var underlyingKeyword, out var signExtend))
@@ -533,15 +573,21 @@ public sealed class BitfieldSpec : TypeGenerationSpec<BitfieldContext>
 
             var (width, explicitOffset) = ReadBitsArguments(bitsAttr);
             var hasExplicitOffset = bitsAttr.NamedArguments.Any(static p => p.Key == "Offset");
-            var offset = hasExplicitOffset ? explicitOffset : nextOffset;
-            nextOffset = offset + width;
+            var offsetLong = hasExplicitOffset ? explicitOffset : nextOffset;
+            nextOffset = offsetLong + width;
+
+            if (offsetLong is < 0 or > 64)
+            {
+                continue;
+            }
 
             var propSyntax = prop.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() as PropertyDeclarationSyntax;
             var isPropertyReadOnly = propSyntax?.Modifiers.Any(SyntaxKind.ReadOnlyKeyword) == true;
             var isGetterReadOnly = !target.IsReadOnly && !isPropertyReadOnly && prop.GetMethod?.IsReadOnly == true;
 
             builder.Add(new BitfieldMemberInfo(
-                Name: prop.Name,
+                Name: SymbolExtensions.EscapeIdentifier(prop.Name),
+                RawName: prop.Name,
                 TypeFullName: prop.Type.GetFullyQualifiedName(),
                 TypeShortName: prop.Type.GetShortName(),
                 Accessibility: prop.DeclaredAccessibility.FormatAccessibility(),
@@ -550,7 +596,7 @@ public sealed class BitfieldSpec : TypeGenerationSpec<BitfieldContext>
                 Kind: kind,
                 UnderlyingKeyword: underlyingKeyword,
                 SignExtend: signExtend,
-                Offset: offset,
+                Offset: (int)offsetLong,
                 Width: width,
                 HasSetter: prop.SetMethod is not null,
                 IsInitOnly: prop.SetMethod?.IsInitOnly == true,
@@ -558,7 +604,8 @@ public sealed class BitfieldSpec : TypeGenerationSpec<BitfieldContext>
                 IsGetterReadOnly: isGetterReadOnly));
         }
 
-        return new BitfieldContext(target, storage, new EquatableArray<BitfieldMemberInfo>(builder.ToImmutable()));
+        var emitIsZero = !HasUserIsZeroMember(symbol);
+        return new BitfieldContext(target, storage, emitIsZero, new EquatableArray<BitfieldMemberInfo>(builder.ToImmutable()));
     }
 }
 
@@ -574,16 +621,13 @@ public sealed class BitfieldGenerator() : TypeGenerator<BitfieldContext>(Bitfiel
         using System.Text.Unicode;
         """;
 
-    private static string FormatHex(ulong value, bool is64) =>
-        is64
-            ? $"0x{value.ToString("X", CultureInfo.InvariantCulture)}UL"
-            : $"0x{value.ToString("X", CultureInfo.InvariantCulture)}u";
+    private static string FormatHex(ulong value, bool is64) => is64 ? $"0x{value.ToString("X", CultureInfo.InvariantCulture)}UL" : $"0x{value.ToString("X", CultureInfo.InvariantCulture)}u";
 
     private static string FormatLayoutDocComment(BitfieldContext context)
     {
         var storage = context.Storage;
         var byteSize = storage.BitWidth / 8;
-        var fields = string.Join(", ", context.Members.Select(static m => $"[{m.Offset}..{m.Offset + m.Width}): <c>{m.TypeShortName} {m.Name}</c>"));
+        var fields = string.Join(", ", context.Members.Select(static m => $"[{m.Offset}..{m.Offset + m.Width}): <c>{SymbolExtensions.EscapeXml(m.TypeShortName)} {m.RawName}</c>"));
         return $"""
             /// <remarks>
             /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, {byteSize} B, blittable, LSB-first):</b>
@@ -592,27 +636,19 @@ public sealed class BitfieldGenerator() : TypeGenerator<BitfieldContext>(Bitfiel
             """;
     }
 
-    private static string FormatTypeHeader(BitfieldContext context, bool supportsUtf8Format)
+    private static string FormatTypeHeader(BitfieldContext context)
     {
         var target = context.Target;
         var ro = target.IsReadOnly ? "readonly " : string.Empty;
         var name = target.DeclarationName;
 
-        var interfaces = new List<string>
-        {
-            $"IEquatable<{name}>",
-            $"IEqualityOperators<{name}, {name}, bool>",
-            $"IBitwiseOperators<{name}, {name}, {name}>",
-            "ISpanFormattable"
-        };
-
-        if (supportsUtf8Format)
-            interfaces.Add("IUtf8SpanFormattable");
-
-        var interfaceList = string.Join(",\n    ", interfaces);
         return $"""
-            {ro}partial struct {name} :
-                {interfaceList}
+            {target.Accessibility} {ro}partial struct {name} :
+                IEquatable<{name}>,
+                IEqualityOperators<{name}, {name}, bool>,
+                IBitwiseOperators<{name}, {name}, {name}>,
+                ISpanFormattable,
+                IUtf8SpanFormattable
             """;
     }
 
@@ -634,39 +670,51 @@ public sealed class BitfieldGenerator() : TypeGenerator<BitfieldContext>(Bitfiel
 
             string signedExpr;
             if (leftShift == 0 && rightShift == 0)
+            {
                 signedExpr = $"unchecked(({signedCalc}){rawAsCalc})";
+            }
             else if (leftShift == 0)
+            {
                 signedExpr = $"unchecked(({signedCalc}){rawAsCalc}) >> {rightShift}";
+            }
             else
+            {
                 signedExpr = $"unchecked(({signedCalc})({rawAsCalc} << {leftShift})) >> {rightShift}";
+            }
 
             if (member.Kind == BitfieldMemberKind.Enum)
-                return $"({member.TypeFullName})({signedExpr})";
+            {
+                return $"unchecked(({member.TypeFullName})({signedExpr}))";
+            }
 
-            return member.UnderlyingKeyword == signedCalc
-                ? signedExpr
-                : $"({member.TypeFullName})({signedExpr})";
+            return member.UnderlyingKeyword == signedCalc ? signedExpr : $"unchecked(({member.TypeFullName})({signedExpr}))";
         }
 
         string unsignedExpr;
         if (member.Offset == 0 && member.Width == storage.BitWidth)
+        {
             unsignedExpr = "RawValue";
+        }
         else if (member.Offset == 0)
+        {
             unsignedExpr = $"RawValue & {FormatHex(mask, is64)}";
+        }
         else if (member.Offset + member.Width == storage.BitWidth)
+        {
             unsignedExpr = $"RawValue >> {member.Offset}";
+        }
         else
+        {
             unsignedExpr = $"(RawValue >> {member.Offset}) & {FormatHex(mask, is64)}";
+        }
 
         if (member.Kind == BitfieldMemberKind.Enum)
-            return $"({member.TypeFullName})({unsignedExpr})";
+            return $"unchecked(({member.TypeFullName})({unsignedExpr}))";
 
         if (unsignedExpr == "RawValue")
-            return member.UnderlyingKeyword == storage.Keyword ? "RawValue" : $"({member.TypeFullName})RawValue";
+            return member.UnderlyingKeyword == storage.Keyword ? "RawValue" : $"unchecked(({member.TypeFullName})RawValue)";
 
-        return storage.BitWidth >= 32 && member.UnderlyingKeyword == storage.Keyword
-            ? unsignedExpr
-            : $"({member.TypeFullName})({unsignedExpr})";
+        return storage.BitWidth >= 32 && member.UnderlyingKeyword == storage.Keyword ? unsignedExpr : $"unchecked(({member.TypeFullName})({unsignedExpr}))";
     }
 
     private static string FormatSetStatement(IntegerTypeInfo storage, BitfieldMemberInfo member)
@@ -685,73 +733,73 @@ public sealed class BitfieldGenerator() : TypeGenerator<BitfieldContext>(Bitfiel
             var bitHex = FormatHex(1UL << member.Offset, is64);
             var zeroLit = is64 ? "0UL" : "0u";
             var expr = $"(RawValue & {FormatHex(clearMask, is64)}) | (value ? {bitHex} : {zeroLit})";
-            return needsStorageCast
-                ? $"RawValue = ({storage.Keyword})({expr});"
-                : $"RawValue = {expr};";
+            return needsStorageCast ? $"RawValue = ({storage.Keyword})({expr});" : $"RawValue = {expr};";
         }
 
         if (member.Offset == 0 && member.Width == storage.BitWidth)
-        {
-            return member.Kind == BitfieldMemberKind.UnsignedInteger && member.UnderlyingKeyword == storage.Keyword
-                ? "RawValue = value;"
-                : $"RawValue = unchecked(({storage.Keyword})value);";
-        }
+            return member.Kind == BitfieldMemberKind.UnsignedInteger && member.UnderlyingKeyword == storage.Keyword ? "RawValue = value;" : $"RawValue = unchecked(({storage.Keyword})value);";
 
-        var valueAsCalc = member.Kind == BitfieldMemberKind.UnsignedInteger && member.UnderlyingKeyword == calc
-            ? "value"
-            : $"unchecked(({calc})value)";
-
-        var masked = member.Width == calcBits
-            ? valueAsCalc
-            : $"({valueAsCalc} & {FormatHex(mask, is64)})";
-
-        var inserted = member.Offset == 0
-            ? masked
-            : $"({masked} << {member.Offset})";
-
+        var valueAsCalc = member.Kind == BitfieldMemberKind.UnsignedInteger && member.UnderlyingKeyword == calc ? "value" : $"unchecked(({calc})value)";
+        var masked = member.Width == calcBits ? valueAsCalc : $"({valueAsCalc} & {FormatHex(mask, is64)})";
+        var inserted = member.Offset == 0 ? masked : $"({masked} << {member.Offset})";
         var combined = $"(RawValue & {FormatHex(clearMask, is64)}) | {inserted}";
-        return needsStorageCast
-            ? $"RawValue = ({storage.Keyword})({combined});"
-            : $"RawValue = {combined};";
+        return needsStorageCast ? $"RawValue = ({storage.Keyword})({combined});" : $"RawValue = {combined};";
     }
 
-    private static string GetPropertiesSection(BitfieldContext context) =>
-        string.Join(
-            "\n\n",
-            context.Members.Select(m =>
-            {
-                var propRo = m.IsReadOnly ? "readonly " : string.Empty;
-                var getAcc = m.GetterAccessibility is not null ? $"{m.GetterAccessibility} " : string.Empty;
-                var getRo = m.IsGetterReadOnly ? "readonly " : string.Empty;
-                var getExpr = FormatGetExpression(context.Storage, m);
+    private static string GetPropertiesSection(BitfieldContext context)
+    {
+        var ro = context.Target.IsReadOnly ? string.Empty : "readonly ";
+        var blocks = new List<string>(context.Members.Length + 1);
 
-                if (!m.HasSetter)
+        if (context.EmitIsZero)
+        {
+            blocks.Add($$"""
+                public {{ro}}bool IsZero
                 {
-                    return $$"""
-                        {{m.Accessibility}} {{propRo}}partial {{m.TypeFullName}} {{m.Name}}
-                        {
-                            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                            {{getAcc}}{{getRo}}get => {{getExpr}};
-                        }
-                        """;
+                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                    get => RawValue == 0;
                 }
+                """);
+        }
 
-                var setAcc = m.SetterAccessibility is not null ? $"{m.SetterAccessibility} " : string.Empty;
-                var setKeyword = m.IsInitOnly ? "init" : "set";
-                var setStmt = FormatSetStatement(context.Storage, m);
+        foreach (var m in context.Members.OrderBy(static m => SymbolExtensions.GetVisibilitySortOrder(m.Accessibility)))
+        {
+            var propRo = !context.Target.IsReadOnly && m.IsReadOnly ? "readonly " : string.Empty;
+            var getAcc = m.GetterAccessibility is not null ? $"{m.GetterAccessibility} " : string.Empty;
+            var getRo = m.IsGetterReadOnly ? "readonly " : string.Empty;
+            var getExpr = FormatGetExpression(context.Storage, m);
 
-                return $$"""
+            if (!m.HasSetter)
+            {
+                blocks.Add($$"""
                     {{m.Accessibility}} {{propRo}}partial {{m.TypeFullName}} {{m.Name}}
                     {
                         [MethodImpl(MethodImplOptions.AggressiveInlining)]
                         {{getAcc}}{{getRo}}get => {{getExpr}};
-                        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                        {{setAcc}}{{setKeyword}} => {{setStmt}}
                     }
-                    """;
-            }));
+                    """);
+                continue;
+            }
 
-    private static string GetEqualityAndFormattingSection(BitfieldContext context, bool supportsUtf8Format)
+            var setAcc = m.SetterAccessibility is not null ? $"{m.SetterAccessibility} " : string.Empty;
+            var setKeyword = m.IsInitOnly ? "init" : "set";
+            var setStmt = FormatSetStatement(context.Storage, m);
+
+            blocks.Add($$"""
+                {{m.Accessibility}} {{propRo}}partial {{m.TypeFullName}} {{m.Name}}
+                {
+                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                    {{getAcc}}{{getRo}}get => {{getExpr}};
+                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                    {{setAcc}}{{setKeyword}} => {{setStmt}}
+                }
+                """);
+        }
+
+        return string.Join("\n\n", blocks);
+    }
+
+    private static string GetEqualityAndFormattingSection(BitfieldContext context)
     {
         var target = context.Target;
         var name = target.DeclarationName;
@@ -761,16 +809,11 @@ public sealed class BitfieldGenerator() : TypeGenerator<BitfieldContext>(Bitfiel
             ", ",
             context.Members.Select(m =>
             {
-                var valueExpr = target.IsReadOnly || m.IsReadOnly || m.IsGetterReadOnly
-                    ? m.Name
-                    : $"({FormatGetExpression(context.Storage, m)})";
-                return $"{m.Name}: {{{valueExpr}}}";
+                var valueExpr = target.IsReadOnly || m.IsReadOnly || m.IsGetterReadOnly ? m.Name : $"({FormatGetExpression(context.Storage, m)})";
+                return $"{m.RawName}: {{{valueExpr}}}";
             }));
 
-        var core = $"""
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public {ro}bool Equals({name} other) => RawValue == other.RawValue;
-
+        return $"""
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public {ro}override bool Equals(object? obj) => obj is {name} other && Equals(other);
 
@@ -779,35 +822,18 @@ public sealed class BitfieldGenerator() : TypeGenerator<BitfieldContext>(Bitfiel
 
             public {ro}override string ToString() => $"{displayName}({formattedFields})";
 
-            public {ro}bool TryFormat(Span<char> destination, out int charsWritten, IFormatProvider? provider = null) =>
-                MemoryExtensions.TryWrite(destination, provider, $"{displayName}({formattedFields})", out charsWritten);
-            """;
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public {ro}bool Equals({name} other) => RawValue == other.RawValue;
 
-        if (!supportsUtf8Format)
-        {
-            return $"""
-                {core}
+            public {ro}bool TryFormat(Span<char> destination, out int charsWritten, IFormatProvider? provider = null) => MemoryExtensions.TryWrite(destination, provider, $"{displayName}({formattedFields})", out charsWritten);
 
-                {ro}string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
-
-                {ro}bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) =>
-                    TryFormat(destination, out charsWritten, provider);
-                """;
-        }
-
-        return $"""
-            {core}
-
-            public {ro}bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, IFormatProvider? provider = null) =>
-                Utf8.TryWrite(utf8Destination, provider, $"{displayName}({formattedFields})", out bytesWritten);
+            public {ro}bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, IFormatProvider? provider = null) => Utf8.TryWrite(utf8Destination, provider, $"{displayName}({formattedFields})", out bytesWritten);
 
             {ro}string IFormattable.ToString(string? format, IFormatProvider? formatProvider) => ToString();
 
-            {ro}bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) =>
-                TryFormat(destination, out charsWritten, provider);
+            {ro}bool ISpanFormattable.TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(destination, out charsWritten, provider);
 
-            {ro}bool IUtf8SpanFormattable.TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider) =>
-                TryFormat(utf8Destination, out bytesWritten, provider);
+            {ro}bool IUtf8SpanFormattable.TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider) => TryFormat(utf8Destination, out bytesWritten, provider);
             """;
     }
 
@@ -816,12 +842,6 @@ public sealed class BitfieldGenerator() : TypeGenerator<BitfieldContext>(Bitfiel
         var cast = storage.BitWidth < 32 ? $"({storage.Keyword})" : string.Empty;
         var notExpr = storage.BitWidth < 32 ? $"unchecked(({storage.Keyword})~value.RawValue)" : "~value.RawValue";
         return $"""
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static bool operator ==({name} left, {name} right) => left.RawValue == right.RawValue;
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static bool operator !=({name} left, {name} right) => left.RawValue != right.RawValue;
-
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static {name} operator ~({name} value) => new({notExpr});
 
@@ -833,6 +853,12 @@ public sealed class BitfieldGenerator() : TypeGenerator<BitfieldContext>(Bitfiel
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static {name} operator ^({name} left, {name} right) => new({cast}(left.RawValue ^ right.RawValue));
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static bool operator ==({name} left, {name} right) => left.RawValue == right.RawValue;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static bool operator !=({name} left, {name} right) => left.RawValue != right.RawValue;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static explicit operator {storage.Keyword}({name} value) => value.RawValue;
@@ -849,7 +875,6 @@ public sealed class BitfieldGenerator() : TypeGenerator<BitfieldContext>(Bitfiel
         var rawName = target.RawName;
         var storage = context.Storage;
         var fieldRo = target.IsReadOnly ? "readonly " : string.Empty;
-        var supportsUtf8Format = context.Members.All(static m => m.Kind != BitfieldMemberKind.Enum);
 
         return target.FormatSourceFile(
             usings: CommonUsings,
@@ -860,7 +885,7 @@ public sealed class BitfieldGenerator() : TypeGenerator<BitfieldContext>(Bitfiel
                 "[StructLayout(LayoutKind.Sequential)]",
                 target.SkipLocalsInitAttribute
             ],
-            typeHeader: FormatTypeHeader(context, supportsUtf8Format),
+            typeHeader: FormatTypeHeader(context),
             members:
             [
                 $"public {fieldRo}{storage.Keyword} RawValue;",
@@ -874,7 +899,7 @@ public sealed class BitfieldGenerator() : TypeGenerator<BitfieldContext>(Bitfiel
                 public {rawName}({storage.Keyword} rawValue) => RawValue = rawValue;
                 """,
                 GetPropertiesSection(context),
-                GetEqualityAndFormattingSection(context, supportsUtf8Format),
+                GetEqualityAndFormattingSection(context),
                 GetOperatorsSection(name, storage)
             ]);
     }

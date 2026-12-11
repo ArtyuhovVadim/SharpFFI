@@ -27,6 +27,45 @@ public enum TestSignedBiasMode : sbyte
     PositiveOne = 1
 }
 
+public enum TestHighBitIntEnum : int
+{
+    Zero = 0,
+    HighFlag = unchecked((int)0x80000000u)
+}
+
+public static partial class TestGenericEnumHolder<T>
+{
+    public enum NestedMode : byte
+    {
+        Off = 0,
+        On = 1
+    }
+}
+
+[Bitfield<uint>]
+public partial struct TestHighBitAndKeywordBitfield
+{
+    [Bits(32, Offset = 0)]
+    public partial TestHighBitIntEnum FullFlags { get; private set; }
+
+    public static TestHighBitAndKeywordBitfield CreateWithHighFlag()
+    {
+        var value = Zero;
+        value.FullFlags = TestHighBitIntEnum.HighFlag;
+        return value;
+    }
+}
+
+[Bitfield<byte>]
+internal partial struct TestEscapedAndNestedEnumBitfield
+{
+    [Bits(4)]
+    public partial byte @event { get; set; }
+
+    [Bits(1)]
+    internal partial TestGenericEnumHolder<int>.NestedMode Mode { get; set; }
+}
+
 [Bitfield<uint>]
 public partial struct TestD3D12SamplerFlags
 {
@@ -103,6 +142,7 @@ public class BitfieldGeneratedAndAnalyzerTests
 
         var flags = TestD3D12SamplerFlags.Zero;
         Assert.Equal(0u, flags.RawValue);
+        Assert.True(flags.IsZero);
 
         // Verify setters work even inside checked { } blocks for negative signed values
         checked
@@ -115,6 +155,7 @@ public class BitfieldGeneratedAndAnalyzerTests
         }
 
         Assert.True(flags.IsAnisotropic);
+        Assert.False(flags.IsZero);
         Assert.Equal(TestFilterMode.Anisotropic, flags.Mode);
         Assert.Equal(TestSignedBiasMode.NegativeTwo, flags.BiasMode);
         Assert.Equal(-1024, flags.MipLodBias);
@@ -136,6 +177,7 @@ public class BitfieldGeneratedAndAnalyzerTests
 
         // Other fields remain intact after overwriting MipLodBias
         Assert.True(flags.IsAnisotropic);
+        Assert.False(flags.IsZero);
         Assert.Equal(TestFilterMode.Anisotropic, flags.Mode);
         Assert.Equal(TestSignedBiasMode.NegativeTwo, flags.BiasMode);
         Assert.Equal((byte)16, flags.MaxAnisotropy);
@@ -153,6 +195,33 @@ public class BitfieldGeneratedAndAnalyzerTests
         Span<char> buf = stackalloc char[256];
         Assert.True(flags.TryFormat(buf, out var cw));
         Assert.Equal(flags.ToString(), new string(buf[..cw]));
+
+        Span<byte> utf8Buf = stackalloc byte[256];
+        Assert.True(flags.TryFormat(utf8Buf, out var bw));
+        Assert.Equal(flags.ToString(), Encoding.UTF8.GetString(utf8Buf[..bw]));
+    }
+
+    [Fact]
+    public void HighBitSignedUnderlyingEnum_EscapedMembersAndAccessorVisibility_WorkInCheckedContext()
+    {
+        checked
+        {
+            var high = TestHighBitAndKeywordBitfield.CreateWithHighFlag();
+            Assert.False(high.IsZero);
+            Assert.Equal(0x80000000u, high.RawValue);
+            Assert.Equal(TestHighBitIntEnum.HighFlag, high.FullFlags);
+
+            var fromRaw = TestHighBitAndKeywordBitfield.FromRaw(0x80000000u);
+            Assert.Equal(TestHighBitIntEnum.HighFlag, fromRaw.FullFlags);
+        }
+
+        var escaped = TestEscapedAndNestedEnumBitfield.Zero;
+        Assert.True(escaped.IsZero);
+        escaped.@event = 0xA;
+        escaped.Mode = TestGenericEnumHolder<int>.NestedMode.On;
+        Assert.False(escaped.IsZero);
+        Assert.Equal((byte)0xA, escaped.@event);
+        Assert.Equal(TestGenericEnumHolder<int>.NestedMode.On, escaped.Mode);
     }
 
     [Fact]
@@ -316,6 +385,13 @@ public class BitfieldGeneratedAndAnalyzerTests
                 [Bits(10)] public partial byte TooWideForByteProp { get; set; }
                 [Bits(1, Offset = -2)] public partial bool NegativeOffset { get; set; }
                 [Bits(4, Offset = 6)] public partial byte ExceedsStorage { get; set; }
+                [Bits(4, Offset = int.MaxValue)] public partial byte OverflowOffset { get; set; }
+            }
+
+            [Bitfield<uint>]
+            public readonly partial struct ReadOnlyWithMutableSetBitfield
+            {
+                [Bits(4)] public partial byte BadMutableProp { get; set; }
             }
 
             [Bitfield<uint>]
@@ -331,8 +407,8 @@ public class BitfieldGeneratedAndAnalyzerTests
         Assert.Contains(diagnostics, static d => d.Id == "FFI0017"); // SignedStorageBitfield
         Assert.Contains(diagnostics, static d => d.Id == "FFI0019"); // EmptyBitfield
         Assert.Equal(2, diagnostics.Count(static d => d.Id == "FFI0018")); // [StructLayout] + ManualField
-        Assert.Equal(5, diagnostics.Count(static d => d.Id == "FFI0020")); // BadType, RefProp, NoGetter, RawValue, NotPartial
-        Assert.Equal(5, diagnostics.Count(static d => d.Id == "FFI0021")); // ZeroWidth, WideBool, TooWideForByteProp, NegativeOffset, ExceedsStorage
+        Assert.Equal(6, diagnostics.Count(static d => d.Id == "FFI0020")); // BadType, RefProp, NoGetter, RawValue, NotPartial, BadMutableProp
+        Assert.Equal(6, diagnostics.Count(static d => d.Id == "FFI0021")); // ZeroWidth, WideBool, TooWideForByteProp, NegativeOffset, ExceedsStorage, OverflowOffset
         Assert.Contains(diagnostics, static d => d.Id == "FFI0022"); // OverlappingBitfield
 
         Assert.Empty(RunGenerators(source, new BitfieldGenerator()).GeneratedTrees);

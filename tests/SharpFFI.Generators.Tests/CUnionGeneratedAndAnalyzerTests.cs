@@ -71,6 +71,16 @@ public partial struct TestScalarUnion
     public partial Bool8 Flag { get; set; }
 }
 
+[CUnion]
+internal partial struct TestKeywordAndAccessorUnion
+{
+    public partial int @int { get; private set; }
+
+    internal partial uint Raw { get; set; }
+
+    public void SetInt(int value) => @int = value;
+}
+
 public class CUnionGeneratedAndAnalyzerTests
 {
     [Fact]
@@ -114,8 +124,10 @@ public class CUnionGeneratedAndAnalyzerTests
     public void ReadOnlySizedUnion_ExplicitSizeInitAndVisibility_WorkCorrectly()
     {
         Assert.Equal(32, Unsafe.SizeOf<TestReadOnlySizedUnion>());
+        Assert.True(TestReadOnlySizedUnion.Zero.IsZero);
 
         var byCode = TestReadOnlySizedUnion.FromCode(0xDEAD_BEEFu);
+        Assert.False(byCode.IsZero);
         Assert.Equal(0xDEAD_BEEFu, byCode.Code);
         Assert.Equal((ushort)0xBEEFu, byCode.InternalTag);
         Assert.Equal((byte)0xEF, byCode.ReadPrivateFirstByte());
@@ -205,7 +217,9 @@ public class CUnionGeneratedAndAnalyzerTests
         Assert.False(b.TryFormat(charBuf[..4], out _));
 
         // Both ISpanFormattable and IUtf8SpanFormattable on scalar union
+        Assert.True(TestScalarUnion.Zero.IsZero);
         var scalar = TestScalarUnion.FromIntValue(42);
+        Assert.False(scalar.IsZero);
         Assert.True(scalar.TryFormat(charBuf, out cw));
         Assert.Equal(scalar.ToString(), new string(charBuf[..cw]));
 
@@ -215,6 +229,14 @@ public class CUnionGeneratedAndAnalyzerTests
         Assert.True(GenericFormatUtf8(scalar, utf8Buf, out bw));
         Assert.Equal(scalar.ToString(), System.Text.Encoding.UTF8.GetString(utf8Buf[..bw]));
         Assert.False(scalar.TryFormat(utf8Buf[..4], out _));
+
+        // Keyword identifier & private setter
+        var kw = TestKeywordAndAccessorUnion.Zero;
+        Assert.True(kw.IsZero);
+        kw.SetInt(123);
+        Assert.False(kw.IsZero);
+        Assert.Equal(123, kw.@int);
+        Assert.Equal(123u, kw.Raw);
     }
 
     [Fact]
@@ -319,19 +341,72 @@ public class CUnionGeneratedAndAnalyzerTests
             {
                 public partial T Value { get; set; }
             }
+
+            public partial class GenericOuter<T>
+            {
+                [CUnion]
+                public partial struct NestedInsideGenericUnion
+                {
+                    public partial int Value { get; set; }
+                }
+            }
+
+            [StructLayout(LayoutKind.Auto)]
+            public struct AutoLayoutPayload
+            {
+                public int X;
+            }
+
+            [CUnion]
+            public partial struct AutoLayoutMemberUnion
+            {
+                public partial (int A, int B) TupleMember { get; set; }
+                public partial AutoLayoutPayload ExplicitAutoMember { get; set; }
+            }
+
+            [CUnion]
+            public readonly partial struct ReadOnlyInvalidAccessorsUnion
+            {
+                public partial int MutableSetter { get; set; }
+                public partial ref int MutableRef { get; }
+            }
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
 
         Assert.Contains(diagnostics, static d => d.Id == "FFI0010"); // EmptyUnion
-        Assert.Equal(3, diagnostics.Count(static d => d.Id == "FFI0008")); // Size=-4, Pack=3, manual [StructLayout]
+        Assert.Equal(7, diagnostics.Count(static d => d.Id == "FFI0008")); // Size=-4, Pack=3, manual [StructLayout], TupleMember, ExplicitAutoMember, MutableSetter, MutableRef
         Assert.Equal(2, diagnostics.Count(static d => d.Id == "FFI0009")); // RawField, AutoProp
         Assert.Equal(2, diagnostics.Count(static d => d.Id == "FFI0011")); // string, ManagedStruct
         Assert.Contains(diagnostics, static d => d.Id == "FFI0012"); // WriteOnly
         Assert.Contains(diagnostics, static d => d.Id == "FFI0002"); // ref struct
-        Assert.Contains(diagnostics, static d => d.Id == "FFI0006"); // GenericUnion<T>
+        Assert.Equal(2, diagnostics.Count(static d => d.Id == "FFI0006")); // GenericUnion<T> + NestedInsideGenericUnion
 
         Assert.Empty(RunGenerators(source, new CUnionGenerator()).GeneratedTrees);
+
+        const string unsafeWithoutFlagSource = """
+            using SharpFFI.Primitives.Annotations;
+
+            namespace TestNs;
+
+            [CUnion]
+            public unsafe partial struct PointerWithoutAllowUnsafeUnion
+            {
+                public partial void* Ptr { get; set; }
+            }
+            """;
+
+        var ct = TestContext.Current.CancellationToken;
+        var safeComp = CreateCompilation(unsafeWithoutFlagSource, allowUnsafe: false);
+        var safeDiags = await safeComp
+            .WithAnalyzers([new TypeAttributeAnalyzer()])
+            .GetAnalyzerDiagnosticsAsync(ct);
+
+        Assert.Contains(safeDiags, static d => d.Id == "FFI0023");
+
+        GeneratorDriver safeDriver = CSharpGeneratorDriver.Create(new CUnionGenerator());
+        safeDriver = safeDriver.RunGenerators(safeComp, ct);
+        Assert.Empty(safeDriver.GetRunResult().GeneratedTrees);
     }
 
     [Fact]

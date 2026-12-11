@@ -19,6 +19,12 @@ public enum TestSdlEventType : uint
     MouseMove = 0x400
 }
 
+public enum TestZeroBasedKind : byte
+{
+    ZeroItem = 0,
+    FirstItem = 1
+}
+
 [TaggedCUnion]
 public readonly partial struct TestServiceMessage
 {
@@ -132,6 +138,48 @@ public readonly partial struct TestAllEmptyUnion
     public readonly partial struct Beta;
 }
 
+[TaggedCUnion(Layout = TaggedCUnionLayout.Overlay, Size = 16)]
+public readonly partial struct TestAutoEnumOverlayUnion
+{
+    public readonly partial struct Idle;
+
+    public readonly partial struct Packet
+    {
+        public readonly VariantType Type;
+        public readonly int Code;
+
+        public Packet(int code)
+        {
+            Type = default;
+            Code = code;
+        }
+    }
+
+    public readonly partial record struct PositionalPacket(VariantType Type, uint Flags);
+}
+
+[TaggedCUnion<TestZeroBasedKind>(HasNone = false)]
+public readonly partial struct TestExternalZeroVariantUnion
+{
+    public readonly partial struct ZeroItem;
+
+    public readonly partial record struct FirstItem(int Payload);
+}
+
+[TaggedCUnion(TypeFieldName = "event")]
+internal partial struct TestEscapedAndScopedTaggedUnion
+{
+    public readonly partial struct @default;
+
+    internal readonly partial record struct InternalData(int Code);
+
+    private readonly partial struct PrivateSignal;
+
+    public static TestEscapedAndScopedTaggedUnion CreatePrivateSignal() => FromPrivateSignal();
+
+    public readonly bool CheckPrivateSignal() => IsPrivateSignal && TryGetValue(out PrivateSignal _);
+}
+
 public class TaggedCUnionGeneratedAndAnalyzerTests
 {
     [Fact]
@@ -157,6 +205,10 @@ public class TaggedCUnionGeneratedAndAnalyzerTests
         Assert.Equal("TestServiceMessage.Connect", connect.ToString());
 
         var sync = new TestServiceMessage(new TestServiceMessage.SyncResponse(100, 250));
+        TestServiceMessage implicitSync = new TestServiceMessage.SyncResponse(100, 250);
+        TestServiceMessage implicitConnect = new TestServiceMessage.Connect();
+        Assert.Equal(sync, implicitSync);
+        Assert.Equal(connect, implicitConnect);
         Assert.Equal(TestServiceMessage.VariantType.SyncResponse, sync.Type);
         Assert.True(sync.IsSyncResponse);
         Assert.True(sync.TryGetValue(out TestServiceMessage.SyncResponse parsed));
@@ -185,13 +237,20 @@ public class TaggedCUnionGeneratedAndAnalyzerTests
     {
         Assert.Equal(24, Unsafe.SizeOf<TestOverlaySdlEvent>());
 
+        var none = TestOverlaySdlEvent.None;
+        Assert.True(none.IsNone);
+        Assert.False(none.HasValue);
+        Assert.Equal("TestOverlaySdlEvent.None", none.ToString());
+
         var quit = TestOverlaySdlEvent.FromQuit();
+        Assert.False(quit.IsNone);
         Assert.Equal(TestSdlEventType.Quit, quit.Type);
         Assert.True(quit.HasValue);
         Assert.True(quit.IsQuit);
         Assert.Equal("TestOverlaySdlEvent.Quit", quit.ToString());
 
-        var keyDown = new TestOverlaySdlEvent(new TestOverlaySdlEvent.KeyDown(42));
+        TestOverlaySdlEvent keyDown = new TestOverlaySdlEvent.KeyDown(42);
+        Assert.False(keyDown.IsNone);
         Assert.Equal(TestSdlEventType.KeyDown, keyDown.Type);
         Assert.True(keyDown.IsKeyDown);
         Assert.Equal(42u, keyDown.AsKeyDownRef().Scancode);
@@ -264,6 +323,52 @@ public class TaggedCUnionGeneratedAndAnalyzerTests
         Span<byte> utf8 = stackalloc byte[64];
         Assert.True(GenericFormatUtf8(a, utf8, out var bw));
         Assert.Equal("TestExhaustiveScalarUnion.IntValue(42)", Encoding.UTF8.GetString(utf8[..bw]));
+
+        // Unknown discriminator value formats identically across ToString, Span<char>, and Span<byte>
+        Span<byte> rawBytes = stackalloc byte[Unsafe.SizeOf<TestExhaustiveScalarUnion>()];
+        rawBytes.Clear();
+        Unsafe.WriteUnaligned(ref rawBytes[0], 99u);
+        var unknown = Unsafe.ReadUnaligned<TestExhaustiveScalarUnion>(ref rawBytes[0]);
+
+        Span<char> chars = stackalloc char[64];
+        Assert.True(unknown.TryFormat(chars, out var cw));
+        Assert.True(unknown.TryFormat(utf8, out bw));
+        Assert.Equal("TestExhaustiveScalarUnion(99)", unknown.ToString());
+        Assert.Equal(unknown.ToString(), new string(chars[..cw]));
+        Assert.Equal(unknown.ToString(), Encoding.UTF8.GetString(utf8[..bw]));
+    }
+
+    [Fact]
+    public void AutoEnumOverlay_ExternalZeroVariant_AndEscapedMembers_WorkCorrectly()
+    {
+        Assert.Equal(16, Unsafe.SizeOf<TestAutoEnumOverlayUnion>());
+
+        var idle = TestAutoEnumOverlayUnion.None;
+        Assert.True(idle.IsNone);
+        Assert.False(idle.HasValue);
+
+        TestAutoEnumOverlayUnion pkt = new TestAutoEnumOverlayUnion.Packet(777);
+        Assert.Equal(TestAutoEnumOverlayUnion.VariantType.Packet, pkt.Type);
+        Assert.Equal(TestAutoEnumOverlayUnion.VariantType.Packet, pkt.AsPacketRef().Type);
+        Assert.Equal(777, pkt.AsPacketRef().Code);
+
+        TestAutoEnumOverlayUnion pos = new TestAutoEnumOverlayUnion.PositionalPacket(default, 0xCAFEu);
+        Assert.Equal(TestAutoEnumOverlayUnion.VariantType.PositionalPacket, pos.Type);
+        Assert.Equal(TestAutoEnumOverlayUnion.VariantType.PositionalPacket, pos.AsPositionalPacketRef().Type);
+        Assert.Equal(0xCAFEu, pos.AsPositionalPacketRef().Flags);
+
+        // External enum with HasNone = false allows variant at 0
+        TestExternalZeroVariantUnion zeroDefault = default;
+        Assert.Equal(TestZeroBasedKind.ZeroItem, zeroDefault.Type);
+        Assert.True(zeroDefault.IsZeroItem);
+
+        // Escaped identifiers & private/internal variants
+        var escaped = TestEscapedAndScopedTaggedUnion.Fromdefault();
+        Assert.Equal(TestEscapedAndScopedTaggedUnion.VariantType.@default, escaped.@event);
+        Assert.True(escaped.Isdefault);
+
+        var priv = TestEscapedAndScopedTaggedUnion.CreatePrivateSignal();
+        Assert.True(priv.CheckPrivateSignal());
     }
 
 #if NET11_0_OR_GREATER
@@ -395,6 +500,7 @@ public class TaggedCUnionGeneratedAndAnalyzerTests
 
             public enum ExternalTag : byte
             {
+                Zero = 0,
                 First = 1,
                 Second = 2
             }
@@ -454,6 +560,8 @@ public class TaggedCUnionGeneratedAndAnalyzerTests
 
                 [UnionVariant(ExternalTag.First)]
                 public readonly partial struct DuplicateOne;
+
+                public readonly partial struct Zero;
             }
 
             [TaggedCUnion<ExternalTag>(Layout = TaggedCUnionLayout.Overlay)]
@@ -464,19 +572,37 @@ public class TaggedCUnionGeneratedAndAnalyzerTests
                     public readonly int WrongFirstField;
                 }
             }
+
+            public partial class GenericOuter<T>
+            {
+                [TaggedCUnion]
+                public readonly partial struct NestedInGenericTagged
+                {
+                    public readonly partial struct A;
+                }
+            }
+
+            [TaggedCUnion]
+            public readonly partial struct AutoLayoutVariantTagged
+            {
+                public readonly partial struct TupleHolder
+                {
+                    public readonly (int X, int Y) Pair;
+                }
+            }
             """;
 
         var diagnostics = await GetAnalyzerDiagnosticsAsync(source);
 
         Assert.Contains(diagnostics, static d => d.Id == "FFI0015"); // EmptyTagged
         Assert.Contains(diagnostics, static d => d.Id == "FFI0013"); // double tag
-        Assert.Equal(3, diagnostics.Count(static d => d.Id == "FFI0008")); // Size=-1, Pack=5, manual [StructLayout]
+        Assert.Equal(4, diagnostics.Count(static d => d.Id == "FFI0008")); // Size=-1, Pack=5, manual [StructLayout], AutoLayoutVariantTagged
         Assert.Contains(diagnostics, static d => d.Id == "FFI0009"); // BadField
         Assert.Contains(diagnostics, static d => d.Id == "FFI0003"); // MissingPartial
         Assert.Contains(diagnostics, static d => d.Id == "FFI0011"); // ManagedVariant
-        Assert.Contains(diagnostics, static d => d.Id == "FFI0006"); // GenericVariant<T>
+        Assert.Equal(2, diagnostics.Count(static d => d.Id == "FFI0006")); // GenericVariant<T> + NestedInGenericTagged
         Assert.Contains(diagnostics, static d => d.Id == "FFI0002"); // RefVariant
-        Assert.Equal(2, diagnostics.Count(static d => d.Id == "FFI0014")); // UnknownName + DuplicateOne
+        Assert.Equal(3, diagnostics.Count(static d => d.Id == "FFI0014")); // UnknownName + DuplicateOne + Zero when HasNone=true
         Assert.Contains(diagnostics, static d => d.Id == "FFI0016"); // BadOverlayPrefix
 
         Assert.Empty(RunGenerators(source, new TaggedCUnionGenerator()).GeneratedTrees);

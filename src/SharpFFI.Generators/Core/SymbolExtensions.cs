@@ -32,6 +32,18 @@ internal static class SymbolExtensions
 
     public static string EscapeIdentifier(string name) => SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None ? $"@{name}" : name;
 
+    public static string EscapeXml(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+
+    public static int GetVisibilitySortOrder(string formattedAccessibility) => formattedAccessibility switch
+    {
+        "public" => 0,
+        "internal" => 1,
+        "protected internal" => 2,
+        "protected" => 3,
+        "private protected" => 4,
+        _ => 5
+    };
+
     public static string IndentBlock(string body, string indent = "    ")
     {
         var sb = new StringBuilder(body.Length + 64);
@@ -57,15 +69,11 @@ internal static class SymbolExtensions
 
     public static int GetIntArgument(this AttributeData attribute) => attribute.ConstructorArguments is { Length: > 0 } args && args[0].Value is int value ? value : 0;
 
-    public static Location GetArgumentLocation(this AttributeData attribute, int index, INamedTypeSymbol fallbackSymbol, CancellationToken cancellationToken)
+    public static Location GetArgumentLocation(this AttributeData attribute, int index, INamedTypeSymbol fallbackSymbol, CancellationToken cancellationToken) => attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken) switch
     {
-        if (attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken) is AttributeSyntax { ArgumentList.Arguments: var args } && index < args.Count)
-        {
-            return args[index].GetLocation();
-        }
-
-        return fallbackSymbol.Locations.FirstOrDefault() ?? Location.None;
-    }
+        AttributeSyntax { ArgumentList.Arguments: var args } when index < args.Count => args[index].GetLocation(),
+        _ => fallbackSymbol.Locations.FirstOrDefault() ?? Location.None
+    };
 
     public static Location GetTypeArgumentLocation(this AttributeData attribute, int index, INamedTypeSymbol fallbackSymbol, CancellationToken cancellationToken)
     {
