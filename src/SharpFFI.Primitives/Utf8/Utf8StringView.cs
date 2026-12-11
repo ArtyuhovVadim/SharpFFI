@@ -162,7 +162,7 @@ public readonly unsafe ref struct Utf8StringView :
     [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int GetLength(ReadOnlyPtr<byte> pointer) =>
-        MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer).Length;
+        MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value).Length;
 
     /// <summary>
     /// Computes the length in bytes of a null-terminated UTF-8 string at the specified untyped pointer.
@@ -201,7 +201,7 @@ public readonly unsafe ref struct Utf8StringView :
     [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int GetHashCode(ReadOnlyPtr<byte> pointer) =>
-        pointer.IsNull ? 0 : GetHashCode(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer));
+        pointer.IsNull ? 0 : GetHashCode(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value));
 
     /// <summary>
     /// Computes a 32-bit hash code for the null-terminated UTF-8 string at the specified untyped pointer.

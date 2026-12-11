@@ -159,7 +159,7 @@ public readonly unsafe struct Utf8String :
     [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Utf8String FromPointer(ReadOnlyPtr<byte> pointer) =>
-        pointer.IsNull ? Empty : FromUtf8Span(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer));
+        pointer.IsNull ? Empty : FromUtf8Span(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value));
 
     /// <summary>
     /// Creates a new <see cref="Utf8String"/> by copying bytes from a null-terminated untyped read-only pointer up to the first null byte.
@@ -225,7 +225,7 @@ public readonly unsafe struct Utf8String :
     [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Utf8String FromUtf16Pointer(ReadOnlyPtr<char> pointer) =>
-        pointer.IsNull ? Empty : FromUtf16Span(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer));
+        pointer.IsNull ? Empty : FromUtf16Span(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value));
 
     /// <summary>
     /// Creates a new <see cref="Utf8String"/> by encoding characters from a null-terminated UTF-16 untyped read-only pointer up to the first null character.

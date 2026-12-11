@@ -118,7 +118,7 @@ public sealed unsafe class NativeUtf8CString :
     [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static NativeUtf8CString FromPointer(ReadOnlyPtr<byte> pointer) =>
-        pointer.IsNull ? FromUtf8SpanNoEmbeddedNull(default) : FromUtf8SpanNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer));
+        pointer.IsNull ? FromUtf8SpanNoEmbeddedNull(default) : FromUtf8SpanNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value));
 
     /// <summary>
     /// Creates a new <see cref="NativeUtf8CString"/> by copying a null-terminated UTF-8 untyped read-only pointer (treats null as empty).
@@ -184,7 +184,7 @@ public sealed unsafe class NativeUtf8CString :
     [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static NativeUtf8CString FromUtf16Pointer(ReadOnlyPtr<char> pointer) =>
-        pointer.IsNull ? FromUtf16SpanNoEmbeddedNull(default) : FromUtf16SpanNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer));
+        pointer.IsNull ? FromUtf16SpanNoEmbeddedNull(default) : FromUtf16SpanNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value));
 
     /// <summary>
     /// Creates a new <see cref="NativeUtf8CString"/> by encoding a null-terminated UTF-16 untyped read-only pointer (treats null as empty).

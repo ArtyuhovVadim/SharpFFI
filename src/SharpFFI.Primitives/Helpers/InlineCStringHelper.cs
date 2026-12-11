@@ -54,7 +54,7 @@ public static unsafe class InlineCStringHelper
             return;
         }
 
-        WriteUtf8NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer), buffer);
+        WriteUtf8NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value), buffer);
     }
 
     public static void WriteUtf8FromPointerLength(ReadOnlyPtr<byte> pointer, int length, Span<byte> buffer)
@@ -81,7 +81,7 @@ public static unsafe class InlineCStringHelper
             return;
         }
 
-        WriteUtf8FromUtf16NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer), buffer);
+        WriteUtf8FromUtf16NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value), buffer);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -199,7 +199,7 @@ public static unsafe class InlineCStringHelper
             return;
         }
 
-        WriteUtf8TruncatedNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer), buffer);
+        WriteUtf8TruncatedNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value), buffer);
     }
 
     public static void WriteUtf8FromPointerLengthTruncated(ReadOnlyPtr<byte> pointer, int length, Span<byte> buffer)
@@ -227,7 +227,7 @@ public static unsafe class InlineCStringHelper
         }
 
         var maxChars = buffer.Length;
-        var span = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer);
+        var span = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value);
         if (span.Length > maxChars)
             span = span[..maxChars];
 
@@ -264,7 +264,7 @@ public static unsafe class InlineCStringHelper
             return;
         }
 
-        WriteUtf16NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer), buffer);
+        WriteUtf16NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value), buffer);
     }
 
     public static void WriteUtf16FromPointerLength(ReadOnlyPtr<char> pointer, int length, Span<char> buffer)
@@ -291,7 +291,7 @@ public static unsafe class InlineCStringHelper
             return;
         }
 
-        WriteUtf16FromUtf8NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer), buffer);
+        WriteUtf16FromUtf8NoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value), buffer);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -405,7 +405,7 @@ public static unsafe class InlineCStringHelper
             return;
         }
 
-        WriteUtf16TruncatedNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer), buffer);
+        WriteUtf16TruncatedNoEmbeddedNull(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value), buffer);
     }
 
     public static void WriteUtf16FromPointerLengthTruncated(ReadOnlyPtr<char> pointer, int length, Span<char> buffer)
@@ -433,7 +433,7 @@ public static unsafe class InlineCStringHelper
         }
 
         var maxBytes = (long)(buffer.Length - 1) * 3 + 1;
-        var span = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer);
+        var span = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value);
         if (span.Length > maxBytes)
             span = span[..(int)maxBytes];
 

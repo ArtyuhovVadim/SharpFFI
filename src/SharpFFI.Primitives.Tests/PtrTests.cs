@@ -90,7 +90,31 @@ public static partial class PtrTests
             Vec3* unwrapped = basePtr;
             Assert.True(unwrapped == rawBase);
             Assert.True(basePtr.Value == rawBase);
-            Assert.True(inferredRo.Pointer == rawBase);
+            Assert.True(inferredRo.Value == rawBase);
+
+            // Mixed arithmetic and relational comparisons with raw T* pointers
+            Assert.Equal((nint)2, (basePtr + 2) - rawBase);
+            Assert.Equal((nint)(-2), rawBase - (basePtr + 2));
+            Assert.Equal((nint)2, (inferredRo + 2) - rawBase);
+            Assert.Equal((nint)(-2), rawBase - (inferredRo + 2));
+            Assert.True(rawBase == inferredRo);
+            Assert.True((Vec3*)null != inferredRo);
+            Assert.True(basePtr < rawBase + 2);
+            Assert.True(rawBase < basePtr + 2);
+            Assert.True(basePtr + 2 > rawBase);
+            Assert.True(rawBase + 2 > basePtr);
+            Assert.True(basePtr <= rawBase);
+            Assert.True(rawBase <= basePtr);
+            Assert.True(basePtr >= rawBase);
+            Assert.True(rawBase >= basePtr);
+            Assert.True(inferredRo < rawBase + 2);
+            Assert.True(rawBase < inferredRo + 2);
+            Assert.True(inferredRo + 2 > rawBase);
+            Assert.True(rawBase + 2 > inferredRo);
+            Assert.True(inferredRo <= rawBase);
+            Assert.True(rawBase <= inferredRo);
+            Assert.True(inferredRo >= rawBase);
+            Assert.True(rawBase >= inferredRo);
 
             // Safe code helper consumes Ptr<T> and ReadOnlyPtr<T> inside generic InlineList & Dictionary without unsafe
             ExerciseSafeGenericContainersAndMutation(basePtr, storage.Length);
@@ -457,28 +481,272 @@ public static partial class PtrTests
             Assert.Equal(10, secondUntyped.SubtractByteOffset(sizeof(int)).AsReadOnly().Cast<int>().AsRef());
             Assert.Equal(20, ((ReadOnlyPtr<int>)secondUntyped.AsReadOnly()).AsRef());
 
-            // High-bit address roundtrip in checked mode
+            // High-bit address roundtrip in checked mode across typed and untyped pointers
             checked
             {
                 nuint high = ((nuint)1 << (sizeof(nuint) * 8 - 1)) | 0xABCDu;
                 nint signedHigh = unchecked((nint)high);
 
+                var typedP1 = Ptr<byte>.FromPointer(signedHigh);
+                var typedP2 = (Ptr<byte>)signedHigh;
+                var typedP3 = (Ptr<byte>)high;
+                var typedRo1 = ReadOnlyPtr<byte>.FromPointer(signedHigh);
+                var typedRo2 = (ReadOnlyPtr<byte>)signedHigh;
+                var typedRo3 = (ReadOnlyPtr<byte>)high;
+                Assert.Equal(typedP1, typedP2);
+                Assert.Equal(typedP1, typedP3);
+                Assert.Equal(typedRo1, typedRo2);
+                Assert.Equal(typedRo1, typedRo3);
+                Assert.True(typedP1 == typedRo1);
+                Assert.Equal(signedHigh, (nint)typedP1);
+                Assert.Equal(high, (nuint)typedP1);
+                Assert.Equal(signedHigh, (nint)typedRo1);
+                Assert.Equal(high, (nuint)typedRo1);
+
                 var p1 = Ptr.FromPointer(signedHigh);
                 var p2 = (Ptr)high;
+                var p3 = (Ptr)signedHigh;
                 var ro1 = ReadOnlyPtr.FromPointer(signedHigh);
+                var ro2 = (ReadOnlyPtr)high;
+                var ro3 = (ReadOnlyPtr)signedHigh;
                 Assert.Equal(p1, p2);
+                Assert.Equal(p1, p3);
+                Assert.Equal(ro1, ro2);
+                Assert.Equal(ro1, ro3);
                 Assert.True(p1.Equals(ro1));
+                Assert.True(ro1.Equals(p1));
                 Assert.True(p1.Equals((object)ro1));
+                Assert.True(ro1.Equals((object)p1));
+                Assert.False(p1.Equals((object)"invalid"));
+                Assert.False(ro1.Equals((object)"invalid"));
+                Assert.Equal(p1.GetHashCode(), ro1.GetHashCode());
                 Assert.Equal(signedHigh, (nint)p1);
                 Assert.Equal(high, (nuint)ro1);
+
+                var lowUntyped = (Ptr)(nuint)0x1000u;
+                var roLowUntyped = (ReadOnlyPtr)(nuint)0x1000u;
+                Assert.True(lowUntyped < p1);
+                Assert.True(p1 > lowUntyped);
+                Assert.True(lowUntyped <= p1);
+                Assert.True(p1 >= lowUntyped);
+                Assert.True(lowUntyped < ro1);
+                Assert.True(p1 > roLowUntyped);
+                Assert.True(lowUntyped <= roLowUntyped);
+                Assert.True(p1 >= ro1);
+                Assert.True(roLowUntyped < ro1);
+                Assert.True(ro1 > roLowUntyped);
+                Assert.True(roLowUntyped <= ro1);
+                Assert.True(ro1 >= roLowUntyped);
+                Assert.True(roLowUntyped < p1);
+                Assert.True(ro1 > lowUntyped);
+                Assert.True(roLowUntyped <= lowUntyped);
+                Assert.True(ro1 >= p1);
+
+                Assert.True(lowUntyped.CompareTo(p1) < 0);
+                Assert.True(p1.CompareTo(lowUntyped) > 0);
+                Assert.True(lowUntyped.CompareTo(ro1) < 0);
+                Assert.True(roLowUntyped.CompareTo(ro1) < 0);
+                Assert.True(ro1.CompareTo(roLowUntyped) > 0);
+                Assert.True(ro1.CompareTo(lowUntyped) > 0);
+                Assert.Equal(0, p1.CompareTo((object)ro1));
+                Assert.Equal(0, ro1.CompareTo((object)p1));
+                Assert.True(p1.CompareTo((object?)null) > 0);
+                Assert.True(ro1.CompareTo((object?)null) > 0);
+                Assert.Throws<ArgumentException>(() => p1.CompareTo("invalid"));
+                Assert.Throws<ArgumentException>(() => ro1.CompareTo("invalid"));
 
                 Span<char> chars = stackalloc char[32];
                 Span<byte> utf8 = stackalloc byte[32];
                 Assert.True(p1.TryFormat(chars, out var cw));
                 Assert.True(ro1.TryFormat(utf8, out var bw));
                 Assert.Equal(p1.ToString(), new string(chars[..cw]));
-                Assert.Equal(p1.ToString(), System.Text.Encoding.UTF8.GetString(utf8[..bw]));
+                Assert.Equal(p1.ToString(), Encoding.UTF8.GetString(utf8[..bw]));
+                Assert.Equal(ro1.ToString("x", CultureInfo.InvariantCulture), p1.ToString("x", CultureInfo.InvariantCulture));
+                Assert.False(p1.TryFormat(chars[..2], out var shortCw));
+                Assert.Equal(0, shortCw);
+                Assert.False(ro1.TryFormat(utf8[..2], out var shortBw));
+                Assert.Equal(0, shortBw);
+                Assert.True(Ptr.Null.TryFormat(chars[..3], out var nullCw));
+                Assert.Equal(3, nullCw);
             }
+
+            // Mixed comparisons with raw void*, AsRef<T>(), and DangerousAsMutable()
+            void* rawVoid0 = rawBase;
+            void* rawVoid1 = rawBase + 1;
+            Assert.True(untypedMut.Value == rawVoid0);
+            Assert.True(untypedRoFromTypedRo.Value == rawVoid0);
+            Assert.True(rawVoid0 == untypedMut);
+            Assert.True(untypedMut != (void*)null);
+            Assert.True((void*)null != untypedMut);
+            Assert.True(untypedRoFromTypedRo == rawVoid0);
+            Assert.True(rawVoid0 == untypedRoFromTypedRo);
+            Assert.True(untypedRoFromTypedRo != (void*)null);
+            Assert.True((void*)null != untypedRoFromTypedRo);
+
+            Assert.True(untypedMut < rawVoid1);
+            Assert.True(rawVoid0 < secondUntyped);
+            Assert.True(secondUntyped > rawVoid0);
+            Assert.True(rawVoid1 > untypedMut);
+            Assert.True(untypedMut <= rawVoid0);
+            Assert.True(rawVoid0 <= untypedMut);
+            Assert.True(untypedMut >= rawVoid0);
+            Assert.True(rawVoid0 >= untypedMut);
+
+            var secondUntypedRo = secondUntyped.AsReadOnly();
+            Assert.True(untypedRoFromTypedRo < rawVoid1);
+            Assert.True(rawVoid0 < secondUntypedRo);
+            Assert.True(secondUntypedRo > rawVoid0);
+            Assert.True(rawVoid1 > untypedRoFromTypedRo);
+            Assert.True(untypedRoFromTypedRo <= rawVoid0);
+            Assert.True(rawVoid0 <= untypedRoFromTypedRo);
+            Assert.True(untypedRoFromTypedRo >= rawVoid0);
+            Assert.True(rawVoid0 >= untypedRoFromTypedRo);
+
+            Assert.Equal(10, untypedRoFromTypedRo.AsRef<int>());
+            untypedMut.AsRef<int>() = 111;
+            Assert.Equal(111, items[0]);
+
+            Ptr<int> castConstTyped = typedRo.DangerousAsMutable();
+            castConstTyped[1] = 222;
+            Assert.Equal(222, items[1]);
+
+            Ptr castConstUntyped = secondUntypedRo.DangerousAsMutable();
+            castConstUntyped.AsRef<int>() = 333;
+            Assert.Equal(333, items[1]);
         }
+    }
+
+    private sealed class CallbackState
+    {
+        public int Counter { get; set; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private sealed class BlittablePayload
+    {
+        public int Id;
+        public float Weight;
+    }
+
+    [Fact]
+    public static void TypedGCHandleBridges_RoundtripStrongWeakAndPinnedHandles()
+    {
+        // 1. Strong GCHandle<T> <-> Ptr / ReadOnlyPtr
+        var state = new CallbackState { Counter = 42 };
+        using (var strong = new GCHandle<CallbackState>(state))
+        {
+            Ptr opaqueMut = Ptr.FromGCHandle(strong);
+            ReadOnlyPtr opaqueRo = ReadOnlyPtr.FromGCHandle(strong);
+
+            Assert.False(opaqueMut.IsNull);
+            Assert.Equal(opaqueMut, opaqueRo);
+            Assert.Same(state, opaqueMut.GetGCHandleTarget<CallbackState>());
+            Assert.Same(state, opaqueRo.GetGCHandleTarget<CallbackState>());
+            Assert.Equal(strong, opaqueMut.ToGCHandle<CallbackState>());
+            Assert.Equal(strong, opaqueRo.ToGCHandle<CallbackState>());
+        }
+
+        // 2. WeakGCHandle<T> <-> Ptr / ReadOnlyPtr (live and collected targets)
+        using (var liveWeak = new WeakGCHandle<CallbackState>(state))
+        {
+            Ptr weakMut = Ptr.FromGCHandle(liveWeak);
+            ReadOnlyPtr weakRo = ReadOnlyPtr.FromGCHandle(liveWeak);
+
+            Assert.True(weakMut.TryGetWeakGCHandleTarget<CallbackState>(out var target1));
+            Assert.Same(state, target1);
+            Assert.True(weakRo.TryGetWeakGCHandleTarget<CallbackState>(out var target2));
+            Assert.Same(state, target2);
+            Assert.Equal(liveWeak, weakMut.ToWeakGCHandle<CallbackState>());
+            Assert.Equal(liveWeak, weakRo.ToWeakGCHandle<CallbackState>());
+        }
+
+        using (var deadWeak = CreateCollectibleWeakHandle(out var deadMut, out var deadRo))
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            Assert.False(deadMut.TryGetWeakGCHandleTarget<CallbackState>(out var collected1));
+            Assert.Null(collected1);
+            Assert.False(deadRo.TryGetWeakGCHandleTarget<CallbackState>(out var collected2));
+            Assert.Null(collected2);
+        }
+
+        GC.KeepAlive(state);
+
+        // 3. PinnedGCHandle<T[]> -> Ptr<T> / ReadOnlyPtr<T>
+        var array = new[] { 10, 20, 30, 40 };
+        using (var pinArray = new PinnedGCHandle<int[]>(array))
+        {
+            Ptr<int> pArr = Ptr.FromPinnedArray(pinArray);
+            ReadOnlyPtr<int> roArr = ReadOnlyPtr.FromPinnedArray(pinArray);
+
+            Assert.Equal(Ptr<int>.FromPinnedArray(pinArray), pArr);
+            Assert.Equal(ReadOnlyPtr<int>.FromPinnedArray(pinArray), roArr);
+            Assert.True(pArr == roArr);
+            Assert.Equal(30, roArr[2]);
+
+            pArr[2] = 777;
+            Assert.Equal(777, array[2]);
+            Assert.Equal(777, roArr[2]);
+        }
+
+        using (var pinNullArray = new PinnedGCHandle<int[]>(null!))
+        {
+            Assert.True(Ptr.FromPinnedArray(pinNullArray).IsNull);
+            Assert.True(ReadOnlyPtr.FromPinnedArray(pinNullArray).IsNull);
+        }
+
+        // 4. PinnedGCHandle<string> -> ReadOnlyPtr<char>
+        const string text = "SharpFFI_Pinned";
+        using (var pinStr = new PinnedGCHandle<string>(text))
+        {
+            ReadOnlyPtr<char> pChars = ReadOnlyPtr.FromPinnedString(pinStr);
+            Assert.False(pChars.IsNull);
+            Assert.True(pChars.AsNullTerminatedSpan().SequenceEqual(text));
+        }
+
+        using (var pinNullStr = new PinnedGCHandle<string>(null!))
+        {
+            Assert.True(ReadOnlyPtr.FromPinnedString(pinNullStr).IsNull);
+        }
+
+        // 5. PinnedGCHandle<object> (boxed unmanaged struct) & sequential blittable class -> FromPinnedObjectData
+        object boxedVec = new Vec3 { X = 1.5f, Y = 2.5f, Z = 3.5f };
+        using (var pinBox = new PinnedGCHandle<object>(boxedVec))
+        {
+            Ptr<Vec3> pVec = Ptr<Vec3>.FromPinnedObjectData(pinBox);
+            ReadOnlyPtr<Vec3> roVec = ReadOnlyPtr<Vec3>.FromPinnedObjectData(pinBox);
+            Ptr untypedBox = Ptr.FromPinnedObjectData(pinBox);
+            ReadOnlyPtr roUntypedBox = ReadOnlyPtr.FromPinnedObjectData(pinBox);
+
+            Assert.True(pVec == roVec);
+            Assert.True(untypedBox == roUntypedBox);
+            Assert.Equal(1.5f, roVec.AsRef().X);
+            Assert.Equal(3.5f, roUntypedBox.AsRef<Vec3>().Z);
+
+            pVec.AsRef().Y = 99.5f;
+            Assert.Equal(99.5f, ((Vec3)boxedVec).Y);
+            Assert.Equal(99.5f, untypedBox.AsRef<Vec3>().Y);
+        }
+
+        var payload = new BlittablePayload { Id = 7, Weight = 12.25f };
+        using (var pinClass = new PinnedGCHandle<BlittablePayload>(payload))
+        {
+            Ptr pPayload = Ptr.FromPinnedObjectData(pinClass);
+            Assert.Equal(7, pPayload.AsRef<int>());
+            pPayload.AddByteOffset(sizeof(int)).AsRef<float>() = 64.5f;
+            Assert.Equal(64.5f, payload.Weight);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakGCHandle<CallbackState> CreateCollectibleWeakHandle(out Ptr mutPtr, out ReadOnlyPtr roPtr)
+    {
+        var ephemeral = new CallbackState { Counter = 99 };
+        var handle = new WeakGCHandle<CallbackState>(ephemeral);
+        mutPtr = Ptr.FromGCHandle(handle);
+        roPtr = ReadOnlyPtr.FromGCHandle(handle);
+        return handle;
     }
 }

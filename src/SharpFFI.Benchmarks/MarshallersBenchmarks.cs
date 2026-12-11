@@ -177,10 +177,10 @@ public unsafe class MarshallersBenchmarks
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static byte ConsumeUtf8(ReadOnlyPtr<byte> ptr) => *ptr.Pointer;
+    private static byte ConsumeUtf8(ReadOnlyPtr<byte> ptr) => *ptr.Value;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static char ConsumeUtf16(ReadOnlyPtr<char> ptr) => *ptr.Pointer;
+    private static char ConsumeUtf16(ReadOnlyPtr<char> ptr) => *ptr.Value;
 
     // 1. SharpFFI Utf8StringMarshaller pinning fast-path (zero-copy, zero-alloc, O(1))
     [Benchmark]

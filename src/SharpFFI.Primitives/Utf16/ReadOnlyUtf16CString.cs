@@ -78,7 +78,7 @@ public readonly unsafe struct ReadOnlyUtf16CString :
     public bool IsEmpty
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => Pointer.IsNull || *Pointer.Pointer == '\0';
+        get => Pointer.IsNull || *Pointer.Value == '\0';
     }
 
     /// <summary>
@@ -95,7 +95,7 @@ public readonly unsafe struct ReadOnlyUtf16CString :
     /// Returns a read-only character span over the string up to the null terminator, or an empty span if <see cref="IsNull"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlySpan<char> AsReadOnlySpan() => MemoryMarshal.CreateReadOnlySpanFromNullTerminated(Pointer.Pointer);
+    public ReadOnlySpan<char> AsReadOnlySpan() => MemoryMarshal.CreateReadOnlySpanFromNullTerminated(Pointer.Value);
 
     /// <summary>
     /// Creates a <see cref="ReadOnlyUtf16StringView"/> over the string up to the null terminator.
@@ -132,8 +132,8 @@ public readonly unsafe struct ReadOnlyUtf16CString :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Equals(ReadOnlyUtf16CString other)
     {
-        var p0 = Pointer.Pointer;
-        var p1 = other.Pointer.Pointer;
+        var p0 = Pointer.Value;
+        var p1 = other.Pointer.Value;
         if (p0 == p1)
             return true;
         if (p0 is null || p1 is null)
@@ -164,8 +164,8 @@ public readonly unsafe struct ReadOnlyUtf16CString :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int CompareTo(ReadOnlyUtf16CString other)
     {
-        var p0 = Pointer.Pointer;
-        var p1 = other.Pointer.Pointer;
+        var p0 = Pointer.Value;
+        var p1 = other.Pointer.Value;
         if (p0 == p1)
             return 0;
         if (p0 is null)

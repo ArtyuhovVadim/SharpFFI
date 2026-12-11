@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -22,21 +23,67 @@ internal static unsafe class PtrHelper
         {
             var p = (uint*)pointer;
             while (p[count] != 0)
+            {
                 count++;
+            }
         }
         else if (sizeof(T) == sizeof(ulong))
         {
             var p = (ulong*)pointer;
             while (p[count] != 0)
+            {
                 count++;
+            }
         }
         else
         {
             while (!IsZero(pointer + count))
+            {
                 count++;
+            }
         }
 
-        return checked((int)count);
+        if (count > int.MaxValue)
+            ThrowNullTerminatedSpanTooLong();
+
+        return (int)count;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static string Format(nuint address, string? format, IFormatProvider? formatProvider) => string.IsNullOrEmpty(format) ? $"0x{address:X}" : address.ToString(format, formatProvider);
+
+    public static bool TryFormat(nuint address, Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+    {
+        if (!format.IsEmpty)
+            return address.TryFormat(destination, out charsWritten, format, provider);
+
+        if (destination.Length >= 3 && address.TryFormat(destination[2..], out var hexChars, "X", provider))
+        {
+            destination[0] = '0';
+            destination[1] = 'x';
+            charsWritten = hexChars + 2;
+            return true;
+        }
+
+        charsWritten = 0;
+        return false;
+    }
+
+    public static bool TryFormat(nuint address, Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+    {
+        if (!format.IsEmpty)
+            return address.TryFormat(utf8Destination, out bytesWritten, format, provider);
+
+        if (utf8Destination.Length >= 3 && address.TryFormat(utf8Destination[2..], out var hexBytes, "X", provider))
+        {
+            utf8Destination[0] = (byte)'0';
+            utf8Destination[1] = (byte)'x';
+            bytesWritten = hexBytes + 2;
+            return true;
+        }
+
+        bytesWritten = 0;
+        return false;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -47,4 +94,7 @@ internal static unsafe class PtrHelper
 
         return !new ReadOnlySpan<byte>(element, sizeof(T)).ContainsAnyExcept((byte)0);
     }
+
+    [DoesNotReturn]
+    private static void ThrowNullTerminatedSpanTooLong() => throw new ArgumentException("The null-terminated sequence exceeds Int32.MaxValue elements.");
 }

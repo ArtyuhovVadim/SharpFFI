@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -60,7 +61,7 @@ public readonly unsafe struct Ptr<T> :
     /// <param name="address">The native memory address.</param>
     /// <returns>A <see cref="Ptr{T}"/> pointing to <paramref name="address"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Ptr<T> FromPointer(nint address) => new((T*)address);
+    public static Ptr<T> FromPointer(nint address) => new(unchecked((T*)address));
 
     /// <summary>
     /// Creates a <see cref="Ptr{T}"/> from an unsigned native integer address.
@@ -69,6 +70,25 @@ public readonly unsafe struct Ptr<T> :
     /// <returns>A <see cref="Ptr{T}"/> pointing to <paramref name="address"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Ptr<T> FromPointer(nuint address) => new((T*)address);
+
+    /// <summary>
+    /// Creates a <see cref="Ptr{T}"/> pointing to the first element of a pinned array handle (or <see cref="Null"/> if the handle target is <see langword="null"/>).
+    /// </summary>
+    /// <param name="handle">An allocated <see cref="PinnedGCHandle{T}"/> pinning a <typeparamref name="T"/> array. The handle must remain alive for as long as the returned pointer is used.</param>
+    /// <returns>A <see cref="Ptr{T}"/> to element <c>0</c> of the pinned array.</returns>
+    /// <exception cref="NullReferenceException"><paramref name="handle"/> is not initialized or is already disposed.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Ptr<T> FromPinnedArray(PinnedGCHandle<T[]> handle) => new(GCHandleExtensions.GetAddressOfArrayData(handle));
+
+    /// <summary>
+    /// Creates a <see cref="Ptr{T}"/> reinterpreting the raw object payload of a pinned object handle (such as a boxed <typeparamref name="T"/> struct or sequential blittable class).
+    /// </summary>
+    /// <typeparam name="TObject">The pinned reference type.</typeparam>
+    /// <param name="handle">An allocated <see cref="PinnedGCHandle{T}"/> pinning the target object. The handle must remain alive for as long as the returned pointer is used.</param>
+    /// <returns>A <see cref="Ptr{T}"/> pointing to the first instance field of the pinned object (or <see cref="Null"/> if the handle target is <see langword="null"/>).</returns>
+    /// <exception cref="NullReferenceException"><paramref name="handle"/> is not initialized or is already disposed.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Ptr<T> FromPinnedObjectData<TObject>(PinnedGCHandle<TObject> handle) where TObject : class => new((T*)handle.GetAddressOfObjectData());
 
     /// <summary>
     /// Initializes a new <see cref="Ptr{T}"/> wrapping the specified raw value.
@@ -127,6 +147,24 @@ public readonly unsafe struct Ptr<T> :
             return ref Value[index];
         }
     }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public override bool Equals(object? obj)
+    {
+        return (obj is Ptr<T> other && Value == other.Value) ||
+               (obj is ReadOnlyPtr<T> roOther && Value == roOther.Value);
+    }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public override int GetHashCode() => ((nuint)Value).GetHashCode();
+
+    /// <summary>
+    /// Formats the pointer address as an uppercase hexadecimal string prefixed with <c>0x</c> (e.g., <c>0x7FF81234</c>, or <c>0x0</c> for <see cref="Null"/>).
+    /// </summary>
+    /// <returns>The hexadecimal string representation of the address.</returns>
+    public override string ToString() => $"0x{(nuint)Value:X}";
 
     /// <summary>
     /// Dereferences the pointer and returns a mutable reference to the value at <see cref="Value"/>.
@@ -190,7 +228,7 @@ public readonly unsafe struct Ptr<T> :
     /// Scans from <see cref="Value"/> up to the first zero-initialized (<see langword="default"/>) sentinel element and returns a mutable <see cref="Span{T}"/> over the preceding elements (or <see cref="Span{T}.Empty"/> if <see cref="IsNull"/>).
     /// </summary>
     /// <returns>A mutable <see cref="Span{T}"/> excluding the terminating zero element.</returns>
-    /// <exception cref="OverflowException">The number of elements before the terminator exceeds <see cref="int.MaxValue"/>.</exception>
+    /// <exception cref="ArgumentException">The number of elements before the terminator exceeds <see cref="int.MaxValue"/>.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Span<T> AsNullTerminatedSpan() => new(Value, PtrHelper.GetNullTerminatedLength(Value));
 
@@ -240,17 +278,7 @@ public readonly unsafe struct Ptr<T> :
     /// <param name="other">The read-only pointer to compare with this instance.</param>
     /// <returns><see langword="true"/> if both pointers hold the same address; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(ReadOnlyPtr<T> other) => Value == other.Pointer;
-
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override bool Equals(object? obj) =>
-        (obj is Ptr<T> other && Value == other.Value) ||
-        (obj is ReadOnlyPtr<T> roOther && Value == roOther.Pointer);
-
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override int GetHashCode() => ((nuint)Value).GetHashCode();
+    public bool Equals(ReadOnlyPtr<T> other) => Value == other.Value;
 
     /// <summary>
     /// Compares the unsigned memory address of this pointer with <paramref name="other"/>.
@@ -266,23 +294,20 @@ public readonly unsafe struct Ptr<T> :
     /// <param name="other">The read-only pointer to compare with this instance.</param>
     /// <returns>A signed integer indicating the relative order of the memory addresses.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int CompareTo(ReadOnlyPtr<T> other) => (Value > other.Pointer ? 1 : 0) - (Value < other.Pointer ? 1 : 0);
+    public int CompareTo(ReadOnlyPtr<T> other) => (Value > other.Value ? 1 : 0) - (Value < other.Value ? 1 : 0);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int CompareTo(object? obj) => obj switch
+    public int CompareTo(object? obj)
     {
-        null => 1,
-        Ptr<T> other => CompareTo(other),
-        ReadOnlyPtr<T> roOther => CompareTo(roOther),
-        _ => throw new ArgumentException($"Object must be of type {nameof(Ptr<>)} or {nameof(ReadOnlyPtr<>)}", nameof(obj))
-    };
-
-    /// <summary>
-    /// Formats the pointer address as an uppercase hexadecimal string prefixed with <c>0x</c> (e.g., <c>0x7FF81234</c>, or <c>0x0</c> for <see cref="Null"/>).
-    /// </summary>
-    /// <returns>The hexadecimal string representation of the address.</returns>
-    public override string ToString() => $"0x{(nuint)Value:X}";
+        return obj switch
+        {
+            null => 1,
+            Ptr<T> other => CompareTo(other),
+            ReadOnlyPtr<T> roOther => CompareTo(roOther),
+            _ => throw new ArgumentException($"Object must be of type {nameof(Ptr<>)} or {nameof(ReadOnlyPtr<>)}", nameof(obj))
+        };
+    }
 
     /// <summary>
     /// Formats the pointer address using the specified format string (or <c>0x{Address:X}</c> when <paramref name="format"/> is empty).
@@ -290,8 +315,8 @@ public readonly unsafe struct Ptr<T> :
     /// <param name="format">A standard or custom numeric format string forwarded to <see cref="nuint.ToString(string?, IFormatProvider?)"/>, or <see langword="null"/>/empty for default <c>0x...</c> formatting.</param>
     /// <param name="formatProvider">An optional format provider.</param>
     /// <returns>The formatted address string.</returns>
-    public string ToString(string? format, IFormatProvider? formatProvider = null) =>
-        string.IsNullOrEmpty(format) ? $"0x{(nuint)Value:X}" : ((nuint)Value).ToString(format, formatProvider);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public string ToString(string? format, IFormatProvider? formatProvider = null) => PtrHelper.Format((nuint)Value, format, formatProvider);
 
     /// <summary>
     /// Attempts to format the pointer address into the destination UTF-16 character span without heap allocations.
@@ -301,22 +326,8 @@ public readonly unsafe struct Ptr<T> :
     /// <param name="format">An optional numeric format specifier, or empty for default <c>0x...</c> formatting.</param>
     /// <param name="provider">An optional format provider.</param>
     /// <returns><see langword="true"/> if formatting succeeded; otherwise, <see langword="false"/>.</returns>
-    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
-    {
-        if (!format.IsEmpty)
-            return ((nuint)Value).TryFormat(destination, out charsWritten, format, provider);
-
-        if (destination.Length >= 3 && ((nuint)Value).TryFormat(destination[2..], out var hexChars, "X", provider))
-        {
-            destination[0] = '0';
-            destination[1] = 'x';
-            charsWritten = hexChars + 2;
-            return true;
-        }
-
-        charsWritten = 0;
-        return false;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null) => PtrHelper.TryFormat((nuint)Value, destination, out charsWritten, format, provider);
 
     /// <summary>
     /// Attempts to format the pointer address directly into the destination UTF-8 byte span without heap allocations.
@@ -326,22 +337,8 @@ public readonly unsafe struct Ptr<T> :
     /// <param name="format">An optional numeric format specifier, or empty for default <c>0x...</c> formatting.</param>
     /// <param name="provider">An optional format provider.</param>
     /// <returns><see langword="true"/> if formatting succeeded; otherwise, <see langword="false"/>.</returns>
-    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
-    {
-        if (!format.IsEmpty)
-            return ((nuint)Value).TryFormat(utf8Destination, out bytesWritten, format, provider);
-
-        if (utf8Destination.Length >= 3 && ((nuint)Value).TryFormat(utf8Destination[2..], out var hexBytes, "X", provider))
-        {
-            utf8Destination[0] = (byte)'0';
-            utf8Destination[1] = (byte)'x';
-            bytesWritten = hexBytes + 2;
-            return true;
-        }
-
-        bytesWritten = 0;
-        return false;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null) => PtrHelper.TryFormat((nuint)Value, utf8Destination, out bytesWritten, format, provider);
 
     /// <summary>
     /// Returns <see langword="true"/> if <paramref name="value"/> is <see cref="Null"/>.
@@ -349,6 +346,18 @@ public readonly unsafe struct Ptr<T> :
     /// <param name="value">The pointer to check.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator !(Ptr<T> value) => value.Value is null;
+
+    /// <summary>
+    /// Advances the pointer by one <typeparamref name="T"/> element.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Ptr<T> operator ++(Ptr<T> pointer) => new(pointer.Value + 1);
+
+    /// <summary>
+    /// Moves the pointer backward by one <typeparamref name="T"/> element.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Ptr<T> operator --(Ptr<T> pointer) => new(pointer.Value - 1);
 
     /// <summary>
     /// Returns <see langword="true"/> if <paramref name="value"/> is non-null.
@@ -363,18 +372,6 @@ public readonly unsafe struct Ptr<T> :
     /// <param name="value">The pointer to check.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator false(Ptr<T> value) => value.Value is null;
-
-    /// <summary>
-    /// Advances the pointer by one <typeparamref name="T"/> element.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Ptr<T> operator ++(Ptr<T> pointer) => new(pointer.Value + 1);
-
-    /// <summary>
-    /// Moves the pointer backward by one <typeparamref name="T"/> element.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Ptr<T> operator --(Ptr<T> pointer) => new(pointer.Value - 1);
 
     /// <summary>
     /// Advances the pointer by the specified 32-bit element offset.
@@ -440,7 +437,19 @@ public readonly unsafe struct Ptr<T> :
     /// Computes the signed element distance (<c>ptrdiff_t</c>) between a <see cref="Ptr{T}"/> and a <see cref="ReadOnlyPtr{T}"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static nint operator -(Ptr<T> left, ReadOnlyPtr<T> right) => (nint)(left.Value - right.Pointer);
+    public static nint operator -(Ptr<T> left, ReadOnlyPtr<T> right) => (nint)(left.Value - right.Value);
+
+    /// <summary>
+    /// Computes the signed element distance (<c>ptrdiff_t</c>) between a <see cref="Ptr{T}"/> and a raw <c>T*</c> pointer.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static nint operator -(Ptr<T> left, T* right) => (nint)(left.Value - right);
+
+    /// <summary>
+    /// Computes the signed element distance (<c>ptrdiff_t</c>) between a raw <c>T*</c> pointer and a <see cref="Ptr{T}"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static nint operator -(T* left, Ptr<T> right) => (nint)(left - right.Value);
 
     /// <summary>
     /// Determines whether two <see cref="Ptr{T}"/> instances hold the same memory address.
@@ -458,13 +467,13 @@ public readonly unsafe struct Ptr<T> :
     /// Determines whether a <see cref="Ptr{T}"/> and a <see cref="ReadOnlyPtr{T}"/> hold the same memory address.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator ==(Ptr<T> left, ReadOnlyPtr<T> right) => left.Value == right.Pointer;
+    public static bool operator ==(Ptr<T> left, ReadOnlyPtr<T> right) => left.Value == right.Value;
 
     /// <summary>
     /// Determines whether a <see cref="Ptr{T}"/> and a <see cref="ReadOnlyPtr{T}"/> hold different memory addresses.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator !=(Ptr<T> left, ReadOnlyPtr<T> right) => left.Value != right.Pointer;
+    public static bool operator !=(Ptr<T> left, ReadOnlyPtr<T> right) => left.Value != right.Value;
 
     /// <summary>
     /// Determines whether a <see cref="Ptr{T}"/> and a raw <c>T*</c> pointer hold the same memory address.
@@ -493,32 +502,24 @@ public readonly unsafe struct Ptr<T> :
     /// <summary>
     /// Determines whether the unsigned address of <paramref name="left"/> is less than <paramref name="right"/>.
     /// </summary>
-    /// <param name="left">The first pointer to compare.</param>
-    /// <param name="right">The second pointer to compare.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator <(Ptr<T> left, Ptr<T> right) => left.Value < right.Value;
 
     /// <summary>
     /// Determines whether the unsigned address of <paramref name="left"/> is greater than <paramref name="right"/>.
     /// </summary>
-    /// <param name="left">The first pointer to compare.</param>
-    /// <param name="right">The second pointer to compare.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator >(Ptr<T> left, Ptr<T> right) => left.Value > right.Value;
 
     /// <summary>
     /// Determines whether the unsigned address of <paramref name="left"/> is less than or equal to <paramref name="right"/>.
     /// </summary>
-    /// <param name="left">The first pointer to compare.</param>
-    /// <param name="right">The second pointer to compare.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator <=(Ptr<T> left, Ptr<T> right) => left.Value <= right.Value;
 
     /// <summary>
     /// Determines whether the unsigned address of <paramref name="left"/> is greater than or equal to <paramref name="right"/>.
     /// </summary>
-    /// <param name="left">The first pointer to compare.</param>
-    /// <param name="right">The second pointer to compare.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator >=(Ptr<T> left, Ptr<T> right) => left.Value >= right.Value;
 
@@ -526,25 +527,73 @@ public readonly unsafe struct Ptr<T> :
     /// Determines whether the unsigned address of <paramref name="left"/> is less than <paramref name="right"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator <(Ptr<T> left, ReadOnlyPtr<T> right) => left.Value < right.Pointer;
+    public static bool operator <(Ptr<T> left, ReadOnlyPtr<T> right) => left.Value < right.Value;
 
     /// <summary>
     /// Determines whether the unsigned address of <paramref name="left"/> is greater than <paramref name="right"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator >(Ptr<T> left, ReadOnlyPtr<T> right) => left.Value > right.Pointer;
+    public static bool operator >(Ptr<T> left, ReadOnlyPtr<T> right) => left.Value > right.Value;
 
     /// <summary>
     /// Determines whether the unsigned address of <paramref name="left"/> is less than or equal to <paramref name="right"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator <=(Ptr<T> left, ReadOnlyPtr<T> right) => left.Value <= right.Pointer;
+    public static bool operator <=(Ptr<T> left, ReadOnlyPtr<T> right) => left.Value <= right.Value;
 
     /// <summary>
     /// Determines whether the unsigned address of <paramref name="left"/> is greater than or equal to <paramref name="right"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator >=(Ptr<T> left, ReadOnlyPtr<T> right) => left.Value >= right.Pointer;
+    public static bool operator >=(Ptr<T> left, ReadOnlyPtr<T> right) => left.Value >= right.Value;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is less than <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <(Ptr<T> left, T* right) => left.Value < right;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is greater than <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >(Ptr<T> left, T* right) => left.Value > right;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is less than or equal to <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <=(Ptr<T> left, T* right) => left.Value <= right;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is greater than or equal to <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >=(Ptr<T> left, T* right) => left.Value >= right;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is less than <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <(T* left, Ptr<T> right) => left < right.Value;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is greater than <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >(T* left, Ptr<T> right) => left > right.Value;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is less than or equal to <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <=(T* left, Ptr<T> right) => left <= right.Value;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is greater than or equal to <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >=(T* left, Ptr<T> right) => left >= right.Value;
 
     /// <summary>
     /// Implicitly widens a mutable <see cref="Ptr{T}"/> to an untyped <see cref="Ptr"/> (<c>T*</c> to <c>void*</c>).
@@ -593,6 +642,18 @@ public readonly unsafe struct Ptr<T> :
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static explicit operator nuint(Ptr<T> pointer) => (nuint)pointer.Value;
+
+    /// <summary>
+    /// Explicitly converts a signed native integer address to a <see cref="Ptr{T}"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static explicit operator Ptr<T>(nint address) => FromPointer(address);
+
+    /// <summary>
+    /// Explicitly converts an unsigned native integer address to a <see cref="Ptr{T}"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static explicit operator Ptr<T>(nuint address) => FromPointer(address);
 }
 
 /// <summary>
@@ -650,6 +711,34 @@ public readonly unsafe struct Ptr :
     public static Ptr FromPointer(nuint address) => new((void*)address);
 
     /// <summary>
+    /// Creates an opaque <see cref="Ptr"/> (<c>void* user_data</c>) representing an allocated <see cref="GCHandle{T}"/> slot.
+    /// </summary>
+    /// <typeparam name="T">The tracked managed reference type.</typeparam>
+    /// <param name="handle">The <see cref="GCHandle{T}"/> to convert. The caller remains responsible for disposing <paramref name="handle"/>.</param>
+    /// <returns>An opaque <see cref="Ptr"/> that can be passed to native code and recovered via <see cref="ToGCHandle{T}"/> or <see cref="GetGCHandleTarget{T}"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Ptr FromGCHandle<T>(GCHandle<T> handle) where T : class => FromPointer(GCHandle<T>.ToIntPtr(handle));
+
+    /// <summary>
+    /// Creates an opaque <see cref="Ptr"/> (<c>void* user_data</c>) representing an allocated <see cref="WeakGCHandle{T}"/> slot.
+    /// </summary>
+    /// <typeparam name="T">The weakly tracked managed reference type.</typeparam>
+    /// <param name="handle">The <see cref="WeakGCHandle{T}"/> to convert. The caller remains responsible for disposing <paramref name="handle"/>.</param>
+    /// <returns>An opaque <see cref="Ptr"/> that can be passed to native code and recovered via <see cref="ToWeakGCHandle{T}"/> or <see cref="TryGetWeakGCHandleTarget{T}"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Ptr FromGCHandle<T>(WeakGCHandle<T> handle) where T : class => FromPointer(WeakGCHandle<T>.ToIntPtr(handle));
+
+    /// <summary>
+    /// Creates a <see cref="Ptr"/> pointing directly to the raw object payload of a pinned object handle (such as a boxed <see langword="unmanaged"/> struct or sequential blittable class).
+    /// </summary>
+    /// <typeparam name="T">The pinned reference type.</typeparam>
+    /// <param name="handle">An allocated <see cref="PinnedGCHandle{T}"/> pinning the target object. The handle must remain alive for as long as the returned pointer is used.</param>
+    /// <returns>A <see cref="Ptr"/> to the first instance field of the pinned object (or <see cref="Null"/> if the handle target is <see langword="null"/>).</returns>
+    /// <exception cref="NullReferenceException"><paramref name="handle"/> is not initialized or is already disposed.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Ptr FromPinnedObjectData<T>(PinnedGCHandle<T> handle) where T : class => new(handle.GetAddressOfObjectData());
+
+    /// <summary>
     /// Initializes a new <see cref="Ptr"/> wrapping the specified raw untyped pointer.
     /// </summary>
     /// <param name="value">The raw untyped pointer to wrap.</param>
@@ -674,11 +763,23 @@ public readonly unsafe struct Ptr :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Ptr<T> FromPointer<T>(T* pointer) where T : unmanaged => new(pointer);
 
+    /// <summary>
+    /// Creates a <see cref="Ptr{T}"/> pointing to the first element of a pinned array handle (or <see cref="Ptr{T}.Null"/> if the handle target is <see langword="null"/>).
+    /// </summary>
+    /// <typeparam name="T">The unmanaged array element type.</typeparam>
+    /// <param name="handle">An allocated <see cref="PinnedGCHandle{T}"/> pinning a <typeparamref name="T"/> array. The handle must remain alive for as long as the returned pointer is used.</param>
+    /// <returns>A <see cref="Ptr{T}"/> to element <c>0</c> of the pinned array.</returns>
+    /// <exception cref="NullReferenceException"><paramref name="handle"/> is not initialized or is already disposed.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Ptr<T> FromPinnedArray<T>(PinnedGCHandle<T[]> handle) where T : unmanaged => Ptr<T>.FromPinnedArray(handle);
+
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override bool Equals(object? obj) =>
-        (obj is Ptr other && Value == other.Value) ||
-        (obj is ReadOnlyPtr roOther && Value == roOther.Pointer);
+    public override bool Equals(object? obj)
+    {
+        return (obj is Ptr other && Value == other.Value) ||
+               (obj is ReadOnlyPtr roOther && Value == roOther.Value);
+    }
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -689,6 +790,18 @@ public readonly unsafe struct Ptr :
     /// </summary>
     /// <returns>The hexadecimal string representation of the address.</returns>
     public override string ToString() => $"0x{(nuint)Value:X}";
+
+    /// <summary>
+    /// Dereferences this untyped pointer as <typeparamref name="T"/> and returns a mutable reference to the value at <see cref="Value"/>.
+    /// </summary>
+    /// <typeparam name="T">The target unmanaged value type.</typeparam>
+    /// <returns>A mutable reference to <c>*(T*)Value</c>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref T AsRef<T>() where T : unmanaged
+    {
+        Debug.Assert(Value is not null);
+        return ref *(T*)Value;
+    }
 
     /// <summary>
     /// Reinterprets this untyped pointer as a mutable <see cref="Ptr{T}"/> to an unmanaged type.
@@ -722,6 +835,39 @@ public readonly unsafe struct Ptr :
     public ReadOnlyPtr AsReadOnly() => new(Value);
 
     /// <summary>
+    /// Reconstructs the <see cref="GCHandle{T}"/> previously converted via <see cref="FromGCHandle{T}(GCHandle{T})"/>.
+    /// </summary>
+    /// <typeparam name="T">The tracked managed reference type.</typeparam>
+    /// <returns>The reconstructed <see cref="GCHandle{T}"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public GCHandle<T> ToGCHandle<T>() where T : class => GCHandle<T>.FromIntPtr(unchecked((nint)Value));
+
+    /// <summary>
+    /// Retrieves the target object from an opaque <see cref="GCHandle{T}"/> pointer previously created via <see cref="FromGCHandle{T}(GCHandle{T})"/>.
+    /// </summary>
+    /// <typeparam name="T">The tracked managed reference type.</typeparam>
+    /// <returns>The managed target object stored in the <see cref="GCHandle{T}"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public T GetGCHandleTarget<T>() where T : class => GCHandle<T>.FromIntPtr(unchecked((nint)Value)).Target;
+
+    /// <summary>
+    /// Reconstructs the <see cref="WeakGCHandle{T}"/> previously converted via <see cref="FromGCHandle{T}(WeakGCHandle{T})"/>.
+    /// </summary>
+    /// <typeparam name="T">The weakly tracked managed reference type.</typeparam>
+    /// <returns>The reconstructed <see cref="WeakGCHandle{T}"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public WeakGCHandle<T> ToWeakGCHandle<T>() where T : class => WeakGCHandle<T>.FromIntPtr(unchecked((nint)Value));
+
+    /// <summary>
+    /// Attempts to retrieve the live target object from an opaque <see cref="WeakGCHandle{T}"/> pointer previously created via <see cref="FromGCHandle{T}(WeakGCHandle{T})"/>.
+    /// </summary>
+    /// <typeparam name="T">The weakly tracked managed reference type.</typeparam>
+    /// <param name="target">When this method returns <see langword="true"/>, contains the live target object; otherwise, <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> if the target object has not been garbage-collected; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryGetWeakGCHandleTarget<T>([NotNullWhen(true)] out T? target) where T : class => WeakGCHandle<T>.FromIntPtr(unchecked((nint)Value)).TryGetTarget(out target);
+
+    /// <summary>
     /// Determines whether this pointer and <paramref name="other"/> refer to the same memory address.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -731,75 +877,50 @@ public readonly unsafe struct Ptr :
     /// Determines whether this pointer and <paramref name="other"/> refer to the same memory address.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(ReadOnlyPtr other) => Value == other.Pointer;
+    public bool Equals(ReadOnlyPtr other) => Value == other.Value;
 
     /// <summary>
     /// Compares the unsigned memory address of this pointer with <paramref name="other"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int CompareTo(Ptr other) => ((nuint)Value).CompareTo((nuint)other.Value);
+    public int CompareTo(Ptr other) => (Value > other.Value ? 1 : 0) - (Value < other.Value ? 1 : 0);
 
     /// <summary>
     /// Compares the unsigned memory address of this pointer with <paramref name="other"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int CompareTo(ReadOnlyPtr other) => ((nuint)Value).CompareTo((nuint)other.Pointer);
+    public int CompareTo(ReadOnlyPtr other) => (Value > other.Value ? 1 : 0) - (Value < other.Value ? 1 : 0);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int CompareTo(object? obj) => obj switch
+    public int CompareTo(object? obj)
     {
-        null => 1,
-        Ptr other => CompareTo(other),
-        ReadOnlyPtr roOther => CompareTo(roOther),
-        _ => throw new ArgumentException($"Object must be of type {nameof(Ptr)} or {nameof(ReadOnlyPtr)}", nameof(obj))
-    };
+        return obj switch
+        {
+            null => 1,
+            Ptr other => CompareTo(other),
+            ReadOnlyPtr roOther => CompareTo(roOther),
+            _ => throw new ArgumentException($"Object must be of type {nameof(Ptr)} or {nameof(ReadOnlyPtr)}", nameof(obj))
+        };
+    }
 
     /// <summary>
     /// Formats the pointer address using the specified format string (or <c>0x{Address:X}</c> when <paramref name="format"/> is empty).
     /// </summary>
-    public string ToString(string? format, IFormatProvider? formatProvider = null) =>
-        string.IsNullOrEmpty(format) ? $"0x{(nuint)Value:X}" : ((nuint)Value).ToString(format, formatProvider);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public string ToString(string? format, IFormatProvider? formatProvider = null) => PtrHelper.Format((nuint)Value, format, formatProvider);
 
     /// <summary>
     /// Attempts to format the pointer address into the destination UTF-16 character span without heap allocations.
     /// </summary>
-    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
-    {
-        if (!format.IsEmpty)
-            return ((nuint)Value).TryFormat(destination, out charsWritten, format, provider);
-
-        if (destination.Length >= 3 && ((nuint)Value).TryFormat(destination[2..], out var hexChars, "X", provider))
-        {
-            destination[0] = '0';
-            destination[1] = 'x';
-            charsWritten = hexChars + 2;
-            return true;
-        }
-
-        charsWritten = 0;
-        return false;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null) => PtrHelper.TryFormat((nuint)Value, destination, out charsWritten, format, provider);
 
     /// <summary>
     /// Attempts to format the pointer address directly into the destination UTF-8 byte span without heap allocations.
     /// </summary>
-    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
-    {
-        if (!format.IsEmpty)
-            return ((nuint)Value).TryFormat(utf8Destination, out bytesWritten, format, provider);
-
-        if (utf8Destination.Length >= 3 && ((nuint)Value).TryFormat(utf8Destination[2..], out var hexBytes, "X", provider))
-        {
-            utf8Destination[0] = (byte)'0';
-            utf8Destination[1] = (byte)'x';
-            bytesWritten = hexBytes + 2;
-            return true;
-        }
-
-        bytesWritten = 0;
-        return false;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null) => PtrHelper.TryFormat((nuint)Value, utf8Destination, out bytesWritten, format, provider);
 
     /// <summary>
     /// Returns <see langword="true"/> if <paramref name="value"/> is <see cref="Null"/>.
@@ -835,13 +956,13 @@ public readonly unsafe struct Ptr :
     /// Determines whether a <see cref="Ptr"/> and a <see cref="ReadOnlyPtr"/> hold the same memory address.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator ==(Ptr left, ReadOnlyPtr right) => left.Value == right.Pointer;
+    public static bool operator ==(Ptr left, ReadOnlyPtr right) => left.Value == right.Value;
 
     /// <summary>
     /// Determines whether a <see cref="Ptr"/> and a <see cref="ReadOnlyPtr"/> hold different memory addresses.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator !=(Ptr left, ReadOnlyPtr right) => left.Value != right.Pointer;
+    public static bool operator !=(Ptr left, ReadOnlyPtr right) => left.Value != right.Value;
 
     /// <summary>
     /// Determines whether a <see cref="Ptr"/> and a raw <c>void*</c> pointer hold the same memory address.
@@ -895,25 +1016,73 @@ public readonly unsafe struct Ptr :
     /// Determines whether the unsigned address of <paramref name="left"/> is less than <paramref name="right"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator <(Ptr left, ReadOnlyPtr right) => left.Value < right.Pointer;
+    public static bool operator <(Ptr left, ReadOnlyPtr right) => left.Value < right.Value;
 
     /// <summary>
     /// Determines whether the unsigned address of <paramref name="left"/> is greater than <paramref name="right"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator >(Ptr left, ReadOnlyPtr right) => left.Value > right.Pointer;
+    public static bool operator >(Ptr left, ReadOnlyPtr right) => left.Value > right.Value;
 
     /// <summary>
     /// Determines whether the unsigned address of <paramref name="left"/> is less than or equal to <paramref name="right"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator <=(Ptr left, ReadOnlyPtr right) => left.Value <= right.Pointer;
+    public static bool operator <=(Ptr left, ReadOnlyPtr right) => left.Value <= right.Value;
 
     /// <summary>
     /// Determines whether the unsigned address of <paramref name="left"/> is greater than or equal to <paramref name="right"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator >=(Ptr left, ReadOnlyPtr right) => left.Value >= right.Pointer;
+    public static bool operator >=(Ptr left, ReadOnlyPtr right) => left.Value >= right.Value;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is less than <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <(Ptr left, void* right) => left.Value < right;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is greater than <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >(Ptr left, void* right) => left.Value > right;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is less than or equal to <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <=(Ptr left, void* right) => left.Value <= right;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is greater than or equal to <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >=(Ptr left, void* right) => left.Value >= right;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is less than <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <(void* left, Ptr right) => left < right.Value;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is greater than <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >(void* left, Ptr right) => left > right.Value;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is less than or equal to <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator <=(void* left, Ptr right) => left <= right.Value;
+
+    /// <summary>
+    /// Determines whether the unsigned address of <paramref name="left"/> is greater than or equal to <paramref name="right"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator >=(void* left, Ptr right) => left >= right.Value;
 
     /// <summary>
     /// Implicitly widens a mutable <see cref="Ptr"/> to a <see cref="ReadOnlyPtr"/> (<c>void*</c> to <c>const void*</c>).

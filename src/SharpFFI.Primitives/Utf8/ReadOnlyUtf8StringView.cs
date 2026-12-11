@@ -80,7 +80,7 @@ public readonly unsafe ref struct ReadOnlyUtf8StringView :
     [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyUtf8StringView FromPointer(ReadOnlyPtr<byte> pointer) =>
-        new(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Pointer));
+        new(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pointer.Value));
 
     /// <summary>
     /// Creates a <see cref="ReadOnlyUtf8StringView"/> from a null-terminated untyped read-only pointer by scanning for the null terminator.
