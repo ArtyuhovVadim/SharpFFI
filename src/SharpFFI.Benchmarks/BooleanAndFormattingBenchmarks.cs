@@ -165,7 +165,7 @@ public unsafe class BooleanAndFormattingBenchmarks
 
     [Benchmark]
     public byte Bool8_NormalizedValue_Single()
-        => Unsafe.As<byte, Bool8>(ref _rawByteDirty).Value;
+        => (byte)Unsafe.As<byte, Bool8>(ref _rawByteDirty);
 
     [Benchmark]
     public int Bool8_NormalizedValue_HeterogeneousBatch64()
@@ -174,7 +174,7 @@ public unsafe class BooleanAndFormattingBenchmarks
         int sum = 0;
         for (int i = 0; i < src.Length; i++)
         {
-            sum += src[i].Value;
+            sum += (byte)src[i];
         }
 
         return sum;
@@ -187,7 +187,7 @@ public unsafe class BooleanAndFormattingBenchmarks
         uint sum = 0;
         for (int i = 0; i < src.Length; i++)
         {
-            sum += src[i].Value;
+            sum += (uint)src[i];
         }
 
         return sum;
@@ -223,23 +223,23 @@ public unsafe class BooleanAndFormattingBenchmarks
 
     [Benchmark]
     public byte Bool8_TryParse_Utf8_TrueClean()
-        => Bool8.TryParse((ReadOnlySpan<byte>)_utf8True, out var result) ? result.Value : (byte)255;
+        => Bool8.TryParse((ReadOnlySpan<byte>)_utf8True, out var result) ? (byte)result : (byte)255;
 
     [Benchmark]
     public byte Bool8_TryParse_Utf8_FalseClean()
-        => Bool8.TryParse((ReadOnlySpan<byte>)_utf8False, out var result) ? result.Value : (byte)255;
+        => Bool8.TryParse((ReadOnlySpan<byte>)_utf8False, out var result) ? (byte)result : (byte)255;
 
     [Benchmark]
     public byte Bool8_TryParse_Utf8_TrueNull5B()
-        => Bool8.TryParse((ReadOnlySpan<byte>)_utf8TrueNull5, out var result) ? result.Value : (byte)255;
+        => Bool8.TryParse((ReadOnlySpan<byte>)_utf8TrueNull5, out var result) ? (byte)result : (byte)255;
 
     [Benchmark]
     public byte Bool8_TryParse_Utf8_PaddedAndNull()
-        => Bool8.TryParse((ReadOnlySpan<byte>)_utf8PaddedNull, out var result) ? result.Value : (byte)255;
+        => Bool8.TryParse((ReadOnlySpan<byte>)_utf8PaddedNull, out var result) ? (byte)result : (byte)255;
 
     [Benchmark]
     public byte Bool8_TryParse_Utf8_UnicodeWhitespace()
-        => Bool8.TryParse((ReadOnlySpan<byte>)_utf8UnicodeWs, out var result) ? result.Value : (byte)255;
+        => Bool8.TryParse((ReadOnlySpan<byte>)_utf8UnicodeWs, out var result) ? (byte)result : (byte)255;
 
     [Benchmark]
     public int Bool8_TryParse_Utf8_HeterogeneousBatch64()
@@ -250,7 +250,7 @@ public unsafe class BooleanAndFormattingBenchmarks
         {
             if (Bool8.TryParse((ReadOnlySpan<byte>)batch[i], out var parsed))
             {
-                acc += parsed.Value + 1;
+                acc += (byte)parsed + 1;
             }
         }
 

@@ -31,12 +31,17 @@ internal static class BoolParseHelper
         if (length == FalseLength)
         {
             if (IsFalseExact(utf8Text))
+            {
                 return 0;
+            }
 
-            return (IsTrueExact(utf8Text) && IsAsciiWhiteSpaceOrNull(utf8Text[FalseLastByteIndex])) ||
-                   (IsAsciiWhiteSpaceOrNull(utf8Text[0]) && IsTrueExact(utf8Text[1..]))
-                ? 1
-                : -1;
+            if ((IsTrueExact(utf8Text) && IsAsciiWhiteSpaceOrNull(utf8Text[FalseLastByteIndex])) ||
+                (IsAsciiWhiteSpaceOrNull(utf8Text[0]) && IsTrueExact(utf8Text[1..])))
+            {
+                return 1;
+            }
+
+            return -1;
         }
 
         return length > FalseLength ? TryParseUtf8Slow(utf8Text) : -1;
@@ -76,10 +81,14 @@ internal static class BoolParseHelper
             }
 
             if (b < AsciiUpperBound)
+            {
                 break;
+            }
 
             if (Rune.DecodeFromUtf8(utf8Text[start..end], out var rune, out var consumed) != OperationStatus.Done || !Rune.IsWhiteSpace(rune))
+            {
                 break;
+            }
 
             start += consumed;
         }
@@ -94,10 +103,14 @@ internal static class BoolParseHelper
             }
 
             if (b < AsciiUpperBound)
+            {
                 break;
+            }
 
             if (Rune.DecodeLastFromUtf8(utf8Text[start..end], out var rune, out var consumed) != OperationStatus.Done || !Rune.IsWhiteSpace(rune))
+            {
                 break;
+            }
 
             end -= consumed;
         }

@@ -69,31 +69,38 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         Assert.Equal(1, Unsafe.SizeOf<Bool8>());
         Assert.Equal(4, Unsafe.SizeOf<Bool32>());
 
-        Assert.Equal((byte)0, Bool8.False.Value);
+        Assert.False(Bool8.False.Value);
+        Assert.Equal((byte)0, (byte)Bool8.False);
         Assert.Equal((byte)0, Bool8.False.RawValue);
-        Assert.Equal((byte)1, Bool8.True.Value);
+        Assert.True(Bool8.True.Value);
+        Assert.Equal((byte)1, (byte)Bool8.True);
         Assert.Equal((byte)1, Bool8.True.RawValue);
 
-        byte dirty8 = 42;
-        var rawBool8 = Unsafe.As<byte, Bool8>(ref dirty8);
+        var rawBool8 = Bool8.FromRaw((byte)42);
         Assert.Equal((byte)42, rawBool8.RawValue);
-        Assert.Equal((byte)1, rawBool8.Value);
+        Assert.True(rawBool8.Value);
+        Assert.Equal((byte)1, (byte)rawBool8);
         Assert.True((bool)rawBool8);
         Assert.True(rawBool8 == Bool8.True);
+        Assert.True(rawBool8 == true);
         Assert.Equal(1, rawBool8.GetHashCode());
         Assert.Equal(1u, new Bool32(rawBool8).RawValue);
 
-        Assert.Equal(0u, Bool32.False.Value);
+        Assert.False(Bool32.False.Value);
+        Assert.Equal(0u, (uint)Bool32.False);
         Assert.Equal(0u, Bool32.False.RawValue);
-        Assert.Equal(1u, Bool32.True.Value);
+        Assert.True(Bool32.True.Value);
+        Assert.Equal(1u, (uint)Bool32.True);
         Assert.Equal(1u, Bool32.True.RawValue);
 
-        uint dirty32 = 0xDEADBEEFu;
-        var rawBool32 = Unsafe.As<uint, Bool32>(ref dirty32);
+        var rawBool32 = Bool32.FromRaw(0xDEADBEEFu);
         Assert.Equal(0xDEADBEEFu, rawBool32.RawValue);
-        Assert.Equal(1u, rawBool32.Value);
+        Assert.True(rawBool32.Value);
+        Assert.Equal(1u, (uint)rawBool32);
         Assert.True((bool)rawBool32);
         Assert.True(rawBool32 == Bool32.True);
+        Assert.True(rawBool32 == true);
+        Assert.True(rawBool8 == rawBool32);
         Assert.Equal(1, rawBool32.GetHashCode());
         Assert.Equal((byte)1, new Bool8(rawBool32).RawValue);
 
@@ -111,7 +118,8 @@ public static unsafe partial class ModernRuntimeFeaturesTests
 
             Span<Bool32> span32 = stackalloc Bool32[2];
             UcrtMemSetBool32(span32, 0x2A, 2 * sizeof(uint));
-            Assert.Equal(1u, span32[0].Value);
+            Assert.True(span32[0].Value);
+            Assert.Equal(1u, (uint)span32[0]);
             Assert.Equal(0x2A2A2A2Au, span32[0].RawValue);
             Assert.Equal(Bool32.True, span32[1]);
         }

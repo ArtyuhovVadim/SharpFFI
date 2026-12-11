@@ -13,15 +13,19 @@ namespace SharpFFI.Primitives;
 /// <remarks>
 /// <b>Memory layout (<see cref="LayoutKind.Sequential"/>, blittable):</b>
 /// <c>sizeof == 4</c>, <c>alignof == 4</c>, single field <c>[0..4): uint _value</c> (C / C++ ABI equivalent: Win32 <c>BOOL</c>, Vulkan <c>VkBool32</c>, <c>uint32_t</c>).
-/// Any non-zero value is <see langword="true"/>: <see cref="Value"/> returns normalized <c>0</c> or <c>1</c>, while <see cref="RawValue"/> returns the raw 32-bit integer.
+/// Constructors normalize non-zero inputs to <c>1</c>; use <see cref="FromRaw(uint)"/> / <see cref="FromRaw(int)"/> or <see cref="RawValue"/> to create or inspect unnormalized native words, <see cref="Value"/> for the logical <see cref="bool"/>, and <c>(uint)</c> / <c>(int)</c> for canonical <c>0</c> or <c>1</c>.
 /// </remarks>
 [DebuggerDisplay("{ToString(),raw}")]
 [StructLayout(LayoutKind.Sequential)]
 public readonly struct Bool32 :
     IEquatable<Bool32>,
+    IEquatable<Bool8>,
+    IEquatable<bool>,
     IComparable<Bool32>,
     IComparable,
     IComparisonOperators<Bool32, Bool32, bool>,
+    IEqualityOperators<Bool32, Bool8, bool>,
+    IEqualityOperators<Bool32, bool, bool>,
     ISpanFormattable,
     IUtf8SpanFormattable,
     ISpanParsable<Bool32>,
@@ -40,6 +44,22 @@ public readonly struct Bool32 :
     public static Bool32 True => new(true);
 
     /// <summary>
+    /// Creates a <see cref="Bool32"/> preserving the exact unnormalized 32-bit unsigned integer <paramref name="rawValue"/> in memory.
+    /// </summary>
+    /// <param name="rawValue">The raw 32-bit unsigned value to store without normalizing to <c>0</c> or <c>1</c>.</param>
+    /// <returns>A <see cref="Bool32"/> whose <see cref="RawValue"/> equals <paramref name="rawValue"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Bool32 FromRaw(uint rawValue) => Unsafe.BitCast<uint, Bool32>(rawValue);
+
+    /// <summary>
+    /// Creates a <see cref="Bool32"/> preserving the exact unnormalized 32-bit signed integer bit-pattern of <paramref name="rawValue"/> (such as Win32 <c>BOOL</c>) in memory.
+    /// </summary>
+    /// <param name="rawValue">The raw 32-bit signed value to store without normalizing to <c>0</c> or <c>1</c>.</param>
+    /// <returns>A <see cref="Bool32"/> whose <see cref="RawValue"/> holds the bit-pattern of <paramref name="rawValue"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Bool32 FromRaw(int rawValue) => Unsafe.BitCast<int, Bool32>(rawValue);
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="Bool32"/> struct from a managed <see cref="bool"/>.
     /// </summary>
     /// <param name="value">The boolean value.</param>
@@ -47,16 +67,14 @@ public readonly struct Bool32 :
     public Bool32(bool value) => _value = value ? 1u : 0u;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="Bool32"/> struct from a raw 32-bit signed integer value (such as Win32 <c>BOOL</c>).
-    /// Non-zero values are normalized to 1 (<see langword="true"/>).
+    /// Initializes a new instance of the <see cref="Bool32"/> struct from a 32-bit signed integer value (such as Win32 <c>BOOL</c>), normalizing non-zero values to <c>1</c>.
     /// </summary>
     /// <param name="value">The signed integer value to convert.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Bool32(int value) => _value = value != 0 ? 1u : 0u;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="Bool32"/> struct from a raw 32-bit unsigned integer value.
-    /// Non-zero values are normalized to 1 (<see langword="true"/>).
+    /// Initializes a new instance of the <see cref="Bool32"/> struct from a 32-bit unsigned integer value, normalizing non-zero values to <c>1</c>.
     /// </summary>
     /// <param name="value">The unsigned integer value to convert.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -70,12 +88,12 @@ public readonly struct Bool32 :
     public Bool32(Bool8 value) => _value = value.RawValue != 0 ? 1u : 0u;
 
     /// <summary>
-    /// Gets the normalized 32-bit boolean value (<c>1</c> for <see langword="true"/>, <c>0</c> for <see langword="false"/>).
+    /// Gets the logical boolean value represented by this instance (<see langword="true"/> when <see cref="RawValue"/> is non-zero; otherwise, <see langword="false"/>).
     /// </summary>
-    public uint Value
+    public bool Value
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _value != 0 ? 1u : 0u;
+        get => _value != 0;
     }
 
     /// <summary>
@@ -187,14 +205,6 @@ public readonly struct Bool32 :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static bool IUtf8SpanParsable<Bool32>.TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out Bool32 result) => TryParse(utf8Text, out result);
 
-    /// <summary>
-    /// Indicates whether the current instance is equal to another <see cref="Bool32"/>.
-    /// </summary>
-    /// <param name="other">A <see cref="Bool32"/> to compare with this instance.</param>
-    /// <returns><see langword="true"/> if both instances represent the same truth value; otherwise, <see langword="false"/>.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(Bool32 other) => _value != 0 == (other._value != 0);
-
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public override bool Equals(object? obj) => obj is Bool32 other && Equals(other);
@@ -202,6 +212,34 @@ public readonly struct Bool32 :
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public override int GetHashCode() => _value != 0 ? 1 : 0;
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public override string ToString() => _value != 0 ? bool.TrueString : bool.FalseString;
+
+    /// <summary>
+    /// Indicates whether the current instance has the same logical truth value as another <see cref="Bool32"/>.
+    /// </summary>
+    /// <param name="other">A <see cref="Bool32"/> to compare with this instance.</param>
+    /// <returns><see langword="true"/> if both instances represent the same truth value; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool Equals(Bool32 other) => (_value != 0) == (other._value != 0);
+
+    /// <summary>
+    /// Indicates whether the current instance has the same logical truth value as a <see cref="Bool8"/>.
+    /// </summary>
+    /// <param name="other">A <see cref="Bool8"/> to compare with this instance.</param>
+    /// <returns><see langword="true"/> if both instances represent the same truth value; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool Equals(Bool8 other) => (_value != 0) == (other.RawValue != 0);
+
+    /// <summary>
+    /// Indicates whether the current instance has the same logical truth value as a managed <see cref="bool"/>.
+    /// </summary>
+    /// <param name="other">A <see cref="bool"/> to compare with this instance.</param>
+    /// <returns><see langword="true"/> if both represent the same truth value; otherwise, <see langword="false"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool Equals(bool other) => (_value != 0) == other;
 
     /// <summary>
     /// Compares this instance to another <see cref="Bool32"/>.
@@ -215,13 +253,13 @@ public readonly struct Bool32 :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int CompareTo(object? obj)
     {
-        if (obj is null) return 1;
-        return obj is Bool32 other ? CompareTo(other) : throw new ArgumentException($"Object must be of type {nameof(Bool32)}", nameof(obj));
+        return obj switch
+        {
+            null => 1,
+            Bool32 other => CompareTo(other),
+            _ => throw new ArgumentException($"Object must be of type {nameof(Bool32)}", nameof(obj))
+        };
     }
-
-    /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override string ToString() => _value != 0 ? bool.TrueString : bool.FalseString;
 
     /// <summary>
     /// Attempts to format the value of the current <see cref="Bool32"/> instance into the provided span of characters.
@@ -239,8 +277,7 @@ public readonly struct Bool32 :
     /// <param name="bytesWritten">When this method returns, contains the number of bytes that were written in <paramref name="utf8Destination"/>.</param>
     /// <returns><see langword="true"/> if the formatting was successful; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten)
-        => BoolFormatHelper.TryFormatUtf8(_value != 0, utf8Destination, out bytesWritten);
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten) => BoolFormatHelper.TryFormatUtf8(_value != 0, utf8Destination, out bytesWritten);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -273,16 +310,52 @@ public readonly struct Bool32 :
     public static bool operator false(Bool32 value) => value._value == 0;
 
     /// <summary>
-    /// Determines whether two <see cref="Bool32"/> instances have the same value.
+    /// Determines whether two <see cref="Bool32"/> instances have the same truth value.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator ==(Bool32 left, Bool32 right) => left.Equals(right);
 
     /// <summary>
-    /// Determines whether two <see cref="Bool32"/> instances have different values.
+    /// Determines whether two <see cref="Bool32"/> instances have different truth values.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator !=(Bool32 left, Bool32 right) => !left.Equals(right);
+
+    /// <summary>
+    /// Determines whether a <see cref="Bool32"/> and a <see cref="Bool8"/> have the same truth value.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator ==(Bool32 left, Bool8 right) => left.Equals(right);
+
+    /// <summary>
+    /// Determines whether a <see cref="Bool32"/> and a <see cref="Bool8"/> have different truth values.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator !=(Bool32 left, Bool8 right) => !left.Equals(right);
+
+    /// <summary>
+    /// Determines whether a <see cref="Bool32"/> and a managed <see cref="bool"/> have the same truth value.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator ==(Bool32 left, bool right) => left.Equals(right);
+
+    /// <summary>
+    /// Determines whether a <see cref="Bool32"/> and a managed <see cref="bool"/> have different truth values.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator !=(Bool32 left, bool right) => !left.Equals(right);
+
+    /// <summary>
+    /// Determines whether a managed <see cref="bool"/> and a <see cref="Bool32"/> have the same truth value.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator ==(bool left, Bool32 right) => right.Equals(left);
+
+    /// <summary>
+    /// Determines whether a managed <see cref="bool"/> and a <see cref="Bool32"/> have different truth values.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator !=(bool left, Bool32 right) => !right.Equals(left);
 
     /// <summary>
     /// Determines whether one <see cref="Bool32"/> is strictly less than another (<c>false &lt; true</c>).
@@ -325,4 +398,28 @@ public readonly struct Bool32 :
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static implicit operator Bool32(Bool8 value) => new(value);
+
+    /// <summary>
+    /// Explicitly converts a <see cref="Bool32"/> to its canonical normalized 32-bit signed integer (<c>1</c> for <see langword="true"/>, <c>0</c> for <see langword="false"/>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static explicit operator int(Bool32 value) => value._value != 0 ? 1 : 0;
+
+    /// <summary>
+    /// Explicitly converts a <see cref="Bool32"/> to its canonical normalized 32-bit unsigned integer (<c>1</c> for <see langword="true"/>, <c>0</c> for <see langword="false"/>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static explicit operator uint(Bool32 value) => value._value != 0 ? 1u : 0u;
+
+    /// <summary>
+    /// Explicitly converts a 32-bit signed integer (such as Win32 <c>BOOL</c>) to a normalized <see cref="Bool32"/> (<c>0</c> for <see langword="false"/>, non-zero normalized to <c>1</c>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static explicit operator Bool32(int value) => new(value);
+
+    /// <summary>
+    /// Explicitly converts a 32-bit unsigned integer to a normalized <see cref="Bool32"/> (<c>0</c> for <see langword="false"/>, non-zero normalized to <c>1</c>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static explicit operator Bool32(uint value) => new(value);
 }

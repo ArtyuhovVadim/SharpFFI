@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 
 namespace SharpFFI.Primitives.Tests;
@@ -16,8 +17,10 @@ public class Bool32Tests
         var b32True = new Bool32(trueInput);
 
         // Assert
-        Assert.Equal(0u, b32False.Value);
-        Assert.Equal(1u, b32True.Value);
+        Assert.False(b32False.Value);
+        Assert.Equal(0u, (uint)b32False);
+        Assert.True(b32True.Value);
+        Assert.Equal(1u, (uint)b32True);
     }
 
     [Fact]
@@ -30,8 +33,9 @@ public class Bool32Tests
         foreach (var u in testUints)
         {
             var bool32 = new Bool32(u);
-            var expected = u == 0u ? 0u : 1u;
+            var expected = u != 0u;
             Assert.Equal(expected, bool32.Value);
+            Assert.Equal(expected ? 1u : 0u, bool32.RawValue);
         }
     }
 
@@ -47,24 +51,23 @@ public class Bool32Tests
         var b32From8True = new Bool32(b8True);
 
         // Assert
-        Assert.Equal(0u, b32From8False.Value);
-        Assert.Equal(1u, b32From8True.Value);
+        Assert.False(b32From8False.Value);
+        Assert.True(b32From8True.Value);
     }
 
     [Fact]
     public void UnnormalizedMemory_BehavesAsCanonicalTrue()
     {
         // Arrange
-        var raw32 = 100u;
-        ref var b32Unnormalized = ref Unsafe.As<uint, Bool32>(ref raw32);
+        var b32Unnormalized = Bool32.FromRaw(100u);
         var b32Canonical = new Bool32(true);
-
-        var raw32_2 = 2u;
-        ref var b32Unnormalized2 = ref Unsafe.As<uint, Bool32>(ref raw32_2);
+        var b32Unnormalized2 = Bool32.FromRaw(-1);
 
         // Act & Assert
         Assert.Equal(100u, b32Unnormalized.RawValue);
-        Assert.Equal(1u, b32Unnormalized.Value);
+        Assert.Equal(uint.MaxValue, b32Unnormalized2.RawValue);
+        Assert.True(b32Unnormalized.Value);
+        Assert.Equal(1u, (uint)b32Unnormalized);
         Assert.Equal(b32Canonical, b32Unnormalized);
         Assert.Equal(b32Canonical, b32Unnormalized2);
         Assert.Equal(1, b32Unnormalized.GetHashCode());
@@ -183,14 +186,14 @@ public class Bool32Tests
         Bool32 b32FromB8 = b8;
 
         // Assert
-        Assert.Equal(1u, b32FromTrue.Value);
+        Assert.True(b32FromTrue.Value);
         Assert.True(boolFromB32True);
 
-        Assert.Equal(0u, b32FromFalse.Value);
+        Assert.False(b32FromFalse.Value);
         Assert.False(boolFromB32False);
 
-        Assert.Equal((byte)1, b8.Value);
-        Assert.Equal(1u, b32FromB8.Value);
+        Assert.True(b8.Value);
+        Assert.True(b32FromB8.Value);
     }
 
     [Fact]
@@ -317,37 +320,37 @@ public class Bool32Tests
     {
         // Fast-path exact 4-byte True and 5-byte False (mixed casing)
         Assert.True(Bool32.TryParse("True"u8, out var r));
-        Assert.Equal(1u, r.Value);
+        Assert.True(r.Value);
         Assert.True(Bool32.TryParse("TRUE"u8, out r));
-        Assert.Equal(1u, r.Value);
+        Assert.True(r.Value);
         Assert.True(Bool32.TryParse("tRuE"u8, out r));
-        Assert.Equal(1u, r.Value);
+        Assert.True(r.Value);
 
         r = Bool32.True;
         Assert.True(Bool32.TryParse("False"u8, out r));
-        Assert.Equal(0u, r.Value);
+        Assert.False(r.Value);
         Assert.True(Bool32.TryParse("false"u8, out r));
-        Assert.Equal(0u, r.Value);
+        Assert.False(r.Value);
         Assert.True(Bool32.TryParse("fAlSe"u8, out r));
-        Assert.Equal(0u, r.Value);
+        Assert.False(r.Value);
 
         // 5-byte padded "True" (length == 5 && !IsFalseExact -> falls through to TryParseUtf8Slow)
         Assert.True(Bool32.TryParse(" True"u8, out r));
-        Assert.Equal(1u, r.Value);
+        Assert.True(r.Value);
         Assert.True(Bool32.TryParse("True\0"u8, out r));
-        Assert.Equal(1u, r.Value);
+        Assert.True(r.Value);
         Assert.True(Bool32.TryParse("\nTrue"u8, out r));
-        Assert.Equal(1u, r.Value);
+        Assert.True(r.Value);
 
         // Slow-path ASCII + Unicode whitespace + NUL trimming
         Assert.True(Bool32.TryParse(" \t\r\n\0 tRuE \0\r\n "u8, out r));
-        Assert.Equal(1u, r.Value);
+        Assert.True(r.Value);
         Assert.True(Bool32.TryParse("\u00A0\u2003fAlSe\u3000\0"u8, out r));
-        Assert.Equal(0u, r.Value);
+        Assert.False(r.Value);
         Assert.True(ParseViaGeneric<Bool32>("  False\0"u8, out r));
-        Assert.Equal(0u, r.Value);
+        Assert.False(r.Value);
 
-        // Invalid inputs must return false AND reset `out result` to default (0u)
+        // Invalid inputs must return false AND reset `out result` to default (false)
         AssertInvalid(default);
         AssertInvalid("F"u8);
         AssertInvalid("Tru"u8);
@@ -360,7 +363,7 @@ public class Bool32Tests
         AssertInvalid("\u200BTrue"u8);
         AssertInvalid([0xFF, (byte)'T', (byte)'r', (byte)'u', (byte)'e']);
 
-        Assert.Equal(1u, Bool32.Parse("  true\0"u8).Value);
+        Assert.True(Bool32.Parse("  true\0"u8).Value);
         Assert.Throws<FormatException>(() => _ = Bool32.Parse("Fals"u8));
         Assert.Throws<FormatException>(() => _ = Bool32.Parse([0xFF, (byte)'T', (byte)'r', (byte)'u', (byte)'e']));
 
@@ -368,10 +371,60 @@ public class Bool32Tests
         {
             var result = Bool32.True;
             Assert.False(Bool32.TryParse(utf8, out result));
-            Assert.Equal(0u, result.Value);
+            Assert.False(result.Value);
         }
 
         static bool ParseViaGeneric<T>(ReadOnlySpan<byte> utf8, out T value) where T : struct, IUtf8SpanParsable<T>
             => T.TryParse(utf8, null, out value);
+    }
+
+    [Fact]
+    public void CrossTypeEqualityAndExplicitIntegerCasts_ResolveWithoutAmbiguity()
+    {
+        checked
+        {
+            var dirtyTrue32 = Bool32.FromRaw(-1);
+            var false32 = Bool32.FromRaw(0);
+            var dirtyTrue8 = Bool8.FromRaw((byte)77);
+            var false8 = Bool8.False;
+
+            Assert.True(dirtyTrue32 == true);
+            Assert.True(true == dirtyTrue32);
+            Assert.False(dirtyTrue32 != true);
+            Assert.False(true != dirtyTrue32);
+            Assert.True(false32 == false);
+            Assert.True(false == false32);
+            Assert.True(dirtyTrue32 != false);
+            Assert.True(false != dirtyTrue32);
+
+            Assert.True(dirtyTrue32 == dirtyTrue8);
+            Assert.True(dirtyTrue8 == dirtyTrue32);
+            Assert.False(dirtyTrue32 != dirtyTrue8);
+            Assert.True(dirtyTrue32 != false8);
+            Assert.True(false8 != dirtyTrue32);
+            Assert.True(dirtyTrue32.Equals(true));
+            Assert.True(dirtyTrue32.Equals(dirtyTrue8));
+            Assert.True(AreEqualGeneric(dirtyTrue32, true));
+            Assert.True(AreEqualGeneric(dirtyTrue32, dirtyTrue8));
+
+            uint rawUInt = 0xDEADBEEFu;
+            int rawInt = -42;
+            var castFromUInt = (Bool32)rawUInt;
+            var castFromInt = (Bool32)rawInt;
+            var castFromLiteral = (Bool32)42;
+            var castZero = (Bool32)0;
+            Assert.Equal(1u, castFromUInt.RawValue);
+            Assert.Equal(1u, castFromInt.RawValue);
+            Assert.Equal(1u, (uint)dirtyTrue32);
+            Assert.Equal(1, (int)dirtyTrue32);
+            Assert.True(castFromInt.Value);
+            Assert.True(castFromLiteral.Value);
+            Assert.False(castZero.Value);
+            Assert.Equal(0, (int)castZero);
+            Assert.Equal(0u, (uint)castZero);
+        }
+
+        static bool AreEqualGeneric<TLeft, TRight>(TLeft left, TRight right)
+            where TLeft : IEqualityOperators<TLeft, TRight, bool> => left == right && !(left != right);
     }
 }
