@@ -16,33 +16,33 @@ public interface IInlineList<TSelf, TItem> where TSelf : struct, IInlineList<TSe
     /// <summary>
     /// Gets the maximum number of elements the list can hold.
     /// </summary>
-    static abstract int Capacity { get; }
+    public static abstract int Capacity { get; }
 
     /// <summary>
     /// Returns the number of active elements in <paramref name="self"/> without creating a defensive copy.
     /// </summary>
     /// <param name="self">The inline list instance.</param>
     /// <returns>The number of active elements in <paramref name="self"/>.</returns>
-    static abstract int GetCount(in TSelf self);
+    public static abstract int GetCount(in TSelf self);
 
     /// <summary>
     /// Returns a mutable span over the active elements (<c>[0..Count)</c>) of <paramref name="self"/>.
     /// </summary>
     /// <param name="self">The inline list instance.</param>
     /// <returns>A mutable span over the active elements.</returns>
-    static abstract Span<TItem> AsSpan([UnscopedRef] ref TSelf self);
+    public static abstract Span<TItem> AsSpan([UnscopedRef] ref TSelf self);
 
     /// <summary>
     /// Returns a read-only span over the active elements (<c>[0..Count)</c>) of <paramref name="self"/> without creating a defensive copy.
     /// </summary>
     /// <param name="self">The inline list instance.</param>
     /// <returns>A read-only span over the active elements.</returns>
-    static abstract ReadOnlySpan<TItem> AsReadOnlySpan([UnscopedRef] ref readonly TSelf self);
+    public static abstract ReadOnlySpan<TItem> AsReadOnlySpan([UnscopedRef] ref readonly TSelf self);
 
     /// <summary>
     /// Returns a universal <see cref="InlineListView{TItem}"/> bound to <paramref name="self"/>'s buffer and count.
     /// </summary>
     /// <param name="self">The inline list instance.</param>
     /// <returns>A mutable <see cref="InlineListView{TItem}"/> bound to <paramref name="self"/>.</returns>
-    static abstract InlineListView<TItem> AsView([UnscopedRef] ref TSelf self);
+    public static abstract InlineListView<TItem> AsView([UnscopedRef] ref TSelf self);
 }

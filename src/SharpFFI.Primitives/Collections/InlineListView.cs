@@ -5,8 +5,6 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using SharpFFI.Primitives.Helpers;
 
-#pragma warning disable CS0809
-
 namespace SharpFFI.Primitives.Collections;
 
 /// <summary>
@@ -187,6 +185,24 @@ public readonly ref struct InlineListView<TItem>
     [DoesNotReturn]
     private static void ThrowCountOutOfRange() => throw new ArgumentOutOfRangeException("count", "The count must be non-negative and must not exceed the buffer capacity.");
 
+#pragma warning disable CS0809
+    /// <inheritdoc/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [Obsolete("Equals(object) on ref struct is not supported.", true)]
+    public override bool Equals(object? obj) => throw new NotSupportedException();
+
+    /// <inheritdoc/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [Obsolete("GetHashCode() on ref struct is not supported.", true)]
+    public override int GetHashCode() => throw new NotSupportedException();
+#pragma warning restore CS0809
+
+    /// <summary>
+    /// Returns a diagnostic string formatted as <c>InlineListView&lt;TItem&gt;[Count/Capacity]</c> (allocates).
+    /// </summary>
+    /// <returns>A diagnostic string representation of this view.</returns>
+    public override string ToString() => IsDefault ? $"InlineListView<{typeof(TItem).Name}>[default]" : $"InlineListView<{typeof(TItem).Name}>[{_count}/{_items.Length}]";
+
     /// <summary>
     /// Returns a mutable reference to the element at <paramref name="index"/>.
     /// </summary>
@@ -244,7 +260,9 @@ public readonly ref struct InlineListView<TItem>
         if ((uint)count >= (uint)_items.Length)
         {
             if (count != _items.Length)
+            {
                 ThrowCountOutOfRange();
+            }
 
             return false;
         }
@@ -363,7 +381,9 @@ public readonly ref struct InlineListView<TItem>
         else
         {
             if (moveCount > 0)
+            {
                 work[..moveCount].CopyTo(work[length..]);
+            }
 
             items.CopyTo(work[..length]);
         }
@@ -575,7 +595,9 @@ public readonly ref struct InlineListView<TItem>
             target = last;
 
             if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
+            {
                 last = default!;
+            }
         }
         else if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
         {
@@ -678,22 +700,6 @@ public readonly ref struct InlineListView<TItem>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ReadOnlySpan<TItem>.Enumerator GetEnumerator() => AsReadOnlySpan().GetEnumerator();
 
-    /// <inheritdoc/>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    [Obsolete("Equals(object) on ref struct is not supported.", true)]
-    public override bool Equals(object? obj) => throw new NotSupportedException();
-
-    /// <inheritdoc/>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    [Obsolete("GetHashCode() on ref struct is not supported.", true)]
-    public override int GetHashCode() => throw new NotSupportedException();
-
-    /// <summary>
-    /// Returns a diagnostic string formatted as <c>InlineListView&lt;TItem&gt;[Count/Capacity]</c> (allocates).
-    /// </summary>
-    /// <returns>A diagnostic string representation of this view.</returns>
-    public override string ToString() => IsDefault ? $"InlineListView<{typeof(TItem).Name}>[default]" : $"InlineListView<{typeof(TItem).Name}>[{_count}/{_items.Length}]";
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private int GetValidatedCount()
     {
@@ -710,7 +716,9 @@ public readonly ref struct InlineListView<TItem>
         if ((uint)count >= (uint)_items.Length)
         {
             if (count != _items.Length)
+            {
                 ThrowCountOutOfRange();
+            }
 
             ThrowCapacityExceeded();
         }
@@ -748,6 +756,8 @@ public static class InlineListView
     /// <param name="buffer">The backing storage buffer whose length defines <see cref="InlineListView{TItem}.Capacity"/>.</param>
     /// <param name="count">A reference to the active element count in <c>[0..buffer.Length]</c>.</param>
     /// <returns>A new <see cref="InlineListView{TItem}"/> bound to <paramref name="buffer"/> and <paramref name="count"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="count"/> is a null reference.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is negative or exceeds <c>buffer.Length</c>.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static InlineListView<TItem> Create<TItem>(Span<TItem> buffer, ref int count) => new(buffer, ref count);
 
@@ -758,6 +768,8 @@ public static class InlineListView
     /// <param name="buffer">The backing storage buffer whose length defines <see cref="InlineListView{TItem}.Capacity"/>.</param>
     /// <param name="count">A reference to the unsigned active element count in <c>[0..buffer.Length]</c>.</param>
     /// <returns>A new <see cref="InlineListView{TItem}"/> bound to <paramref name="buffer"/> and <paramref name="count"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="count"/> is a null reference.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> exceeds <c>buffer.Length</c>.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static InlineListView<TItem> Create<TItem>(Span<TItem> buffer, ref uint count) => new(buffer, ref count);
 

@@ -48,7 +48,7 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     /// </summary>
     /// <param name="items">The initial elements to copy into the list.</param>
     /// <returns>A new <see cref="InlineList{TItem, TBuffer}"/> containing the copied elements.</returns>
-    /// <exception cref="InvalidOperationException"><paramref name="items"/> exceeds <see cref="Capacity"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="items"/> exceeds <see cref="Capacity"/>.</exception>
     /// <remarks>
     /// For large inline buffers (<c>&gt; 64</c> bytes) on hot paths, prefer the constructor <see cref="InlineList(ReadOnlySpan{TItem})"/> (<c>new(items)</c>) to initialize the target variable in place without return-buffer struct copying.
     /// </remarks>
@@ -59,7 +59,7 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     /// Initializes a list by copying elements from <paramref name="items"/>.
     /// </summary>
     /// <param name="items">The initial elements to copy into the list.</param>
-    /// <exception cref="InvalidOperationException"><paramref name="items"/> exceeds <see cref="Capacity"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="items"/> exceeds <see cref="Capacity"/>.</exception>
     /// <remarks>
     /// Complexity: <c>O(items.Length)</c> without GC references (skips zeroing unused slots), or <c>O(Capacity)</c> when <typeparamref name="TItem"/> contains GC references.
     /// </remarks>
@@ -68,7 +68,7 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     {
         var count = items.Length;
         if ((uint)count > (uint)TBuffer.Length)
-            ThrowCapacityExceeded();
+            ThrowInitialCountExceeded();
 
         Unsafe.SkipInit(out _buffer);
         _count = count;
@@ -121,7 +121,7 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     public readonly bool IsFull
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _count >= TBuffer.Length;
+        get => (uint)_count >= (uint)TBuffer.Length;
     }
 
     /// <summary>
@@ -138,7 +138,8 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get
         {
-            EnsureElementIndex(index);
+            var count = GetValidatedCount();
+            EnsureElementIndex(index, count);
             return ref TBuffer.GetReadOnlyItemRef(in _buffer, index);
         }
     }
@@ -155,11 +156,55 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static InlineListView<TItem> IInlineList<InlineList<TItem, TBuffer>, TItem>.AsView([UnscopedRef] ref InlineList<TItem, TBuffer> self) => self.AsView();
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void EnsureElementIndex(int index, int count)
+    {
+        if ((uint)index >= (uint)count)
+            ThrowIndexOutOfRange();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void EnsureInsertionIndex(int index, int count)
+    {
+        if ((uint)index > (uint)count)
+            ThrowIndexOutOfRange();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void EnsureStartIndex(int start, int count)
+    {
+        if ((uint)start > (uint)count)
+            ThrowIndexOutOfRange();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void EnsureRange(int start, int length, int count)
+    {
+        if ((ulong)(uint)start + (uint)length > (uint)count)
+            ThrowIndexOutOfRange();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void EnsureCountForPop(int popCount, int count)
+    {
+        if ((uint)popCount > (uint)count)
+            ThrowIndexOutOfRange();
+    }
+
     [DoesNotReturn]
     private static void ThrowIndexOutOfRange() => throw new IndexOutOfRangeException("Index was outside the bounds of the InlineList<T>.");
 
     [DoesNotReturn]
+    private static void ThrowInitialCountExceeded() => throw new ArgumentException("Source span exceeds the capacity of InlineList<T>.", "items");
+
+    [DoesNotReturn]
     private static void ThrowCapacityExceeded() => throw new InvalidOperationException("Item count exceeds the capacity of InlineList<T>.");
+
+    /// <summary>
+    /// Returns a diagnostic string formatted as <c>InlineList&lt;TItem&gt;[Count/Capacity]</c> (allocates).
+    /// </summary>
+    /// <returns>A diagnostic string representation of this list.</returns>
+    public readonly override string ToString() => $"InlineList<{typeof(TItem).Name}>[{_count}/{Capacity}]";
 
     /// <summary>
     /// Returns a mutable reference to the element at <paramref name="index"/>.
@@ -172,7 +217,8 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref TItem GetMutRef(int index)
     {
-        EnsureElementIndex(index);
+        var count = GetValidatedCount();
+        EnsureElementIndex(index, count);
         return ref TBuffer.GetItemRef(ref _buffer, index);
     }
 
@@ -188,9 +234,12 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref TItem Append()
     {
-        EnsureNotFull();
+        var count = _count;
+        if ((uint)count >= (uint)TBuffer.Length)
+            ThrowCapacityExceeded();
 
-        return ref TBuffer.GetItemRef(ref _buffer, _count++);
+        _count = count + 1;
+        return ref TBuffer.GetItemRef(ref _buffer, count);
     }
 
     /// <summary>
@@ -202,9 +251,12 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Append(scoped in TItem item)
     {
-        EnsureNotFull();
+        var count = _count;
+        if ((uint)count >= (uint)TBuffer.Length)
+            ThrowCapacityExceeded();
 
-        TBuffer.GetItemRef(ref _buffer, _count++) = item;
+        TBuffer.GetItemRef(ref _buffer, count) = item;
+        _count = count + 1;
     }
 
     /// <summary>
@@ -216,10 +268,12 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryAppend(scoped in TItem item)
     {
-        if (IsFull)
+        var count = _count;
+        if ((uint)count >= (uint)TBuffer.Length)
             return false;
 
-        TBuffer.GetItemRef(ref _buffer, _count++) = item;
+        TBuffer.GetItemRef(ref _buffer, count) = item;
+        _count = count + 1;
         return true;
     }
 
@@ -232,10 +286,13 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Append(scoped ReadOnlySpan<TItem> items)
     {
-        EnsureHasCapacityFor(items.Length);
+        var count = _count;
+        var length = items.Length;
+        if ((ulong)(uint)count + (uint)length > (uint)TBuffer.Length)
+            ThrowCapacityExceeded();
 
-        items.CopyTo(TBuffer.AsSpan(ref _buffer, _count, items.Length));
-        _count += items.Length;
+        items.CopyTo(TBuffer.AsSpan(ref _buffer, count, length));
+        _count = count + length;
     }
 
     /// <summary>
@@ -247,11 +304,13 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryAppend(scoped ReadOnlySpan<TItem> items)
     {
-        if ((long)(uint)items.Length + (uint)_count > TBuffer.Length)
+        var count = _count;
+        var length = items.Length;
+        if ((ulong)(uint)count + (uint)length > (uint)TBuffer.Length)
             return false;
 
-        items.CopyTo(TBuffer.AsSpan(ref _buffer, _count, items.Length));
-        _count += items.Length;
+        items.CopyTo(TBuffer.AsSpan(ref _buffer, count, length));
+        _count = count + length;
         return true;
     }
 
@@ -268,11 +327,12 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Span<TItem> AppendUninitialized(int count)
     {
-        EnsureHasCapacityFor(count);
+        var currentCount = _count;
+        if ((ulong)(uint)currentCount + (uint)count > (uint)TBuffer.Length)
+            ThrowCapacityExceeded();
 
-        var uninitialized = TBuffer.AsSpan(ref _buffer, _count, count);
-        _count += count;
-
+        var uninitialized = TBuffer.AsSpan(ref _buffer, currentCount, count);
+        _count = currentCount + count;
         return uninitialized;
     }
 
@@ -288,10 +348,11 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     /// </remarks>
     public void Insert(int index, scoped in TItem item)
     {
-        EnsureInsertionIndex(index);
-        EnsureNotFull();
+        var count = GetValidatedCount();
+        EnsureInsertionIndex(index, count);
+        if (count == TBuffer.Length)
+            ThrowCapacityExceeded();
 
-        var count = _count;
         _count = count + 1;
 
         if (index == count)
@@ -319,15 +380,16 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     /// </remarks>
     public void Insert(int index, scoped ReadOnlySpan<TItem> items)
     {
-        EnsureInsertionIndex(index);
+        var count = GetValidatedCount();
+        EnsureInsertionIndex(index, count);
 
         var length = items.Length;
         if (length == 0)
             return;
 
-        EnsureHasCapacityFor(length);
+        if ((ulong)(uint)count + (uint)length > (uint)TBuffer.Length)
+            ThrowCapacityExceeded();
 
-        var count = _count;
         var moveCount = count - index;
         var work = TBuffer.AsSpan(ref _buffer, index, moveCount + length);
 
@@ -338,7 +400,9 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
         else
         {
             if (moveCount > 0)
+            {
                 work[..moveCount].CopyTo(work[length..]);
+            }
 
             items.CopyTo(work[..length]);
         }
@@ -357,8 +421,9 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly ref readonly TItem Peek(int offset = 0)
     {
-        EnsureElementIndex(offset);
-        return ref TBuffer.GetReadOnlyItemRef(in _buffer, _count - 1 - offset);
+        var count = GetValidatedCount();
+        EnsureElementIndex(offset, count);
+        return ref TBuffer.GetReadOnlyItemRef(in _buffer, count - 1 - offset);
     }
 
     /// <summary>
@@ -372,8 +437,9 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref TItem PeekMut(int offset = 0)
     {
-        EnsureElementIndex(offset);
-        return ref TBuffer.GetItemRef(ref _buffer, _count - 1 - offset);
+        var count = GetValidatedCount();
+        EnsureElementIndex(offset, count);
+        return ref TBuffer.GetItemRef(ref _buffer, count - 1 - offset);
     }
 
     /// <summary>
@@ -396,7 +462,7 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     public readonly bool TryPeek(int offset, [MaybeNullWhen(false)] out TItem item)
     {
         var count = _count;
-        if ((uint)offset >= (uint)count)
+        if ((uint)count > (uint)TBuffer.Length || (uint)offset >= (uint)count)
         {
             item = default!;
             return false;
@@ -415,9 +481,12 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public TItem Pop()
     {
-        EnsureNotEmpty();
+        var newCount = _count - 1;
+        if ((uint)newCount >= (uint)TBuffer.Length)
+            ThrowIndexOutOfRange();
 
-        ref var item = ref TBuffer.GetItemRef(ref _buffer, --_count);
+        _count = newCount;
+        ref var item = ref TBuffer.GetItemRef(ref _buffer, newCount);
 
         if (!RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
             return item;
@@ -437,13 +506,15 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryPop([MaybeNullWhen(false)] out TItem item)
     {
-        if (IsEmpty)
+        var newCount = _count - 1;
+        if ((uint)newCount >= (uint)TBuffer.Length)
         {
             item = default!;
             return false;
         }
 
-        ref var element = ref TBuffer.GetItemRef(ref _buffer, --_count);
+        _count = newCount;
+        ref var element = ref TBuffer.GetItemRef(ref _buffer, newCount);
         item = element;
         if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
             element = default!;
@@ -460,9 +531,10 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Pop(int count)
     {
-        EnsureCountForPop(count);
+        var currentCount = GetValidatedCount();
+        EnsureCountForPop(count, currentCount);
 
-        var newCount = _count - count;
+        var newCount = currentCount - count;
         _count = newCount;
 
         if (!RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
@@ -481,14 +553,15 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     /// </remarks>
     public void RemoveAt(int index)
     {
-        EnsureElementIndex(index);
+        var currentCount = GetValidatedCount();
+        EnsureElementIndex(index, currentCount);
 
-        var moveCount = _count - index - 1;
+        var moveCount = currentCount - index - 1;
 
         if (moveCount > 0)
             TBuffer.AsSpan(ref _buffer, index + 1, moveCount).CopyTo(TBuffer.AsSpan(ref _buffer, index, moveCount));
 
-        var newCount = _count - 1;
+        var newCount = currentCount - 1;
         _count = newCount;
 
         if (!RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
@@ -508,17 +581,18 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     /// </remarks>
     public void RemoveRange(int index, int count)
     {
-        EnsureRange(index, count);
+        var currentCount = GetValidatedCount();
+        EnsureRange(index, count, currentCount);
 
         if (count == 0)
             return;
 
-        var moveCount = _count - index - count;
+        var moveCount = currentCount - index - count;
 
         if (moveCount > 0)
             TBuffer.AsSpan(ref _buffer, index + count, moveCount).CopyTo(TBuffer.AsSpan(ref _buffer, index, moveCount));
 
-        var newCount = _count - count;
+        var newCount = currentCount - count;
         _count = newCount;
 
         if (!RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
@@ -537,9 +611,10 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public TItem RemoveSwap(int index)
     {
-        EnsureElementIndex(index);
+        var currentCount = GetValidatedCount();
+        EnsureElementIndex(index, currentCount);
 
-        var newCount = _count - 1;
+        var newCount = currentCount - 1;
         _count = newCount;
         ref var target = ref TBuffer.GetItemRef(ref _buffer, index);
         var removed = target;
@@ -550,7 +625,9 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
             target = last;
 
             if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
+            {
                 last = default!;
+            }
         }
         else if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
         {
@@ -587,7 +664,7 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     /// <returns>A mutable span over the active elements.</returns>
     [UnscopedRef]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Span<TItem> AsSpan() => TBuffer.AsSpan(ref _buffer, _count);
+    public Span<TItem> AsSpan() => TBuffer.AsSpan(ref _buffer, GetValidatedCount());
 
     /// <summary>
     /// Returns a read-only span over the active elements (<c>[0..Count)</c>).
@@ -596,7 +673,7 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     /// <remarks>Prefer over <c>list[..]</c> (skips bounds checking).</remarks>
     [UnscopedRef]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly ReadOnlySpan<TItem> AsReadOnlySpan() => TBuffer.AsReadOnlySpan(in _buffer, _count);
+    public readonly ReadOnlySpan<TItem> AsReadOnlySpan() => TBuffer.AsReadOnlySpan(in _buffer, GetValidatedCount());
 
     /// <summary>
     /// Returns a read-only span over <c>[start..Count)</c>.
@@ -609,8 +686,9 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly ReadOnlySpan<TItem> Slice(int start)
     {
-        EnsureStartIndex(start);
-        return TBuffer.AsReadOnlySpan(in _buffer, start, _count - start);
+        var count = GetValidatedCount();
+        EnsureStartIndex(start, count);
+        return TBuffer.AsReadOnlySpan(in _buffer, start, count - start);
     }
 
     /// <summary>
@@ -624,7 +702,8 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly ReadOnlySpan<TItem> Slice(int start, int length)
     {
-        EnsureRange(start, length);
+        var count = GetValidatedCount();
+        EnsureRange(start, length, count);
         return TBuffer.AsReadOnlySpan(in _buffer, start, length);
     }
 
@@ -668,65 +747,13 @@ public struct InlineList<TItem, TBuffer> : IInlineList<InlineList<TItem, TBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly ReadOnlySpan<TItem>.Enumerator GetEnumerator() => AsReadOnlySpan().GetEnumerator();
 
-    /// <summary>
-    /// Returns a diagnostic string formatted as <c>InlineList&lt;TItem&gt;[Count/Capacity]</c> (allocates).
-    /// </summary>
-    /// <returns>A diagnostic string representation of this list.</returns>
-    public readonly override string ToString() => $"InlineList<{typeof(TItem).Name}>[{_count}/{Capacity}]";
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private readonly void EnsureNotFull()
+    private readonly int GetValidatedCount()
     {
-        if (IsFull)
+        var count = _count;
+        if ((uint)count > (uint)TBuffer.Length)
             ThrowCapacityExceeded();
-    }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private readonly void EnsureHasCapacityFor(int additionalCount)
-    {
-        if ((long)(uint)additionalCount + (uint)_count > TBuffer.Length)
-            ThrowCapacityExceeded();
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private readonly void EnsureElementIndex(int index)
-    {
-        if ((uint)index >= (uint)_count)
-            ThrowIndexOutOfRange();
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private readonly void EnsureInsertionIndex(int index)
-    {
-        if ((uint)index > (uint)_count)
-            ThrowIndexOutOfRange();
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private readonly void EnsureStartIndex(int start)
-    {
-        if ((uint)start > (uint)_count)
-            ThrowIndexOutOfRange();
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private readonly void EnsureRange(int start, int length)
-    {
-        if ((ulong)(uint)start + (uint)length > (uint)_count)
-            ThrowIndexOutOfRange();
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private readonly void EnsureNotEmpty()
-    {
-        if (IsEmpty)
-            ThrowIndexOutOfRange();
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private readonly void EnsureCountForPop(int count)
-    {
-        if ((uint)count > (uint)_count)
-            ThrowIndexOutOfRange();
+        return count;
     }
 }

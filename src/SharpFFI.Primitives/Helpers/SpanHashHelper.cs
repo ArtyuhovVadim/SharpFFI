@@ -33,7 +33,6 @@ public static class SpanHashHelper
     private const ulong Prime64_4 = 0x85EBCA77C2B2AE63UL;
 
     private const int RoundRotateBits = 31;
-    private const int MergeRotateBits = 27;
     private const int ConvergeRotateLane0 = 1;
     private const int ConvergeRotateLane1 = 7;
     private const int ConvergeRotateLane2 = 12;
@@ -144,8 +143,7 @@ public static class SpanHashHelper
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ulong Round(ulong acc, ulong lane)
-        => BitOperations.RotateLeft(acc + lane * Prime64_2, RoundRotateBits) * Prime64_1;
+    private static ulong Round(ulong acc, ulong lane) => BitOperations.RotateLeft(acc + lane * Prime64_2, RoundRotateBits) * Prime64_1;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong MergeRound(ulong acc, ulong lane)

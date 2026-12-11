@@ -94,6 +94,17 @@ public static unsafe class InlineListTests
         Assert.False(list.TryCopyTo(copyDest[..2]));
         list.CopyTo(copyDest);
         Assert.Equal([10, 25, 30, 40], copyDest.ToArray());
+
+        var reserved = list.AppendUninitialized(2);
+        reserved[0] = 500;
+        reserved[1] = 600;
+        Assert.Equal([10, 25, 30, 40, 500, 600], list.AsReadOnlySpan().ToArray());
+        Assert.Throws<InvalidOperationException>(() => { var l = list; _ = l.AppendUninitialized(-1); });
+        Assert.Throws<InvalidOperationException>(() => { var l = list; _ = l.AppendUninitialized(3); });
+
+        var fromSpan = InlineList<int, InlineBuffer4<int>>.FromSpan([7, 8, 9]);
+        Assert.Equal([7, 8, 9], fromSpan.ToArray());
+        Assert.Equal("items", Assert.Throws<ArgumentException>(() => _ = InlineList<int, InlineBuffer4<int>>.FromSpan([1, 2, 3, 4, 5])).ParamName);
     }
 
     [Fact]
@@ -248,7 +259,7 @@ public static unsafe class InlineListTests
     public static void ReferenceTypes_ClearRemovedSlots_ForGarbageCollection()
     {
         InlineList<object, InlineBuffer8<object>> list = default;
-        var (wrRemoveAt, wrRemoveSwap, wrClear, wrPop) = PopulateAndRemoveInIsolatedFrame(ref list);
+        var (wrRemoveAt, wrRemoveSwap, wrClear, wrPop, wrRemoveRange, wrPopMany) = PopulateAndRemoveInIsolatedFrame(ref list);
 
         ForceGc();
 
@@ -257,26 +268,36 @@ public static unsafe class InlineListTests
         Assert.False(wrRemoveAt.IsAlive);
         Assert.False(wrRemoveSwap.IsAlive);
         Assert.False(wrClear.IsAlive);
+        Assert.False(wrRemoveRange.IsAlive);
+        Assert.False(wrPopMany.IsAlive);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        static (WeakReference, WeakReference, WeakReference, WeakReference) PopulateAndRemoveInIsolatedFrame(ref InlineList<object, InlineBuffer8<object>> target)
+        static (WeakReference, WeakReference, WeakReference, WeakReference, WeakReference, WeakReference) PopulateAndRemoveInIsolatedFrame(ref InlineList<object, InlineBuffer8<object>> target)
         {
             var o0 = new object();
             var o1 = new object();
             var o2 = new object();
             var o3 = new object();
+            var o4 = new object();
+            var o5 = new object();
+            var o6 = new object();
 
             target.Append(o0);
             target.Append(o1);
             target.Append(o2);
             target.Append(o3);
+            target.Append(o4);
+            target.Append(o5);
+            target.Append(o6);
 
-            _ = target.Pop();        // removes o3
+            _ = target.Pop();        // removes o6
+            target.Pop(1);           // removes o5
+            target.RemoveRange(3, 2);// removes o3, o4 -> [o0, o1, o2]
             target.RemoveAt(0);      // removes o0 -> [o1, o2]
             _ = target.RemoveSwap(0);// removes o1 -> [o2]
             target.Clear();          // removes o2 -> []
 
-            return (new WeakReference(o0), new WeakReference(o1), new WeakReference(o2), new WeakReference(o3));
+            return (new WeakReference(o0), new WeakReference(o1), new WeakReference(o2), new WeakReference(o6), new WeakReference(o3), new WeakReference(o5));
         }
 
         static void ForceGc()
@@ -418,9 +439,9 @@ public static unsafe class InlineListTests
         Assert.Equal(template64, list64Full.AsReadOnlySpan().ToArray());
 
         var over64 = new string[65];
-        Assert.Throws<InvalidOperationException>(() => _ = new InlineList<string, InlineBuffer8<string>>(template64.AsSpan(0, 9)));
-        Assert.Throws<InvalidOperationException>(() => _ = new InlineList<string, InlineBuffer32<string>>(template64.AsSpan(0, 33)));
-        Assert.Throws<InvalidOperationException>(() => _ = new InlineList<string, InlineBuffer64<string>>(over64));
+        Assert.Throws<ArgumentException>(() => _ = new InlineList<string, InlineBuffer8<string>>(template64.AsSpan(0, 9)));
+        Assert.Throws<ArgumentException>(() => _ = new InlineList<string, InlineBuffer32<string>>(template64.AsSpan(0, 33)));
+        Assert.Throws<ArgumentException>(() => _ = new InlineList<string, InlineBuffer64<string>>(over64));
 
         // 2. Re-initializing existing reference-type lists must clear stale tail references for GC
         InlineList<object, InlineBuffer8<object>> buf8 = default;
@@ -485,5 +506,88 @@ public static unsafe class InlineListTests
 
             return arr;
         }
+    }
+
+    [Fact]
+    public static void InlineBufferAndListStringViewExtensions_SupportReadOnlyReceiversLengthSlicesAndNullTermination()
+    {
+        // 1. InlineBufferUtf8Extensions (including 'in' receivers, generic constraints, length slices, and bounded null-termination)
+        InlineBuffer16<byte> buf8 = default;
+        "hello\0GARBAGE!!!"u8.CopyTo(buf8.AsSpan());
+        buf8.AsUtf8View(5)[0] = (byte)'H';
+
+        Assert.Equal("Hello", ReadNullTerminatedConcreteUtf8(in buf8));
+        Assert.Equal("Hello", ReadNullTerminatedGenericUtf8(ref buf8));
+        Assert.Equal(16, ReadFullConcreteUtf8Length(in buf8));
+        Assert.Equal(16, ReadFullGenericUtf8Length(ref buf8));
+        Assert.Equal("Hell", ReadSlicedUtf8(in buf8, 4));
+        Assert.Equal("Hell", ReadSlicedGenericUtf8(ref buf8, 4));
+        Assert.Equal("length", Assert.Throws<ArgumentOutOfRangeException>(() => { var b = buf8; _ = b.AsUtf8View(-1); }).ParamName);
+        Assert.Equal("length", Assert.Throws<ArgumentOutOfRangeException>(() => { var b = buf8; _ = b.AsUtf8View(17); }).ParamName);
+        Assert.Equal("length", Assert.Throws<ArgumentOutOfRangeException>(() => _ = ReadSlicedUtf8(in buf8, -1)).ParamName);
+        Assert.Equal("length", Assert.Throws<ArgumentOutOfRangeException>(() => _ = ReadSlicedUtf8(in buf8, 17)).ParamName);
+        Assert.Equal("length", Assert.Throws<ArgumentOutOfRangeException>(() => { var b = buf8; _ = ReadSlicedGenericUtf8(ref b, 17); }).ParamName);
+
+        // Full buffer WITHOUT null terminator must stop safely at buffer capacity (8)
+        var fullNoNull8 = InlineBuffer8<byte>.FromSpan("01234567"u8);
+        Assert.Equal("01234567", ReadNullTerminatedGenericUtf8(ref fullNoNull8));
+
+        // 2. InlineBufferUtf16Extensions
+        InlineBuffer16<char> buf16 = default;
+        "world\0NOISE_DATA".AsSpan().CopyTo(buf16.AsSpan());
+        buf16.AsUtf16View(5)[0] = 'W';
+
+        Assert.Equal("World", ReadNullTerminatedConcreteUtf16(in buf16));
+        Assert.Equal("World", ReadNullTerminatedGenericUtf16(ref buf16));
+        Assert.Equal(16, ReadFullConcreteUtf16Length(in buf16));
+        Assert.Equal(16, ReadFullGenericUtf16Length(ref buf16));
+        Assert.Equal("Worl", ReadSlicedUtf16(in buf16, 4));
+        Assert.Equal("Worl", ReadSlicedGenericUtf16(ref buf16, 4));
+        Assert.Equal("length", Assert.Throws<ArgumentOutOfRangeException>(() => { var b = buf16; _ = b.AsUtf16View(-1); }).ParamName);
+        Assert.Equal("length", Assert.Throws<ArgumentOutOfRangeException>(() => { var b = buf16; _ = b.AsUtf16View(17); }).ParamName);
+        Assert.Equal("length", Assert.Throws<ArgumentOutOfRangeException>(() => _ = ReadSlicedUtf16(in buf16, 17)).ParamName);
+        Assert.Equal("length", Assert.Throws<ArgumentOutOfRangeException>(() => { var b = buf16; _ = ReadSlicedGenericUtf16(ref b, 17); }).ParamName);
+
+        var fullNoNull16 = InlineBuffer8<char>.FromSpan("ABCDEFGH");
+        Assert.Equal("ABCDEFGH", ReadNullTerminatedGenericUtf16(ref fullNoNull16));
+
+        // 3. InlineListUtf8Extensions & InlineListUtf16Extensions (InlineList 'in', generic IInlineList 'ref', and InlineListView)
+        var list8 = InlineList<byte, InlineBuffer16<byte>>.FromSpan("sharp_ffi"u8);
+        list8.AsUtf8View()[0] = (byte)'S';
+        Assert.Equal("Sharp_ffi", ReadConcreteListUtf8(in list8));
+        Assert.Equal("Sharp_ffi", ReadGenericListUtf8(ref list8));
+
+        var view8 = list8.AsView();
+        view8.AsUtf8View()[6] = (byte)'F';
+        Assert.Equal("Sharp_Ffi", view8.AsReadOnlyUtf8View().ToString());
+
+        var list16 = InlineList<char, InlineBuffer16<char>>.FromSpan("wide_list");
+        list16.AsUtf16View()[0] = 'W';
+        Assert.Equal("Wide_list", ReadConcreteListUtf16(in list16));
+        Assert.Equal("Wide_list", ReadGenericListUtf16(ref list16));
+
+        var view16 = list16.AsView();
+        view16.AsUtf16View()[5] = 'L';
+        Assert.Equal("Wide_List", view16.AsReadOnlyUtf16View().ToString());
+
+        static string ReadNullTerminatedConcreteUtf8(in InlineBuffer16<byte> buf) => buf.AsNullTerminatedUtf8View().ToString();
+        static string ReadNullTerminatedGenericUtf8<TBuf>(ref TBuf buf) where TBuf : struct, IInlineBuffer<TBuf, byte> => buf.AsNullTerminatedUtf8View().ToString();
+        static int ReadFullConcreteUtf8Length(in InlineBuffer16<byte> buf) => buf.AsReadOnlyUtf8View().Length;
+        static int ReadFullGenericUtf8Length<TBuf>(ref TBuf buf) where TBuf : struct, IInlineBuffer<TBuf, byte> => buf.AsReadOnlyUtf8View().Length;
+        static string ReadSlicedUtf8(in InlineBuffer16<byte> buf, int len) => buf.AsReadOnlyUtf8View(len).ToString();
+        static string ReadSlicedGenericUtf8<TBuf>(ref TBuf buf, int len) where TBuf : struct, IInlineBuffer<TBuf, byte> => buf.AsReadOnlyUtf8View(len).ToString();
+
+        static string ReadNullTerminatedConcreteUtf16(in InlineBuffer16<char> buf) => buf.AsNullTerminatedUtf16View().ToString();
+        static string ReadNullTerminatedGenericUtf16<TBuf>(ref TBuf buf) where TBuf : struct, IInlineBuffer<TBuf, char> => buf.AsNullTerminatedUtf16View().ToString();
+        static int ReadFullConcreteUtf16Length(in InlineBuffer16<char> buf) => buf.AsReadOnlyUtf16View().Length;
+        static int ReadFullGenericUtf16Length<TBuf>(ref TBuf buf) where TBuf : struct, IInlineBuffer<TBuf, char> => buf.AsReadOnlyUtf16View().Length;
+        static string ReadSlicedUtf16(in InlineBuffer16<char> buf, int len) => buf.AsReadOnlyUtf16View(len).ToString();
+        static string ReadSlicedGenericUtf16<TBuf>(ref TBuf buf, int len) where TBuf : struct, IInlineBuffer<TBuf, char> => buf.AsReadOnlyUtf16View(len).ToString();
+
+        static string ReadConcreteListUtf8(in InlineList<byte, InlineBuffer16<byte>> list) => list.AsReadOnlyUtf8View().ToString();
+        static string ReadGenericListUtf8<TList>(ref TList list) where TList : struct, IInlineList<TList, byte> => list.AsReadOnlyUtf8View().ToString();
+
+        static string ReadConcreteListUtf16(in InlineList<char, InlineBuffer16<char>> list) => list.AsReadOnlyUtf16View().ToString();
+        static string ReadGenericListUtf16<TList>(ref TList list) where TList : struct, IInlineList<TList, char> => list.AsReadOnlyUtf16View().ToString();
     }
 }

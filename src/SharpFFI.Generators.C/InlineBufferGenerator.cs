@@ -96,12 +96,22 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
         {{accessibility}} static class {{rawName}}StringViewExtensions
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly {{rawName}}<byte> buffer) =>
-                ReadOnlyUtf8StringView.FromUtf8Span(buffer.AsReadOnlySpan());
+            public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly {{rawName}}<byte> buffer) => InlineBufferUtf8Extensions.AsReadOnlyUtf8View(ref Unsafe.AsRef(in buffer));
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly {{rawName}}<char> buffer) =>
-                ReadOnlyUtf16StringView.FromUtf16Span(buffer.AsReadOnlySpan());
+            public static ReadOnlyUtf8StringView AsReadOnlyUtf8View([UnscopedRef] this ref readonly {{rawName}}<byte> buffer, int length) => InlineBufferUtf8Extensions.AsReadOnlyUtf8View(ref Unsafe.AsRef(in buffer), length);
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static ReadOnlyUtf8StringView AsNullTerminatedUtf8View([UnscopedRef] this ref readonly {{rawName}}<byte> buffer) => InlineBufferUtf8Extensions.AsNullTerminatedUtf8View(ref Unsafe.AsRef(in buffer));
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly {{rawName}}<char> buffer) => InlineBufferUtf16Extensions.AsReadOnlyUtf16View(ref Unsafe.AsRef(in buffer));
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static ReadOnlyUtf16StringView AsReadOnlyUtf16View([UnscopedRef] this ref readonly {{rawName}}<char> buffer, int length) => InlineBufferUtf16Extensions.AsReadOnlyUtf16View(ref Unsafe.AsRef(in buffer), length);
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static ReadOnlyUtf16StringView AsNullTerminatedUtf16View([UnscopedRef] this ref readonly {{rawName}}<char> buffer) => InlineBufferUtf16Extensions.AsNullTerminatedUtf16View(ref Unsafe.AsRef(in buffer));
         }
         """;
 
