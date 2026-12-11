@@ -78,7 +78,7 @@ public readonly unsafe struct Ptr<T> :
     /// <returns>A <see cref="Ptr{T}"/> to element <c>0</c> of the pinned array.</returns>
     /// <exception cref="NullReferenceException"><paramref name="handle"/> is not initialized or is already disposed.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Ptr<T> FromPinnedArray(PinnedGCHandle<T[]> handle) => new(GCHandleExtensions.GetAddressOfArrayData(handle));
+    public static Ptr<T> FromPinnedArray(PinnedGCHandle<T[]> handle) => new(handle.GetAddressOfArrayData());
 
     /// <summary>
     /// Creates a <see cref="Ptr{T}"/> reinterpreting the raw object payload of a pinned object handle (such as a boxed <typeparamref name="T"/> struct or sequential blittable class).

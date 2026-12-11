@@ -87,6 +87,47 @@ internal static unsafe class PtrHelper
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static string FormatSpan(nuint address, nuint length, string? format, IFormatProvider? formatProvider) => $"{Format(address, format, formatProvider)}[{length.ToString(formatProvider)}]";
+
+    public static bool TryFormatSpan(nuint address, nuint length, Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+    {
+        if (TryFormat(address, destination, out var addrChars, format, provider) &&
+            destination.Length - addrChars >= 3)
+        {
+            destination[addrChars] = '[';
+            if (length.TryFormat(destination[(addrChars + 1)..^1], out var lenChars, default, provider))
+            {
+                var closeIndex = addrChars + 1 + lenChars;
+                destination[closeIndex] = ']';
+                charsWritten = closeIndex + 1;
+                return true;
+            }
+        }
+
+        charsWritten = 0;
+        return false;
+    }
+
+    public static bool TryFormatSpan(nuint address, nuint length, Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+    {
+        if (TryFormat(address, utf8Destination, out var addrBytes, format, provider) &&
+            utf8Destination.Length - addrBytes >= 3)
+        {
+            utf8Destination[addrBytes] = (byte)'[';
+            if (length.TryFormat(utf8Destination[(addrBytes + 1)..^1], out var lenBytes, default, provider))
+            {
+                var closeIndex = addrBytes + 1 + lenBytes;
+                utf8Destination[closeIndex] = (byte)']';
+                bytesWritten = closeIndex + 1;
+                return true;
+            }
+        }
+
+        bytesWritten = 0;
+        return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsZero<T>(T* element) where T : unmanaged
     {
         if (sizeof(T) == 16)
