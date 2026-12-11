@@ -74,7 +74,7 @@ public static class InlineBufferUtf8Extensions
     public static ReadOnlyUtf8StringView AsNullTerminatedUtf8View<TBuffer>([UnscopedRef] this ref TBuffer buffer) where TBuffer : struct, IInlineBuffer<TBuffer, byte>
     {
         var span = TBuffer.AsReadOnlySpan(in buffer, TBuffer.Length);
-        return ReadOnlyUtf8StringView.FromUtf8Span(span[..Utf8StringView.GetLength(span)]);
+        return ReadOnlyUtf8StringView.FromUtf8Span(span[..Utf8StringView.GetNullTerminatedLength(span)]);
     }
 
     [DoesNotReturn]

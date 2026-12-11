@@ -35,15 +35,15 @@ public unsafe class ReadOnlyUtf16StringViewTests
     {
         // Arrange & Act
         var viewNull = ReadOnlyUtf16StringView.FromPointer((char*)null);
-        var viewUntyped = ReadOnlyUtf16StringView.FromPointer(ReadOnlyPtr.Null);
+        var viewTypedNull = ReadOnlyUtf16StringView.FromPointer(ReadOnlyPtr<char>.Null);
         var viewCStr = ReadOnlyUtf16StringView.FromUtf16CString(ReadOnlyUtf16CString.Null);
 
         // Assert
         Assert.True(viewNull.IsEmpty);
         Assert.Equal(0, viewNull.Length);
 
-        Assert.True(viewUntyped.IsEmpty);
-        Assert.Equal(0, viewUntyped.Length);
+        Assert.True(viewTypedNull.IsEmpty);
+        Assert.Equal(0, viewTypedNull.Length);
 
         Assert.True(viewCStr.IsEmpty);
         Assert.Equal(0, viewCStr.Length);
@@ -61,10 +61,18 @@ public unsafe class ReadOnlyUtf16StringViewTests
         Assert.True(roSrc.TryCopyTo(Utf16StringView.FromUtf16Span(dstEqual)));
         Assert.Equal(src, dstEqual);
 
+        // Act & Assert - Direct Span, char[], and default destinations
+        var dstArr = new char[3];
+        roSrc.CopyTo(dstArr);
+        Assert.Equal(src, dstArr);
+        Assert.False(roSrc.TryCopyTo(default));
+
         // Act & Assert - Smaller destination
         var dstSmaller = new char[2];
         Assert.False(roSrc.TryCopyTo(Utf16StringView.FromUtf16Span(dstSmaller)));
+        Assert.False(roSrc.TryCopyTo(dstSmaller));
         Assert.Throws<ArgumentException>(() => ReadOnlyUtf16StringView.FromUtf16Span(src).CopyTo(Utf16StringView.FromUtf16Span(dstSmaller)));
+        Assert.Throws<ArgumentException>(() => ReadOnlyUtf16StringView.FromUtf16Span(src).CopyTo(dstSmaller));
     }
 
     [Fact]
@@ -74,9 +82,11 @@ public unsafe class ReadOnlyUtf16StringViewTests
         char[] arr = ['h', 'e', 'l', 'l', 'o'];
         var roView = ReadOnlyUtf16StringView.FromUtf16Span(arr);
 
-        // Act & Assert - Valid slices
+        // Act & Assert - Valid slices and Index/Range indexers
         Assert.Equal(4, roView.Slice(1).Length);
         Assert.Equal("el", roView.Slice(1, 2).ToString());
+        Assert.Equal("el", roView[1..3].ToString());
+        Assert.Equal('o', roView[^1]);
         Assert.True(roView.Slice(5, 0).IsEmpty);
 
         // Act & Assert - Invalid slices
@@ -136,7 +146,7 @@ public unsafe class ReadOnlyUtf16StringViewTests
         // Act & Assert
         fixed (char* p = arr)
         {
-            var view = ReadOnlyUtf16StringView.FromPointerLength(ReadOnlyPtr.FromPointer((void*)p), 4);
+            var view = ReadOnlyUtf16StringView.FromPointerLength(ReadOnlyPtr.FromPointer((void*)p).Cast<char>(), 4);
             Assert.Equal(4, view.Length);
             Assert.Equal("abcd", view.ToString());
         }
@@ -208,6 +218,17 @@ public unsafe class ReadOnlyUtf16StringViewTests
         Assert.False(opEqDiff);
         Assert.False(opNeqSame);
         Assert.True(opNeqDiff);
+
+        string? nullStr = null;
+        Assert.True(v1 == "test");
+        Assert.True("test" == v1);
+        Assert.True(v1 != "diff");
+        Assert.False(ReadOnlyUtf16StringView.Empty == nullStr);
+        Assert.False(ReadOnlyUtf16StringView.Empty == null);
+        Assert.True(ReadOnlyUtf16StringView.Empty == string.Empty);
+        Assert.True(v1 == "test".AsSpan());
+        Assert.True(v1 == arr2.AsSpan());
+        Assert.True(v1 == arr2);
     }
 
     [Fact]

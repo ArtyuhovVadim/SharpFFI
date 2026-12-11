@@ -74,7 +74,7 @@ public static class InlineBufferUtf16Extensions
     public static ReadOnlyUtf16StringView AsNullTerminatedUtf16View<TBuffer>([UnscopedRef] this ref TBuffer buffer) where TBuffer : struct, IInlineBuffer<TBuffer, char>
     {
         var span = TBuffer.AsReadOnlySpan(in buffer, TBuffer.Length);
-        return ReadOnlyUtf16StringView.FromUtf16Span(span[..Utf16StringView.GetLength(span)]);
+        return ReadOnlyUtf16StringView.FromUtf16Span(span[..Utf16StringView.GetNullTerminatedLength(span)]);
     }
 
     [DoesNotReturn]

@@ -580,7 +580,7 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         Assert.True(mutView8.Equals(roView8FromSpan));
         Assert.True(roView8FromSpan.Equals(mutView8));
         Assert.Equal(0, mutView8.CompareTo(roView8FromSpan));
-        Assert.Equal(3, ReadOnlyUtf8StringView.GetLength("abc\0def"u8));
+        Assert.Equal(3, ReadOnlyUtf8StringView.GetNullTerminatedLength("abc\0def"u8));
         Assert.Equal(Utf8StringView.GetHashCode("abc"u8), ReadOnlyUtf8StringView.GetHashCode("abc"u8));
 
         Span<char> mutableChars = stackalloc char[] { 'a', 'b' };
@@ -590,7 +590,7 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         Assert.True(mutView16.Equals(roView16FromSpan));
         Assert.True(mutView16.Equals(roView16FromString));
         Assert.True(mutView16.CompareTo(ReadOnlyUtf16StringView.FromString("ac")) < 0);
-        Assert.Equal(3, ReadOnlyUtf16StringView.GetLength("abc\0def"));
+        Assert.Equal(3, ReadOnlyUtf16StringView.GetNullTerminatedLength("abc\0def"));
         Assert.Equal(Utf16StringView.GetHashCode("abc"), ReadOnlyUtf16StringView.GetHashCode("abc"));
 
         var raw8 = "hello\0"u8.ToArray();

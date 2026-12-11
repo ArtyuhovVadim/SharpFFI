@@ -26,7 +26,7 @@ public static unsafe class InlineCStringHelper
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf8FromUtf16(scoped ReadOnlySpan<char> value, Span<byte> buffer) =>
-        WriteUtf8FromUtf16NoEmbeddedNull(value[..Utf16StringView.GetLength(value)], buffer);
+        WriteUtf8FromUtf16NoEmbeddedNull(value[..Utf16StringView.GetNullTerminatedLength(value)], buffer);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void OverwriteUtf8FromString(string value, Span<byte> buffer)
@@ -43,7 +43,7 @@ public static unsafe class InlineCStringHelper
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf8(scoped ReadOnlySpan<byte> utf8Value, Span<byte> buffer) =>
-        WriteUtf8NoEmbeddedNull(utf8Value[..Utf8StringView.GetLength(utf8Value)], buffer);
+        WriteUtf8NoEmbeddedNull(utf8Value[..Utf8StringView.GetNullTerminatedLength(utf8Value)], buffer);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf8FromPointer(ReadOnlyPtr<byte> pointer, Span<byte> buffer)
@@ -90,7 +90,7 @@ public static unsafe class InlineCStringHelper
 
     public static bool TryWriteUtf8FromUtf16(scoped ReadOnlySpan<char> value, Span<byte> buffer)
     {
-        value = value[..Utf16StringView.GetLength(value)];
+        value = value[..Utf16StringView.GetNullTerminatedLength(value)];
         var maxByteLength = buffer.Length - 1;
 
         if (value.IsEmpty)
@@ -115,7 +115,7 @@ public static unsafe class InlineCStringHelper
 
     public static bool TryOverwriteUtf8FromUtf16(scoped ReadOnlySpan<char> value, Span<byte> buffer)
     {
-        value = value[..Utf16StringView.GetLength(value)];
+        value = value[..Utf16StringView.GetNullTerminatedLength(value)];
         var maxByteLength = buffer.Length - 1;
 
         if (value.IsEmpty)
@@ -156,7 +156,7 @@ public static unsafe class InlineCStringHelper
 
     public static bool TryWriteUtf8(scoped ReadOnlySpan<byte> utf8Value, Span<byte> buffer)
     {
-        utf8Value = utf8Value[..Utf8StringView.GetLength(utf8Value)];
+        utf8Value = utf8Value[..Utf8StringView.GetNullTerminatedLength(utf8Value)];
         var maxByteLength = buffer.Length - 1;
 
         if ((uint)utf8Value.Length > (uint)maxByteLength)
@@ -179,7 +179,7 @@ public static unsafe class InlineCStringHelper
         var maxByteLength = buffer.Length - 1;
         var maxChars = maxByteLength + 1;
         var window = value.Length > maxChars ? value[..maxChars] : value;
-        WriteUtf8FromUtf16TruncatedNoEmbeddedNull(window[..Utf16StringView.GetLength(window)], buffer);
+        WriteUtf8FromUtf16TruncatedNoEmbeddedNull(window[..Utf16StringView.GetNullTerminatedLength(window)], buffer);
     }
 
     public static void WriteUtf8Truncated(scoped ReadOnlySpan<byte> utf8Value, Span<byte> buffer)
@@ -187,7 +187,7 @@ public static unsafe class InlineCStringHelper
         var maxByteLength = buffer.Length - 1;
         var maxWindow = maxByteLength + 1;
         var window = utf8Value.Length > maxWindow ? utf8Value[..maxWindow] : utf8Value;
-        WriteUtf8TruncatedNoEmbeddedNull(window[..Utf8StringView.GetLength(window)], buffer);
+        WriteUtf8TruncatedNoEmbeddedNull(window[..Utf8StringView.GetNullTerminatedLength(window)], buffer);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -243,11 +243,11 @@ public static unsafe class InlineCStringHelper
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf16(scoped ReadOnlySpan<char> value, Span<char> buffer) =>
-        WriteUtf16NoEmbeddedNull(value[..Utf16StringView.GetLength(value)], buffer);
+        WriteUtf16NoEmbeddedNull(value[..Utf16StringView.GetNullTerminatedLength(value)], buffer);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteUtf16FromUtf8(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer) =>
-        WriteUtf16FromUtf8NoEmbeddedNull(utf8Value[..Utf8StringView.GetLength(utf8Value)], buffer);
+        WriteUtf16FromUtf8NoEmbeddedNull(utf8Value[..Utf8StringView.GetNullTerminatedLength(utf8Value)], buffer);
 
     public static void OverwriteUtf16FromUtf8(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer)
     {
@@ -300,7 +300,7 @@ public static unsafe class InlineCStringHelper
 
     public static bool TryWriteUtf16(scoped ReadOnlySpan<char> value, Span<char> buffer)
     {
-        value = value[..Utf16StringView.GetLength(value)];
+        value = value[..Utf16StringView.GetNullTerminatedLength(value)];
         var maxCharLength = buffer.Length - 1;
 
         if ((uint)value.Length > (uint)maxCharLength)
@@ -313,7 +313,7 @@ public static unsafe class InlineCStringHelper
 
     public static bool TryWriteUtf16FromUtf8(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer)
     {
-        utf8Value = utf8Value[..Utf8StringView.GetLength(utf8Value)];
+        utf8Value = utf8Value[..Utf8StringView.GetNullTerminatedLength(utf8Value)];
         var maxCharLength = buffer.Length - 1;
 
         if (utf8Value.IsEmpty)
@@ -334,7 +334,7 @@ public static unsafe class InlineCStringHelper
 
     public static bool TryOverwriteUtf16FromUtf8(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer)
     {
-        utf8Value = utf8Value[..Utf8StringView.GetLength(utf8Value)];
+        utf8Value = utf8Value[..Utf8StringView.GetNullTerminatedLength(utf8Value)];
         var maxCharLength = buffer.Length - 1;
 
         if (utf8Value.IsEmpty)
@@ -385,7 +385,7 @@ public static unsafe class InlineCStringHelper
         var maxCharLength = buffer.Length - 1;
         var maxWindow = maxCharLength + 1;
         var window = value.Length > maxWindow ? value[..maxWindow] : value;
-        WriteUtf16TruncatedNoEmbeddedNull(window[..Utf16StringView.GetLength(window)], buffer);
+        WriteUtf16TruncatedNoEmbeddedNull(window[..Utf16StringView.GetNullTerminatedLength(window)], buffer);
     }
 
     public static void WriteUtf16FromUtf8Truncated(scoped ReadOnlySpan<byte> utf8Value, Span<char> buffer)
@@ -393,7 +393,7 @@ public static unsafe class InlineCStringHelper
         var maxCharLength = buffer.Length - 1;
         var maxBytes = (long)maxCharLength * 3 + 1;
         var window = utf8Value.Length > maxBytes ? utf8Value[..(int)maxBytes] : utf8Value;
-        WriteUtf16FromUtf8TruncatedNoEmbeddedNull(window[..Utf8StringView.GetLength(window)], buffer);
+        WriteUtf16FromUtf8TruncatedNoEmbeddedNull(window[..Utf8StringView.GetNullTerminatedLength(window)], buffer);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

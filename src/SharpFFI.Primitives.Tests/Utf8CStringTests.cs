@@ -168,36 +168,36 @@ public unsafe class Utf8CStringTests
     }
 
     [Fact]
-    public void StaticMethods_GetLengthAndGetHashCode()
+    public void StaticMethods_GetNullTerminatedLengthAndHashCode()
     {
         // Null pointer
-        Assert.Equal(0, Utf8StringView.GetLength((byte*)null));
-        Assert.Equal(0, Utf8StringView.GetLength(ReadOnlyPtr.Null));
-        Assert.Equal(0, Utf8StringView.GetHashCode((byte*)null));
-        Assert.Equal(0, Utf8StringView.GetHashCode(ReadOnlyPtr.Null));
+        Assert.Equal(0, Utf8StringView.GetNullTerminatedLength((byte*)null));
+        Assert.Equal(0, Utf8StringView.GetNullTerminatedLength(ReadOnlyPtr<byte>.Null));
+        Assert.Equal(0, Utf8StringView.GetNullTerminatedHashCode((byte*)null));
+        Assert.Equal(0, Utf8StringView.GetNullTerminatedHashCode(ReadOnlyPtr<byte>.Null));
 
         // Empty span vs empty null-terminated string
         byte zero = 0;
-        Assert.Equal(0, Utf8StringView.GetLength(ReadOnlySpan<byte>.Empty));
-        Assert.Equal(Utf8StringView.GetHashCode(&zero), Utf8StringView.GetHashCode(ReadOnlySpan<byte>.Empty));
+        Assert.Equal(0, Utf8StringView.GetNullTerminatedLength(ReadOnlySpan<byte>.Empty));
+        Assert.Equal(Utf8StringView.GetNullTerminatedHashCode(&zero), Utf8StringView.GetHashCode(ReadOnlySpan<byte>.Empty));
 
         // Terminated string
         var bytes = "Hello, World!\0Extra"u8.ToArray();
         fixed (byte* p = bytes)
         {
-            Assert.Equal(13, Utf8StringView.GetLength(p));
-            Assert.Equal(13, Utf8StringView.GetLength(ReadOnlyPtr.FromPointer((void*)p)));
-            Assert.Equal(13, Utf8StringView.GetLength(bytes.AsSpan()));
+            Assert.Equal(13, Utf8StringView.GetNullTerminatedLength(p));
+            Assert.Equal(13, Utf8StringView.GetNullTerminatedLength(ReadOnlyPtr.FromPointer((void*)p).Cast<byte>()));
+            Assert.Equal(13, Utf8StringView.GetNullTerminatedLength(bytes.AsSpan()));
 
             var expectedHash = Utf8CString.FromPointer(p).GetHashCode();
-            Assert.Equal(expectedHash, Utf8StringView.GetHashCode(p));
-            Assert.Equal(expectedHash, Utf8StringView.GetHashCode(ReadOnlyPtr.FromPointer((void*)p)));
+            Assert.Equal(expectedHash, Utf8StringView.GetNullTerminatedHashCode(p));
+            Assert.Equal(expectedHash, Utf8StringView.GetNullTerminatedHashCode(ReadOnlyPtr.FromPointer((void*)p).Cast<byte>()));
             Assert.Equal(expectedHash, Utf8StringView.GetHashCode(bytes.AsSpan(0, 13)));
         }
 
         // Unterminated span
         var unterminated = "NoTerminator"u8.ToArray();
-        Assert.Equal(unterminated.Length, Utf8StringView.GetLength(unterminated.AsSpan()));
+        Assert.Equal(unterminated.Length, Utf8StringView.GetNullTerminatedLength(unterminated.AsSpan()));
     }
 
     [Fact]

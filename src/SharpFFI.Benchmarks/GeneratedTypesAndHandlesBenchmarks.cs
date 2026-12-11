@@ -255,7 +255,7 @@ public class GeneratedTypesAndHandlesBenchmarks
     public int ViewProj_GenByteBuffer64_ReadOnlyUtf8NullScan()
     {
         ReadOnlyUtf8StringView view = _filledGenByteBuf64.AsReadOnlyUtf8View();
-        int len = ReadOnlyUtf8StringView.GetLength(view.Span);
+        int len = ReadOnlyUtf8StringView.GetNullTerminatedLength(view.Span);
         return view.Slice(0, len).Length;
     }
 

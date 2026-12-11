@@ -153,7 +153,7 @@ public readonly unsafe struct ReadOnlyUtf8CString :
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override int GetHashCode() => Utf8StringView.GetHashCode(Pointer);
+    public override int GetHashCode() => Utf8StringView.GetNullTerminatedHashCode(Pointer);
 
     /// <summary>
     /// Compares this instance lexicographically with another <see cref="ReadOnlyUtf8CString"/> (<see cref="Null"/> precedes non-null instances).

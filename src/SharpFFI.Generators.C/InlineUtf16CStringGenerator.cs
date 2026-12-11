@@ -359,7 +359,7 @@ public sealed class InlineUtf16CStringGenerator() : TypeGenerator<InlineUtf16CSt
                 public {{ro}}int Length
                 {
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    get => Utf16StringView.GetLength(SpanBufferHelper.AsReadOnlySpan(in Unsafe.As<ushort, char>(ref Unsafe.AsRef(in _buffer._item0)), {{maxCharLength}}));
+                    get => Utf16StringView.GetNullTerminatedLength(SpanBufferHelper.AsReadOnlySpan(in Unsafe.As<ushort, char>(ref Unsafe.AsRef(in _buffer._item0)), {{maxCharLength}}));
                 }
 
                 public {{ro}}bool IsEmpty

@@ -95,7 +95,7 @@ public readonly unsafe struct Utf16CString :
     /// Returns a mutable character span over the string up to the null terminator, or an empty span if <see cref="IsNull"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Span<char> AsSpan() => new(Pointer.Value, Utf16StringView.GetLength(Pointer));
+    public Span<char> AsSpan() => new(Pointer.Value, Utf16StringView.GetNullTerminatedLength(Pointer));
 
     /// <summary>
     /// Returns a read-only character span over the string up to the null terminator, or an empty span if <see cref="IsNull"/>.
@@ -158,7 +158,7 @@ public readonly unsafe struct Utf16CString :
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override int GetHashCode() => Utf16StringView.GetHashCode(Pointer);
+    public override int GetHashCode() => Utf16StringView.GetNullTerminatedHashCode(Pointer);
 
     /// <summary>
     /// Compares this instance lexicographically with another <see cref="Utf16CString"/> (<see cref="Null"/> precedes non-null instances).

@@ -358,7 +358,7 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                 public {{ro}}int Length
                 {
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    get => Utf8StringView.GetLength(SpanBufferHelper.AsReadOnlySpan(in _buffer._item0, {{maxByteLength}}));
+                    get => Utf8StringView.GetNullTerminatedLength(SpanBufferHelper.AsReadOnlySpan(in _buffer._item0, {{maxByteLength}}));
                 }
 
                 public {{ro}}bool IsEmpty

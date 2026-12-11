@@ -35,15 +35,15 @@ public unsafe class ReadOnlyUtf8StringViewTests
     {
         // Arrange & Act
         var roViewNull = ReadOnlyUtf8StringView.FromPointer((byte*)null);
-        var roViewUntyped = ReadOnlyUtf8StringView.FromPointer(ReadOnlyPtr.Null);
+        var roViewTypedNull = ReadOnlyUtf8StringView.FromPointer(ReadOnlyPtr<byte>.Null);
         var roViewCStr = ReadOnlyUtf8StringView.FromUtf8CString(ReadOnlyUtf8CString.Null);
 
         // Assert
         Assert.True(roViewNull.IsEmpty);
         Assert.Equal(0, roViewNull.Length);
 
-        Assert.True(roViewUntyped.IsEmpty);
-        Assert.Equal(0, roViewUntyped.Length);
+        Assert.True(roViewTypedNull.IsEmpty);
+        Assert.Equal(0, roViewTypedNull.Length);
 
         Assert.True(roViewCStr.IsEmpty);
         Assert.Equal(0, roViewCStr.Length);
@@ -61,10 +61,18 @@ public unsafe class ReadOnlyUtf8StringViewTests
         Assert.True(roSrc.TryCopyTo(Utf8StringView.FromUtf8Span(dstEqual)));
         Assert.Equal(src, dstEqual);
 
+        // Act & Assert - Direct Span, byte[], InlineArray, and default destinations
+        var dstArr = new byte[3];
+        roSrc.CopyTo(dstArr);
+        Assert.Equal(src, dstArr);
+        Assert.False(roSrc.TryCopyTo(default));
+
         // Act & Assert - Smaller destination
         var dstSmaller = new byte[2];
         Assert.False(roSrc.TryCopyTo(Utf8StringView.FromUtf8Span(dstSmaller)));
+        Assert.False(roSrc.TryCopyTo(dstSmaller));
         Assert.Throws<ArgumentException>(() => ReadOnlyUtf8StringView.FromUtf8Span(src).CopyTo(Utf8StringView.FromUtf8Span(dstSmaller)));
+        Assert.Throws<ArgumentException>(() => ReadOnlyUtf8StringView.FromUtf8Span(src).CopyTo(dstSmaller));
     }
 
     [Fact]
@@ -74,9 +82,11 @@ public unsafe class ReadOnlyUtf8StringViewTests
         var arr = "hello"u8.ToArray();
         var roView = ReadOnlyUtf8StringView.FromUtf8Span(arr);
 
-        // Act & Assert - Valid slices
+        // Act & Assert - Valid slices and Index/Range indexers
         Assert.Equal(4, roView.Slice(1).Length);
         Assert.Equal("el", roView.Slice(1, 2).ToString());
+        Assert.Equal("el", roView[1..3].ToString());
+        Assert.Equal((byte)'o', roView[^1]);
         Assert.True(roView.Slice(5, 0).IsEmpty);
 
         // Act & Assert - Invalid slices
@@ -136,7 +146,7 @@ public unsafe class ReadOnlyUtf8StringViewTests
         // Act & Assert
         fixed (byte* p = arr)
         {
-            var view = ReadOnlyUtf8StringView.FromPointerLength(ReadOnlyPtr.FromPointer((void*)p), 4);
+            var view = ReadOnlyUtf8StringView.FromPointerLength(ReadOnlyPtr.FromPointer((void*)p).Cast<byte>(), 4);
             Assert.Equal(4, view.Length);
             Assert.Equal("abcd", view.ToString());
         }
@@ -190,6 +200,15 @@ public unsafe class ReadOnlyUtf8StringViewTests
         Assert.False(opEqDiff);
         Assert.False(opNeqSame);
         Assert.True(opNeqDiff);
+
+        var u8Str = Utf8String.FromString("test");
+        Assert.True(v1 == "test"u8);
+        Assert.True("test"u8 == v1);
+        Assert.True(v1 != "diff"u8);
+        Assert.True(v1 == u8Str);
+        Assert.True(u8Str == v1);
+        Assert.True(v1 == arr2.AsSpan());
+        Assert.True(v1 == arr2);
     }
 
     [Fact]

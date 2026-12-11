@@ -35,15 +35,15 @@ public unsafe class Utf8StringViewTests
     {
         // Arrange & Act
         var viewNull = Utf8StringView.FromPointer((byte*)null);
-        var viewUntyped = Utf8StringView.FromPointer(Ptr.Null);
+        var viewTypedNull = Utf8StringView.FromPointer(Ptr<byte>.Null);
         var viewCStr = Utf8StringView.FromUtf8CString(Utf8CString.Null);
 
         // Assert
         Assert.True(viewNull.IsEmpty);
         Assert.Equal(0, viewNull.Length);
 
-        Assert.True(viewUntyped.IsEmpty);
-        Assert.Equal(0, viewUntyped.Length);
+        Assert.True(viewTypedNull.IsEmpty);
+        Assert.Equal(0, viewTypedNull.Length);
 
         Assert.True(viewCStr.IsEmpty);
         Assert.Equal(0, viewCStr.Length);
@@ -88,10 +88,25 @@ public unsafe class Utf8StringViewTests
         srcView.CopyTo(Utf8StringView.FromUtf8Span(dstEqual));
         Assert.Equal(src, dstEqual);
 
+        // Act & Assert - Direct Span, byte[], InlineArray, default, and Utf8StringView destinations
+        var dstSpan = new byte[3];
+        srcView.CopyTo(dstSpan.AsSpan());
+        Assert.Equal(src, dstSpan);
+        dstSpan.AsSpan().Clear();
+        srcView.CopyTo(dstSpan);
+        Assert.Equal(src, dstSpan);
+
+        SharpFFI.Primitives.Collections.InlineBuffer16<byte> inlineDst = default;
+        Assert.True(srcView.TryCopyTo(inlineDst));
+        Assert.Equal(src, inlineDst.AsReadOnlySpan(0, 3).ToArray());
+        Assert.False(srcView.TryCopyTo(default));
+
         // Act & Assert - Smaller destination
         var dstSmaller = new byte[2];
         Assert.False(srcView.TryCopyTo(Utf8StringView.FromUtf8Span(dstSmaller)));
+        Assert.False(srcView.TryCopyTo(dstSmaller));
         Assert.Throws<ArgumentException>(() => Utf8StringView.FromUtf8Span(src).CopyTo(Utf8StringView.FromUtf8Span(dstSmaller)));
+        Assert.Throws<ArgumentException>(() => Utf8StringView.FromUtf8Span(src).CopyTo(dstSmaller));
     }
 
     [Fact]
@@ -101,9 +116,15 @@ public unsafe class Utf8StringViewTests
         var arr = "hello"u8.ToArray();
         var view = Utf8StringView.FromUtf8Span(arr);
 
-        // Act & Assert - Valid slices
+        // Act & Assert - Valid slices and Index/Range indexers
         Assert.Equal(4, view.Slice(1).Length);
         Assert.Equal("el", view.Slice(1, 2).ToString());
+        Assert.Equal("el", view[1..3].ToString());
+        Assert.Equal("ell", view[1..^1].ToString());
+        Assert.Equal((byte)'o', view[^1]);
+        view[^1] = (byte)'!';
+        Assert.Equal("hell!", view.ToString());
+        view[^1] = (byte)'o';
         Assert.True(view.Slice(5, 0).IsEmpty);
 
         // Act & Assert - Invalid slices
@@ -169,7 +190,7 @@ public unsafe class Utf8StringViewTests
         // Act & Assert
         fixed (byte* p = arr)
         {
-            var view = Utf8StringView.FromPointerLength(Ptr.FromPointer((void*)p), 4);
+            var view = Utf8StringView.FromPointerLength(Ptr.FromPointer((void*)p).Cast<byte>(), 4);
             Assert.Equal(4, view.Length);
             Assert.Equal("abcd", view.ToString());
         }
@@ -224,6 +245,19 @@ public unsafe class Utf8StringViewTests
         Assert.False(opEqDiff);
         Assert.False(opNeqSame);
         Assert.True(opNeqDiff);
+
+        // Cross-type == / != with u8 literals, ReadOnlyUtf8StringView, Span<byte>, byte[], and Utf8String
+        var ro = ReadOnlyUtf8StringView.FromUtf8Span("test"u8);
+        var u8Str = Utf8String.FromString("test");
+        Assert.True(v1 == "test"u8);
+        Assert.True("test"u8 == v1);
+        Assert.True(v1 != "diff"u8);
+        Assert.True(v1 == ro);
+        Assert.True(ro == v1);
+        Assert.True(v1 == u8Str);
+        Assert.True(u8Str == v1);
+        Assert.True(v1 == arr2.AsSpan());
+        Assert.True(v1 == arr2);
     }
 
     [Fact]

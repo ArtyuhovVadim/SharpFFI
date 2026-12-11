@@ -202,7 +202,7 @@ public ref struct InlineUtf8InterpolatedStringHandler<TBuffer> where TBuffer : s
             return false;
         }
 
-        var actualLength = Utf8StringView.GetLength(_buffer[.._pos]);
+        var actualLength = Utf8StringView.GetNullTerminatedLength(_buffer[.._pos]);
         bytesWritten = actualLength;
         _buffer[actualLength..].Clear();
         return true;
@@ -355,7 +355,7 @@ public ref struct InlineUtf16InterpolatedStringHandler<TBuffer> where TBuffer : 
             return false;
         }
 
-        var actualLength = Utf16StringView.GetLength(_buffer[..charsWritten]);
+        var actualLength = Utf16StringView.GetNullTerminatedLength(_buffer[..charsWritten]);
         charsWritten = actualLength;
         _buffer[actualLength..].Clear();
         return true;
