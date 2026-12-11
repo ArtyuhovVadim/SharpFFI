@@ -9,8 +9,6 @@ using SharpFFI.Primitives.Helpers;
 using SharpFFI.Primitives.Utf16;
 using SharpFFI.Primitives.Utf8;
 
-#pragma warning disable CS0809
-
 namespace SharpFFI.Primitives.Collections;
 
 /// <summary>
@@ -91,8 +89,19 @@ public unsafe ref struct ScopedArena : IDisposable
     }
 
     [DoesNotReturn]
-    private static void ThrowInvalidAlignment() =>
-        throw new ArgumentException("Alignment must be zero or a positive power of two.", "alignment");
+    private static void ThrowInvalidAlignment() => throw new ArgumentException("Alignment must be zero or a positive power of two.", "alignment");
+
+#pragma warning disable CS0809
+    /// <inheritdoc/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [Obsolete("Equals(object) on ref struct is not supported.", true)]
+    public readonly override bool Equals(object? obj) => throw new NotSupportedException();
+
+    /// <inheritdoc/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [Obsolete("GetHashCode() on ref struct is not supported.", true)]
+    public readonly override int GetHashCode() => throw new NotSupportedException();
+#pragma warning restore CS0809
 
     /// <summary>
     /// Allocates an untyped block of <paramref name="byteCount"/> raw bytes in the arena and returns its stable <see cref="Ptr"/> (or <see cref="Ptr.Null"/> if <paramref name="byteCount"/> is <c>0</c>).
@@ -113,7 +122,9 @@ public unsafe ref struct ScopedArena : IDisposable
         else
         {
             if (!BitOperations.IsPow2(alignment))
+            {
                 ThrowInvalidAlignment();
+            }
 
             effectiveAlignment = alignment;
         }
@@ -155,9 +166,8 @@ public unsafe ref struct ScopedArena : IDisposable
     /// <param name="alignment">An optional power-of-two byte alignment (<c>0</c> uses the natural alignment of <typeparamref name="T"/>; values smaller than natural alignment are raised to natural alignment).</param>
     /// <returns>A stable <see cref="Ptr{T}"/> to the stored copy of <paramref name="value"/>.</returns>
     /// <exception cref="ArgumentException"><paramref name="alignment"/> is non-zero and not a power of two.</exception>
-    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Ptr<T> Alloc<T>(scoped in T value, nuint alignment = 0) where T : unmanaged
+    public Ptr<T> Copy<T>(scoped in T value, nuint alignment = 0) where T : unmanaged
     {
         var effectiveAlignment = ResolveAlignment<T>(alignment);
         var pointer = (T*)AllocRaw((nuint)sizeof(T), effectiveAlignment);
@@ -216,6 +226,14 @@ public unsafe ref struct ScopedArena : IDisposable
     }
 
     /// <summary>
+    /// Encodes <paramref name="value"/> into a null-terminated UTF-8 C string inside the arena (truncating at the first embedded null character, if any), or returns <see cref="Utf8CString.Null"/> when <paramref name="value"/> is <see langword="null"/>.
+    /// </summary>
+    /// <param name="value">The managed string to encode, or <see langword="null"/>.</param>
+    /// <returns>A mutable <see cref="Utf8CString"/> pointing into the arena, or <see cref="Utf8CString.Null"/> if <paramref name="value"/> is <see langword="null"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Utf8CString AllocUtf8(string? value) => value is null ? Utf8CString.Null : AllocUtf8(value.AsSpan());
+
+    /// <summary>
     /// Encodes <paramref name="value"/> into a null-terminated UTF-8 C string inside the arena (truncating at the first embedded null character, if any).
     /// </summary>
     /// <param name="value">The UTF-16 character span to encode.</param>
@@ -265,8 +283,7 @@ public unsafe ref struct ScopedArena : IDisposable
 
         for (var i = 0; i < count; i++)
         {
-            var item = values[i];
-            tablePtr[i] = item is null ? ReadOnlyUtf8CString.Null : AllocUtf8(item.AsSpan());
+            tablePtr[i] = AllocUtf8(values[i]);
         }
 
         return new PtrSpan<ReadOnlyUtf8CString>(tablePtr, (nuint)count, true);
@@ -285,10 +302,20 @@ public unsafe ref struct ScopedArena : IDisposable
         var tablePtr = AllocStringTable<ReadOnlyUtf8CString>(count, nullTerminatedArray);
 
         for (var i = 0; i < count; i++)
+        {
             tablePtr[i] = AllocUtf8(values[i].Span);
+        }
 
         return new PtrSpan<ReadOnlyUtf8CString>(tablePtr, (nuint)count, true);
     }
+
+    /// <summary>
+    /// Copies <paramref name="value"/> into a null-terminated UTF-16 C string inside the arena (truncating at the first embedded null character, if any), or returns <see cref="Utf16CString.Null"/> when <paramref name="value"/> is <see langword="null"/>.
+    /// </summary>
+    /// <param name="value">The managed string to copy, or <see langword="null"/>.</param>
+    /// <returns>A mutable <see cref="Utf16CString"/> pointing into the arena, or <see cref="Utf16CString.Null"/> if <paramref name="value"/> is <see langword="null"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Utf16CString AllocUtf16(string? value) => value is null ? Utf16CString.Null : AllocUtf16(value.AsSpan());
 
     /// <summary>
     /// Copies <paramref name="value"/> into a null-terminated UTF-16 C string inside the arena (truncating at the first embedded null character, if any).
@@ -341,8 +368,7 @@ public unsafe ref struct ScopedArena : IDisposable
 
         for (var i = 0; i < count; i++)
         {
-            var item = values[i];
-            tablePtr[i] = item is null ? ReadOnlyUtf16CString.Null : AllocUtf16(item.AsSpan());
+            tablePtr[i] = AllocUtf16(values[i]);
         }
 
         return new PtrSpan<ReadOnlyUtf16CString>(tablePtr, (nuint)count, true);
@@ -361,20 +387,12 @@ public unsafe ref struct ScopedArena : IDisposable
         var tablePtr = AllocStringTable<ReadOnlyUtf16CString>(count, nullTerminatedArray);
 
         for (var i = 0; i < count; i++)
+        {
             tablePtr[i] = AllocUtf16(values[i].Span);
+        }
 
         return new PtrSpan<ReadOnlyUtf16CString>(tablePtr, (nuint)count, true);
     }
-
-    /// <inheritdoc/>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    [Obsolete("Equals(object) on ref struct is not supported.", true)]
-    public readonly override bool Equals(object? obj) => throw new NotSupportedException();
-
-    /// <inheritdoc/>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    [Obsolete("GetHashCode() on ref struct is not supported.", true)]
-    public readonly override int GetHashCode() => throw new NotSupportedException();
 
     /// <summary>
     /// Releases all <see cref="NativeMemory"/> overflow pages and rewinds the arena cursor to the start of the initial <c>pinnedBuffer</c>, invalidating all previously returned pointers.
@@ -427,13 +445,12 @@ public unsafe ref struct ScopedArena : IDisposable
     private byte* AllocFromNewPage(nuint byteCount, nuint alignment)
     {
         var previousStandard = _headPage is null ? 0 : _headPage->StandardCapacity;
-        nuint nextStandard;
-        if (previousStandard == 0)
-            nextStandard = DefaultMinPageCapacity;
-        else if (previousStandard >= MaxStandardPageCapacity)
-            nextStandard = MaxStandardPageCapacity;
-        else
-            nextStandard = previousStandard * 2;
+        var nextStandard = previousStandard switch
+        {
+            0 => DefaultMinPageCapacity,
+            >= MaxStandardPageCapacity => MaxStandardPageCapacity,
+            _ => previousStandard * 2
+        };
 
         var payloadCapacity = byteCount > nextStandard ? byteCount : nextStandard;
         var pageAlignment = alignment > (nuint)sizeof(nint) ? alignment : (nuint)sizeof(nint);
