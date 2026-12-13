@@ -1,8 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
-
     <PropertyGroup>
         <OutputType>Exe</OutputType>
         <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+        <IsTestProject>true</IsTestProject>
         <IsPackable>false</IsPackable>
         <NoWarn>$(NoWarn);CS1718</NoWarn>
         <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
@@ -19,5 +19,4 @@
     <ItemGroup>
         <Using Include="Xunit" />
     </ItemGroup>
-
 </Project>

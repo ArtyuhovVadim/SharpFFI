@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
     <PropertyGroup>
         <OutputType>Exe</OutputType>
         <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
-        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <IsBenchmarkProject>true</IsBenchmarkProject>
+        <IsPackable>false</IsPackable>
         <Optimize>true</Optimize>
         <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
     </PropertyGroup>
@@ -24,5 +24,4 @@
         <ProjectReference Include="..\..\src\SharpFFI.Primitives\SharpFFI.Primitives.csproj" />
         <ProjectReference Include="..\..\src\SharpFFI.Generators\SharpFFI.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     </ItemGroup>
-
 </Project>

@@ -53,7 +53,7 @@
      - `FunctionCallbackGenerator`: нативные коллбеки без состояния `[FunctionCallback<TFn>]` (не-generic структура из-за `CS8895`, `AllowMultiple = true` с compile-time мономорфизацией и pre-gen проверкой `where`-констрейнтов и доступности конструкторов `TFn`), генерирующие однострочные `[UnmanagedCallersOnly]` трамплины, `Instance` и `implicit operator TFn`.
 
 3. **`tests/SharpFFI.Primitives.Tests`** и **`tests/SharpFFI.Generators.Tests`** — self-hosted модульные тесты на базе `xunit.v3` и **Microsoft.Testing.Platform (MTP v2)** (`net10.0` и `net11.0`).
-4. **`tests/SharpFFI.Benchmarks`** — 13 сьютов BenchmarkDotNet (`net10.0` и `net11.0`).
+4. **`benchmarks/SharpFFI.Benchmarks`** — 17 сьютов BenchmarkDotNet (`net10.0` и `net11.0`).
 
 ---
 

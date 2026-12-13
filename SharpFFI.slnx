@@ -1,25 +1,29 @@
 <Solution>
-  <Folder Name="/build/">
-    <File Path="Cleanup.ps1" />
-    <File Path="Directory.Build.props" />
-    <File Path="Directory.Build.targets" />
-    <File Path="Directory.Packages.props" />
-    <File Path="global.json" />
-    <File Path="LICENSE" />
-    <File Path="NuGet.config" />
-    <File Path="README.md" />
-  </Folder>
-  <Folder Name="/docs/">
-    <File Path="docs/ideas.md" />
-    <File Path="docs/project_info.md" />
-  </Folder>
-  <Folder Name="/src/">
-    <Project Path="src/SharpFFI.Primitives/SharpFFI.Primitives.csproj" />
-    <Project Path="src/SharpFFI.Generators/SharpFFI.Generators.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/SharpFFI.Primitives.Tests/SharpFFI.Primitives.Tests.csproj" />
-    <Project Path="tests/SharpFFI.Generators.Tests/SharpFFI.Generators.Tests.csproj" />
-    <Project Path="tests/SharpFFI.Benchmarks/SharpFFI.Benchmarks.csproj" />
-  </Folder>
+    <Folder Name="/benchmarks/">
+        <Project Path="benchmarks/SharpFFI.Benchmarks/SharpFFI.Benchmarks.csproj" />
+    </Folder>
+    <Folder Name="/build/">
+        <File Path=".gitattributes" />
+        <File Path=".gitignore" />
+        <File Path="Cleanup.ps1" />
+        <File Path="Directory.Build.props" />
+        <File Path="Directory.Build.targets" />
+        <File Path="Directory.Packages.props" />
+        <File Path="global.json" />
+        <File Path="NuGet.config" />
+    </Folder>
+    <Folder Name="/docs/">
+        <File Path="docs/ideas.md" />
+        <File Path="docs/project_info.md" />
+        <File Path="LICENSE" />
+        <File Path="README.md" />
+    </Folder>
+    <Folder Name="/src/">
+        <Project Path="src/SharpFFI.Generators/SharpFFI.Generators.csproj" />
+        <Project Path="src/SharpFFI.Primitives/SharpFFI.Primitives.csproj" />
+    </Folder>
+    <Folder Name="/tests/">
+        <Project Path="tests/SharpFFI.Generators.Tests/SharpFFI.Generators.Tests.csproj" />
+        <Project Path="tests/SharpFFI.Primitives.Tests/SharpFFI.Primitives.Tests.csproj" />
+    </Folder>
 </Solution>

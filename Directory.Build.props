@@ -7,15 +7,14 @@
         <UseArtifactsOutput>true</UseArtifactsOutput>
         <Features>strict</Features>
         <AnalysisLevel>preview</AnalysisLevel>
+        <AnalysisModePerformance>All</AnalysisModePerformance>
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+        <AccelerateBuildsInVisualStudio>true</AccelerateBuildsInVisualStudio>
         <RestoreConfigFile>$(MSBuildThisFileDirectory)NuGet.config</RestoreConfigFile>
         <SuppressNETCoreSdkPreviewMessage>true</SuppressNETCoreSdkPreviewMessage>
         <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
         <UseSharedCompilation>true</UseSharedCompilation>
-    </PropertyGroup>
-
-    <PropertyGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
-        <IsAotCompatible>true</IsAotCompatible>
-        <IsTrimmable>true</IsTrimmable>
+        <ContinuousIntegrationBuild Condition="'$(GITHUB_RUN_ID)' != ''">true</ContinuousIntegrationBuild>
     </PropertyGroup>
 
     <PropertyGroup>
@@ -29,16 +28,14 @@
         <Copyright>Copyright (c) Artyuhov Vadim</Copyright>
         <Product>SharpFFI</Product>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
-        <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
+        <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
         <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
         <PackageTags>c cpp interop ffi abi</PackageTags>
     </PropertyGroup>
 
     <PropertyGroup>
-        <DebugType>portable</DebugType>
+        <DebugType>embedded</DebugType>
         <EmbedAllSources>true</EmbedAllSources>
         <EmbedUntrackedSources>true</EmbedUntrackedSources>
-        <IncludeSymbols>true</IncludeSymbols>
-        <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     </PropertyGroup>
 </Project>
