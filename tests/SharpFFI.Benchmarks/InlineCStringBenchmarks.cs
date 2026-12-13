@@ -178,6 +178,13 @@ public unsafe class InlineCStringBenchmarks
         return Consume256(in s);
     }
 
+    [Benchmark]
+    public byte Utf8_256_FromString_Out_Short12_Ascii()
+    {
+        BenchInlineUtf8Str256.FromString(_str12Ascii, out var s);
+        return Consume256(in s);
+    }
+
     [SkipLocalsInit]
     [Benchmark]
     public byte Utf8_256_FromString_Short12_Ascii_SkipLocalsInit()

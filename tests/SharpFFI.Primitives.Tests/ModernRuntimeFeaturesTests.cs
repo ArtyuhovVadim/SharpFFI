@@ -749,22 +749,28 @@ public static unsafe partial class ModernRuntimeFeaturesTests
 
         Assert.Equal(27, nativeLen);
         Assert.True(nativeAllocated <= 48L);
-    }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (int lenStack, int lenHeap, int lenUtf16) RunScopedBrokenTranscode(string slicedSurrogate, ReadOnlySpan<byte> malformedUtf8)
-    {
-        using var scopedStack = Utf8ScopedCString.FromString(slicedSurrogate, stackalloc byte[16]); // forces AllocateFromUtf16Remainder on broken tail
-        using var scopedHeap = Utf8ScopedCString.FromString(slicedSurrogate); // forces AllocateFromUtf16
-        using var scopedUtf16Heap = Utf16ScopedCString.FromUtf8Span(malformedUtf8); // forces AllocateFromUtf8 on malformed UTF-8
-        return (scopedStack.Length, scopedHeap.Length, scopedUtf16Heap.Length);
-    }
+        // Also verify > 4096-element exact counting path allocates 0 B fallback buffers on invalid tails
+        var largeBrokenUtf16 = new string('Я', 4200) + "\uD83D" + new string('z', 200);
+        var largeMalformedUtf8 = new byte[4500];
+        Array.Fill(largeMalformedUtf8, (byte)'a');
+        largeMalformedUtf8[10] = 0xD0;
+        largeMalformedUtf8[11] = 0x9F; // valid Cyrillic 'П' so Ascii.IsValid is false
+        largeMalformedUtf8[^2] = 0xE2;
+        largeMalformedUtf8[^1] = 0x80; // truncated 3-byte sequence at tail
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int RunNativeBrokenTranscode(string slicedSurrogate)
-    {
-        using var native = NativeUtf8CString.FromString(slicedSurrogate);
-        return native.Length;
+        for (var i = 0; i < 16; i++)
+        {
+            _ = RunLargeScopedBrokenTranscode(largeBrokenUtf16, largeMalformedUtf8);
+        }
+
+        var beforeLargeScoped = GC.GetAllocatedBytesForCurrentThread();
+        var largeLengths = RunLargeScopedBrokenTranscode(largeBrokenUtf16, largeMalformedUtf8);
+        var largeScopedAllocated = GC.GetAllocatedBytesForCurrentThread() - beforeLargeScoped;
+
+        Assert.Equal(4200 * 2 + 3 + 200, largeLengths.lenUtf8);
+        Assert.Equal(4500 - 2, largeLengths.lenUtf16);
+        Assert.Equal(0L, largeScopedAllocated);
     }
 
     [Fact]
@@ -867,6 +873,23 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         Assert.Equal(expectedUtf16.Length, native16.Length);
         Assert.Equal(expectedUtf16, native16.ToString());
 
+        // Regression test: > 256 B UTF-8 with single-byte invalid sequences where charCount == value.Length (1 byte -> 1 U+FFFD char)
+        var equalCountMalformedUtf8 = new byte[300];
+        Array.Fill(equalCountMalformedUtf8, (byte)'a');
+        equalCountMalformedUtf8[0] = 0xFF;
+        equalCountMalformedUtf8[150] = 0xFE;
+        equalCountMalformedUtf8[299] = 0xC2;
+        var expectedEqualCountUtf16 = Encoding.UTF8.GetString(equalCountMalformedUtf8);
+        Assert.Equal(equalCountMalformedUtf8.Length, expectedEqualCountUtf16.Length);
+
+        using var native16EqualCount = NativeUtf16CString.FromUtf8Span(equalCountMalformedUtf8);
+        Assert.Equal(expectedEqualCountUtf16.Length, native16EqualCount.Length);
+        Assert.Equal(expectedEqualCountUtf16, native16EqualCount.ToString());
+
+        // SpanBufferHelper bounds check when source member is larger than destination union
+        Assert.Throws<ArgumentException>(() => _ = SharpFFI.Primitives.Helpers.SpanBufferHelper.CreateUnionFromMember<uint, ulong>(123UL));
+        Assert.Throws<ArgumentException>(() => SharpFFI.Primitives.Helpers.SpanBufferHelper.InitUnionFromMember<uint, ulong>(123UL, out _));
+
         // 2. Empty buffer (Length == 0) in InlineCStringHelper never underflows (buffer.Length - 1) to uint.MaxValue
         Assert.False(SharpFFI.Primitives.Helpers.InlineCStringHelper.TryWriteUtf8(ReadOnlySpan<byte>.Empty, Span<byte>.Empty));
         Assert.False(SharpFFI.Primitives.Helpers.InlineCStringHelper.TryWriteUtf8("a"u8, Span<byte>.Empty));
@@ -883,5 +906,29 @@ public static unsafe partial class ModernRuntimeFeaturesTests
         Assert.Throws<ArgumentException>(() => SharpFFI.Primitives.Helpers.InlineCStringHelper.WriteUtf16(ReadOnlySpan<char>.Empty, Span<char>.Empty));
         Assert.Throws<ArgumentException>(() => SharpFFI.Primitives.Helpers.InlineCStringHelper.WriteUtf16FromUtf8(ReadOnlySpan<byte>.Empty, Span<char>.Empty));
         Assert.Throws<ArgumentException>(() => SharpFFI.Primitives.Helpers.InlineCStringHelper.WriteUtf16Truncated("abc", Span<char>.Empty));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (int lenUtf8, int lenUtf16) RunLargeScopedBrokenTranscode(string largeBrokenUtf16, ReadOnlySpan<byte> largeMalformedUtf8)
+    {
+        using var scopedUtf8 = Utf8ScopedCString.FromString(largeBrokenUtf16);
+        using var scopedUtf16 = Utf16ScopedCString.FromUtf8Span(largeMalformedUtf8);
+        return (scopedUtf8.Length, scopedUtf16.Length);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (int lenStack, int lenHeap, int lenUtf16) RunScopedBrokenTranscode(string slicedSurrogate, ReadOnlySpan<byte> malformedUtf8)
+    {
+        using var scopedStack = Utf8ScopedCString.FromString(slicedSurrogate, stackalloc byte[16]); // forces AllocateFromUtf16Remainder on broken tail
+        using var scopedHeap = Utf8ScopedCString.FromString(slicedSurrogate); // forces AllocateFromUtf16
+        using var scopedUtf16Heap = Utf16ScopedCString.FromUtf8Span(malformedUtf8); // forces AllocateFromUtf8 on malformed UTF-8
+        return (scopedStack.Length, scopedHeap.Length, scopedUtf16Heap.Length);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunNativeBrokenTranscode(string slicedSurrogate)
+    {
+        using var native = NativeUtf8CString.FromString(slicedSurrogate);
+        return native.Length;
     }
 }

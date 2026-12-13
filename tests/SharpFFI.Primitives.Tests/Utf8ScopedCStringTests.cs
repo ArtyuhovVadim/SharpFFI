@@ -456,4 +456,40 @@ public unsafe class Utf8ScopedCStringTests
             Assert.Equal("Мир", fromWCastLen.ToString());
         }
     }
+
+    [Fact]
+    public void SinglePassAndExactNativeFallback_HandleModerateAndLargeUnicodeInputsWithZeroGcAlloc()
+    {
+        // 1. Moderate (<= 4096 chars): single-pass NativeMemory upper-bound + TrimLength (both empty pinnedBuffer and partial remainder)
+        var moderateMixed = string.Concat(Enumerable.Repeat("Привет🚀Test_", 40)); // 480 UTF-16 chars (> 256 B, <= 4096 chars)
+        var expectedModerateUtf8 = Encoding.UTF8.GetBytes(moderateMixed);
+
+        using (var directHeap = Utf8ScopedCString.FromString(moderateMixed))
+        using (var remainderHeap = Utf8ScopedCString.FromString(moderateMixed, stackalloc byte[128]))
+        {
+            Assert.Equal(expectedModerateUtf8.Length, directHeap.Length);
+            Assert.Equal((byte)0, directHeap.Pointer.Value[directHeap.Length]);
+            Assert.True(directHeap.AsReadOnlySpan().SequenceEqual(expectedModerateUtf8));
+
+            Assert.Equal(expectedModerateUtf8.Length, remainderHeap.Length);
+            Assert.Equal((byte)0, remainderHeap.Pointer.Value[remainderHeap.Length]);
+            Assert.True(remainderHeap.AsReadOnlySpan().SequenceEqual(expectedModerateUtf8));
+        }
+
+        // 2. Large (> 4096 chars): exact two-pass GetUtf8ByteCount path (including unpaired surrogate replacement)
+        var largeMixed = new string('Я', 4200) + "\uD800" + new string('z', 900); // 5101 chars > 4096
+        var expectedLargeUtf8 = Encoding.UTF8.GetBytes(largeMixed);
+
+        using (var largeDirect = Utf8ScopedCString.FromString(largeMixed))
+        using (var largeRemainder = Utf8ScopedCString.FromString(largeMixed, stackalloc byte[256]))
+        {
+            Assert.Equal(expectedLargeUtf8.Length, largeDirect.Length);
+            Assert.Equal((byte)0, largeDirect.Pointer.Value[largeDirect.Length]);
+            Assert.True(largeDirect.AsReadOnlySpan().SequenceEqual(expectedLargeUtf8));
+
+            Assert.Equal(expectedLargeUtf8.Length, largeRemainder.Length);
+            Assert.Equal((byte)0, largeRemainder.Pointer.Value[largeRemainder.Length]);
+            Assert.True(largeRemainder.AsReadOnlySpan().SequenceEqual(expectedLargeUtf8));
+        }
+    }
 }

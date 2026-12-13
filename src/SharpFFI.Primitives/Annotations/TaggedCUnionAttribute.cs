@@ -27,6 +27,7 @@ public enum TaggedCUnionLayout
 /// </para>
 /// <para>
 /// When compiling with C# 15+ against a target framework providing <c>System.Runtime.CompilerServices.UnionAttribute</c> and <c>IUnion</c> (such as <c>net11.0</c>), native non-boxing C# 15 union support is emitted automatically.
+/// Prefer an exhaustive discard arm (<c>_ =&gt; ...</c>) over <c>null =&gt; ...</c> in C# 15 <see langword="switch"/> expressions to avoid an implicit <c>SwitchExpressionException</c> fallback copy, and prefer <c>switch (u.Type)</c> with <c>u.As*Ref()</c> for large payloads (<c>&gt; 16</c> bytes) on hot loops to inspect variants by reference with zero copying.
 /// </para>
 /// </remarks>
 [Conditional("SHARPFFI_COMPILE_TIME")]
@@ -74,6 +75,7 @@ public sealed class TaggedCUnionAttribute : TypeGeneratorAttribute
 /// </para>
 /// <para>
 /// When compiling with C# 15+ against a target framework providing <c>System.Runtime.CompilerServices.UnionAttribute</c> and <c>IUnion</c> (such as <c>net11.0</c>), native non-boxing C# 15 union support is emitted automatically.
+/// Prefer an exhaustive discard arm (<c>_ =&gt; ...</c>) over <c>null =&gt; ...</c> in C# 15 <see langword="switch"/> expressions to avoid an implicit <c>SwitchExpressionException</c> fallback copy, and prefer <c>switch (u.Type)</c> with <c>u.As*Ref()</c> for large payloads (<c>&gt; 16</c> bytes) on hot loops to inspect variants by reference with zero copying.
 /// </para>
 /// </remarks>
 [Conditional("SHARPFFI_COMPILE_TIME")]

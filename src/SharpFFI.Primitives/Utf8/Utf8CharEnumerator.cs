@@ -20,7 +20,6 @@ public ref struct Utf8CharEnumerator(ReadOnlySpan<byte> buffer)
     private ReadOnlySpan<byte> _remaining = buffer;
     private char _current = '\0';
     private char _pendingLowSurrogate = '\0';
-    private bool _hasPending = false;
 
     /// <summary>
     /// Gets the <see cref="char"/> at the current position of the enumerator.
@@ -45,10 +44,10 @@ public ref struct Utf8CharEnumerator(ReadOnlySpan<byte> buffer)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool MoveNext()
     {
-        if (_hasPending)
+        if (_pendingLowSurrogate != '\0')
         {
             _current = _pendingLowSurrogate;
-            _hasPending = false;
+            _pendingLowSurrogate = '\0';
             return true;
         }
 
@@ -67,27 +66,17 @@ public ref struct Utf8CharEnumerator(ReadOnlySpan<byte> buffer)
             return true;
         }
 
-        return MoveNextMultiByte();
-    }
-
-    private bool MoveNextMultiByte()
-    {
-        var remaining = _remaining;
         Rune.DecodeFromUtf8(remaining, out var rune, out var bytesConsumed);
         _remaining = remaining[bytesConsumed..];
-
         if (rune.IsBmp)
         {
             _current = (char)rune.Value;
-        }
-        else
-        {
-            var offset = (uint)rune.Value - SupplementaryPlaneOffset;
-            _current = (char)(HighSurrogateStart + (offset >> SurrogateShift));
-            _pendingLowSurrogate = (char)(LowSurrogateStart + (offset & LowSurrogateMask));
-            _hasPending = true;
+            return true;
         }
 
+        var offset = (uint)rune.Value - SupplementaryPlaneOffset;
+        _current = (char)(HighSurrogateStart + (offset >> SurrogateShift));
+        _pendingLowSurrogate = (char)(LowSurrogateStart + (offset & LowSurrogateMask));
         return true;
     }
 }

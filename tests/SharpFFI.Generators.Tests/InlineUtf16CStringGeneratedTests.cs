@@ -325,6 +325,73 @@ public class InlineUtf16CStringGeneratedTests
         Assert.Equal(20, label.Length);
     }
 
+    [Fact]
+    public unsafe void InPlaceOutFactories_AndBoundedNullWindow_ZeroDirtyTailAndThrowOnOverflow()
+    {
+        Span<byte> dirty = stackalloc byte[Unsafe.SizeOf<LargeUtf16Path>()];
+        dirty.Fill(0xCC);
+        ref var inPlace = ref Unsafe.As<byte, LargeUtf16Path>(ref MemoryMarshal.GetReference(dirty));
+
+        LargeUtf16Path.FromString("Consolas\0ignored", out inPlace);
+        Assert.Equal(8, inPlace.Length);
+        Assert.Equal("Consolas", inPlace.ToString());
+        Assert.All(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(in inPlace, 1))[16..].ToArray(), static b => Assert.Equal((byte)0, b));
+
+        LargeUtf16Path.FromString(null, out inPlace);
+        Assert.True(inPlace.IsEmpty);
+
+        Win32FaceName.FromUtf16Span("Arial\0tail".AsSpan(), out var roFace);
+        Assert.Equal("Arial", roFace.ToString());
+
+        Win32FaceName.FromUtf8Span("Tahoma\0tail"u8, out roFace);
+        Assert.Equal("Tahoma", roFace.ToString());
+
+        using var nativeUtf16 = NativeUtf16CString.FromString("SegoeUI");
+        Win32FaceName.FromPointer(nativeUtf16.Pointer, out roFace);
+        Assert.Equal("SegoeUI", roFace.ToString());
+        Win32FaceName.FromPointerLength(nativeUtf16.Pointer, 5, out roFace);
+        Assert.Equal("Segoe", roFace.ToString());
+        Win32FaceName.FromUtf16CString(nativeUtf16.AsCString(), out roFace);
+        Assert.Equal("SegoeUI", roFace.ToString());
+
+        using var nativeUtf8 = NativeUtf8CString.FromString("VerdanaFont");
+        Win32FaceName.FromUtf8CString(nativeUtf8.AsCString(), out roFace);
+        Assert.Equal("VerdanaFont", roFace.ToString());
+
+        TinyUtf16Tag.FromStringTruncated("A🚀🎯", out var truncTag);
+        Assert.Equal("A🚀", truncTag.ToString());
+        TinyUtf16Tag.FromUtf16SpanTruncated("A🚀🎯".AsSpan(), out truncTag);
+        Assert.Equal("A🚀", truncTag.ToString());
+        TinyUtf16Tag.FromUtf8SpanTruncated("A🚀🎯"u8, out truncTag);
+        Assert.Equal("A🚀", truncTag.ToString());
+        TinyUtf16Tag.FromUtf16CStringTruncated(nativeUtf16.AsCString(), out truncTag);
+        Assert.Equal("Sego", truncTag.ToString());
+        TinyUtf16Tag.FromUtf8CStringTruncated(nativeUtf8.AsCString(), out truncTag);
+        Assert.Equal("Verd", truncTag.ToString());
+        TinyUtf16Tag.FromPointerLengthTruncated(nativeUtf16.Pointer, 7, out truncTag);
+        Assert.Equal("Sego", truncTag.ToString());
+
+        // Bounded O(Capacity) embedded-null scan on 3-byte UTF-8 CJK characters (MaxCharLength = 4 -> 12 UTF-8 bytes)
+        var longCjkUtf8 = Encoding.UTF8.GetBytes(new string('\u4E00', 1024));
+        Assert.False(TinyUtf16Tag.TryFromUtf8Span(longCjkUtf8, out _));
+        Assert.Throws<ArgumentException>(() => TinyUtf16Tag.FromUtf8Span(longCjkUtf8, out _));
+
+        longCjkUtf8[12] = 0; // Exactly 4 CJK chars (12 UTF-8 bytes) before '\0' -> fits MaxCharLength (4)!
+        Assert.True(TinyUtf16Tag.TryFromUtf8Span(longCjkUtf8, out var cjkFit));
+        Assert.Equal(4, cjkFit.Length);
+        TinyUtf16Tag.FromUtf8Span(longCjkUtf8, out var cjkOut);
+        Assert.Equal(cjkFit, cjkOut);
+
+        var longChars = new char[4096];
+        Array.Fill(longChars, 'W');
+        Assert.False(TinyUtf16Tag.TryFromUtf16Span(longChars, out _));
+        Assert.Throws<ArgumentException>(() => TinyUtf16Tag.FromUtf16Span(longChars, out _));
+
+        longChars[TinyUtf16Tag.MaxCharLength] = '\0';
+        Assert.True(TinyUtf16Tag.TryFromUtf16Span(longChars, out var charFit));
+        Assert.Equal(TinyUtf16Tag.MaxCharLength, charFit.Length);
+    }
+
     private static T ParseStringGeneric<T>(string text) where T : IParsable<T> => T.Parse(text, CultureInfo.InvariantCulture);
 
     private static bool TryParseStringGeneric<T>(string? text, out T? result) where T : IParsable<T> => T.TryParse(text, CultureInfo.InvariantCulture, out result);
@@ -356,6 +423,8 @@ public class InlineUtf16CStringGeneratedTests
                 public static string Exercise()
                 {
                     var ro = SafeReadOnlyWideTag.FromString("WideSafe");
+                    SafeReadOnlyWideTag.FromString("WideOut", out var roOut);
+                    _ = roOut;
                     _ = SafeReadOnlyWideTag.FromPointer(ReadOnlyPtr<char>.Null);
                     _ = SafeReadOnlyWideTag.FromUtf16CString(ReadOnlyUtf16CString.Null);
                     _ = SafeReadOnlyWideTag.FromUtf8CString(ReadOnlyUtf8CString.Null);

@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -69,6 +70,34 @@ public partial struct TestScalarUnion
     public partial float FloatValue { get; set; }
 
     public partial Bool8 Flag { get; set; }
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct TestStruct24
+{
+    public ulong A;
+    public ulong B;
+    public ulong C;
+}
+
+[CUnion(Size = 64)]
+public partial struct TestCacheLineUnion64
+{
+    public partial byte ByteVal { readonly get; set; }
+
+    public partial ushort UShortVal { readonly get; set; }
+
+    public partial uint UIntVal { readonly get; set; }
+
+    public partial ulong ULongVal { readonly get; set; }
+
+    public partial Int128 Header128 { readonly get; set; }
+
+    public partial TestStruct24 Payload24 { readonly get; set; }
+
+    public partial InlineBuffer32<byte> Half32 { readonly get; set; }
+
+    public partial InlineBuffer64<byte> Full64 { readonly get; set; }
 }
 
 [CUnion]
@@ -263,6 +292,16 @@ public class CUnionGeneratedAndAnalyzerTests
                 public partial double DoubleValue { get; }
                 public partial ref readonly long LongRef { get; }
             }
+
+            public static class SafeUsage
+            {
+                public static uint Exercise()
+                {
+                    SafeIpUnion.FromV4(0x7F00_0001u, out var ip);
+                    SafeReadOnlyUnion.FromIntValue(42, out var ro);
+                    return ip.V4 + (uint)ro.IntValue;
+                }
+            }
             """;
 
         var ct = TestContext.Current.CancellationToken;
@@ -449,5 +488,119 @@ public class CUnionGeneratedAndAnalyzerTests
             """;
 
         AssertIncrementalCaching<CUnionGenerator>(initialSource, updatedSource);
+    }
+
+    [Fact]
+    [SkipLocalsInit]
+    public unsafe void WideUnions_VectorZeroExtensionAndOutFactories_ZeroEveryTrailingByteOverDirtyMemory()
+    {
+        static void AssertTailZero(ReadOnlySpan<byte> bytes, int payloadSize)
+        {
+            for (var i = payloadSize; i < bytes.Length; i++)
+            {
+                Assert.Equal((byte)0, bytes[i]);
+            }
+        }
+
+        // Pre-dirty target storage with 0xEE to catch any uninitialized tail byte
+        Span<byte> dirty64 = stackalloc byte[64];
+        ref var inPlace64 = ref Unsafe.As<byte, TestCacheLineUnion64>(ref MemoryMarshal.GetReference(dirty64));
+
+        // 1 B member in 64 B union
+        dirty64.Fill(0xEE);
+        var byVal1 = TestCacheLineUnion64.FromByteVal(0xAB);
+        TestCacheLineUnion64.FromByteVal(0xAB, out inPlace64);
+        Assert.Equal(byVal1, inPlace64);
+        Assert.Equal((byte)0xAB, inPlace64.ByteVal);
+        AssertTailZero(inPlace64.AsReadOnlyBytes(), sizeof(byte));
+
+        // 2 B member in 64 B union
+        dirty64.Fill(0xEE);
+        var byVal2 = TestCacheLineUnion64.FromUShortVal(0xCAFE);
+        TestCacheLineUnion64.FromUShortVal(0xCAFE, out inPlace64);
+        Assert.Equal(byVal2, inPlace64);
+        Assert.Equal((ushort)0xCAFE, inPlace64.UShortVal);
+        AssertTailZero(inPlace64.AsReadOnlyBytes(), sizeof(ushort));
+
+        // 4 B member in 64 B union
+        dirty64.Fill(0xEE);
+        var byVal4 = TestCacheLineUnion64.FromUIntVal(0xDEAD_BEEFu);
+        TestCacheLineUnion64.FromUIntVal(0xDEAD_BEEFu, out inPlace64);
+        Assert.Equal(byVal4, inPlace64);
+        Assert.Equal(0xDEAD_BEEFu, inPlace64.UIntVal);
+        AssertTailZero(inPlace64.AsReadOnlyBytes(), sizeof(uint));
+
+        // 8 B member in 64 B union
+        dirty64.Fill(0xEE);
+        var byVal8 = TestCacheLineUnion64.FromULongVal(0x0123_4567_89AB_CDEFUL);
+        TestCacheLineUnion64.FromULongVal(0x0123_4567_89AB_CDEFUL, out inPlace64);
+        Assert.Equal(byVal8, inPlace64);
+        Assert.Equal(0x0123_4567_89AB_CDEFUL, inPlace64.ULongVal);
+        AssertTailZero(inPlace64.AsReadOnlyBytes(), sizeof(ulong));
+
+        // 16 B member (Int128) in 64 B union
+        var h128 = new Int128(0x1122_3344_5566_7788UL, 0x99AA_BBCC_DDEE_FF11UL);
+        dirty64.Fill(0xEE);
+        var byVal16 = TestCacheLineUnion64.FromHeader128(in h128);
+        TestCacheLineUnion64.FromHeader128(in h128, out inPlace64);
+        Assert.Equal(byVal16, inPlace64);
+        Assert.Equal(h128, inPlace64.Header128);
+        AssertTailZero(inPlace64.AsReadOnlyBytes(), 16);
+
+        // 24 B non-power-of-2 fallback member in 64 B union
+        var s24 = new TestStruct24 { A = 11UL, B = 22UL, C = 33UL };
+        dirty64.Fill(0xEE);
+        var byVal24 = TestCacheLineUnion64.FromPayload24(in s24);
+        TestCacheLineUnion64.FromPayload24(in s24, out inPlace64);
+        Assert.Equal(byVal24, inPlace64);
+        Assert.Equal(33UL, inPlace64.Payload24.C);
+        AssertTailZero(inPlace64.AsReadOnlyBytes(), 24);
+
+        // 32 B member in 64 B union
+        Span<byte> src32 = stackalloc byte[32];
+        src32.Fill(0x5C);
+        var half = InlineBuffer32<byte>.FromSpan(src32);
+        dirty64.Fill(0xEE);
+        var byVal32 = TestCacheLineUnion64.FromHalf32(in half);
+        TestCacheLineUnion64.FromHalf32(in half, out inPlace64);
+        Assert.Equal(byVal32, inPlace64);
+        Assert.True(inPlace64.AsReadOnlyBytes()[..32].SequenceEqual(src32));
+        AssertTailZero(inPlace64.AsReadOnlyBytes(), 32);
+
+        // 64 B full member & FromBytes(..., out)
+        Span<byte> src64 = stackalloc byte[64];
+        for (var i = 0; i < 64; i++)
+        {
+            src64[i] = (byte)(i + 1);
+        }
+
+        var full = InlineBuffer64<byte>.FromSpan(src64);
+        dirty64.Fill(0xEE);
+        TestCacheLineUnion64.FromFull64(in full, out inPlace64);
+        Assert.True(inPlace64.AsReadOnlyBytes().SequenceEqual(src64));
+
+        dirty64.Fill(0xEE);
+        TestCacheLineUnion64.FromBytes(src64, out inPlace64);
+        Assert.True(inPlace64.AsReadOnlyBytes().SequenceEqual(src64));
+
+        // 16 B and 32 B unions via out-factories over dirty stack
+        Span<byte> dirty16 = stackalloc byte[16];
+        dirty16.Fill(0xEE);
+        ref var inPlace16 = ref Unsafe.As<byte, TestIpAddressUnion>(ref MemoryMarshal.GetReference(dirty16));
+        TestIpAddressUnion.FromV4(0x7F00_0001u, out inPlace16);
+        Assert.Equal(0x7F00_0001u, inPlace16.V4);
+        AssertTailZero(inPlace16.AsReadOnlyBytes(), sizeof(uint));
+
+        Span<byte> dirty32 = stackalloc byte[32];
+        dirty32.Fill(0xEE);
+        ref var inPlace32 = ref Unsafe.As<byte, TestReadOnlySizedUnion>(ref MemoryMarshal.GetReference(dirty32));
+        TestReadOnlySizedUnion.FromCode(0x1357_2468u, out inPlace32);
+        Assert.Equal(0x1357_2468u, inPlace32.Code);
+        AssertTailZero(inPlace32.AsReadOnlyBytes(), sizeof(uint));
+
+        // Pointer out-factory
+        var local = 77;
+        TestPointerUnion.FromRawPointer(&local, out var ptrOut);
+        Assert.Equal((nint)(&local), ptrOut.Address);
     }
 }

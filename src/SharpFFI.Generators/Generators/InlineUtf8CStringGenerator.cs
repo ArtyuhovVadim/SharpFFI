@@ -154,11 +154,25 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static void FromString(string? value, out {{name}} result)
+                {
+                    Unsafe.SkipInit(out result);
+                    InlineCStringHelper.WriteUtf8FromString(value, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromUtf16Span(scoped ReadOnlySpan<char> value)
                 {
                     Unsafe.SkipInit(out {{name}} result);
                     InlineCStringHelper.WriteUtf8FromUtf16(value, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
                     return result;
+                }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static void FromUtf16Span(scoped ReadOnlySpan<char> value, out {{name}} result)
+                {
+                    Unsafe.SkipInit(out result);
+                    InlineCStringHelper.WriteUtf8FromUtf16(value, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -170,11 +184,25 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static void FromUtf8Span(scoped ReadOnlySpan<byte> utf8Value, out {{name}} result)
+                {
+                    Unsafe.SkipInit(out result);
+                    InlineCStringHelper.WriteUtf8(utf8Value, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromPointer(ReadOnlyPtr<byte> pointer)
                 {
                     Unsafe.SkipInit(out {{name}} result);
                     InlineCStringHelper.WriteUtf8FromPointer(pointer, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
                     return result;
+                }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static void FromPointer(ReadOnlyPtr<byte> pointer, out {{name}} result)
+                {
+                    Unsafe.SkipInit(out result);
+                    InlineCStringHelper.WriteUtf8FromPointer(pointer, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -186,7 +214,17 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static void FromPointerLength(ReadOnlyPtr<byte> pointer, int length, out {{name}} result)
+                {
+                    Unsafe.SkipInit(out result);
+                    InlineCStringHelper.WriteUtf8FromPointerLength(pointer, length, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromUtf8CString(ReadOnlyUtf8CString value) => FromPointer(value.Pointer);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static void FromUtf8CString(ReadOnlyUtf8CString value, out {{name}} result) => FromPointer(value.Pointer, out result);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromUtf16CString(ReadOnlyUtf16CString value)
@@ -194,6 +232,13 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                     Unsafe.SkipInit(out {{name}} result);
                     InlineCStringHelper.WriteUtf8FromUtf16Pointer(value.Pointer, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
                     return result;
+                }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static void FromUtf16CString(ReadOnlyUtf16CString value, out {{name}} result)
+                {
+                    Unsafe.SkipInit(out result);
+                    InlineCStringHelper.WriteUtf8FromUtf16Pointer(value.Pointer, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -238,11 +283,25 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static void FromStringTruncated(string? value, out {{name}} result)
+                {
+                    Unsafe.SkipInit(out result);
+                    InlineCStringHelper.WriteUtf8FromStringTruncated(value, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromUtf16SpanTruncated(scoped ReadOnlySpan<char> value)
                 {
                     Unsafe.SkipInit(out {{name}} result);
                     InlineCStringHelper.WriteUtf8FromUtf16Truncated(value, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
                     return result;
+                }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static void FromUtf16SpanTruncated(scoped ReadOnlySpan<char> value, out {{name}} result)
+                {
+                    Unsafe.SkipInit(out result);
+                    InlineCStringHelper.WriteUtf8FromUtf16Truncated(value, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -254,11 +313,25 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static void FromUtf8SpanTruncated(scoped ReadOnlySpan<byte> utf8Value, out {{name}} result)
+                {
+                    Unsafe.SkipInit(out result);
+                    InlineCStringHelper.WriteUtf8Truncated(utf8Value, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromPointerTruncated(ReadOnlyPtr<byte> pointer)
                 {
                     Unsafe.SkipInit(out {{name}} result);
                     InlineCStringHelper.WriteUtf8FromPointerTruncated(pointer, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
                     return result;
+                }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static void FromPointerTruncated(ReadOnlyPtr<byte> pointer, out {{name}} result)
+                {
+                    Unsafe.SkipInit(out result);
+                    InlineCStringHelper.WriteUtf8FromPointerTruncated(pointer, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -270,7 +343,17 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static void FromPointerLengthTruncated(ReadOnlyPtr<byte> pointer, int length, out {{name}} result)
+                {
+                    Unsafe.SkipInit(out result);
+                    InlineCStringHelper.WriteUtf8FromPointerLengthTruncated(pointer, length, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
+                }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromUtf8CStringTruncated(ReadOnlyUtf8CString value) => FromPointerTruncated(value.Pointer);
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static void FromUtf8CStringTruncated(ReadOnlyUtf8CString value, out {{name}} result) => FromPointerTruncated(value.Pointer, out result);
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromUtf16CStringTruncated(ReadOnlyUtf16CString value)
@@ -278,6 +361,13 @@ public sealed class InlineUtf8CStringGenerator() : TypeGenerator<InlineUtf8CStri
                     Unsafe.SkipInit(out {{name}} result);
                     InlineCStringHelper.WriteUtf8FromUtf16PointerTruncated(value.Pointer, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
                     return result;
+                }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static void FromUtf16CStringTruncated(ReadOnlyUtf16CString value, out {{name}} result)
+                {
+                    Unsafe.SkipInit(out result);
+                    InlineCStringHelper.WriteUtf8FromUtf16PointerTruncated(value.Pointer, SpanBufferHelper.AsSpan(ref Unsafe.AsRef(in result._buffer._item0), {{capacity}}));
                 }
                 """;
 

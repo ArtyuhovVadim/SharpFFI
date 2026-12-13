@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
@@ -295,11 +296,41 @@ public sealed unsafe class NativeUtf16CString :
     private static NativeUtf16CString FromUtf8SpanNoEmbeddedNull(ReadOnlySpan<byte> value)
     {
         var result = new NativeUtf16CString();
+        if (value.IsEmpty)
+        {
+            var emptyPtr = (char*)NativeMemory.Alloc(sizeof(char));
+            emptyPtr[0] = '\0';
+            result._pointer = emptyPtr;
+            result._length = 0;
+            return result;
+        }
+
+        if (value.Length <= Utf8TranscodeHelper.MaxSinglePassUtf8Bytes)
+        {
+            Span<char> scratch = stackalloc char[Utf8TranscodeHelper.MaxSinglePassUtf8Bytes];
+            var written = Utf8TranscodeHelper.TranscodeUtf8ToUtf16Scratch(value, scratch);
+            var shortPtr = (char*)NativeMemory.Alloc(((nuint)(uint)written + 1) * sizeof(char));
+            scratch[..written].CopyTo(new Span<char>(shortPtr, written));
+            shortPtr[written] = '\0';
+            result._pointer = shortPtr;
+            result._length = written;
+            return result;
+        }
+
         var charCount = Utf8TranscodeHelper.GetUtf16CharCount(value);
         var pointer = (char*)NativeMemory.Alloc(checked(((nuint)(uint)charCount + 1) * sizeof(char)));
-
-        if (charCount > 0)
-            _ = System.Text.Unicode.Utf8.ToUtf16(value, new Span<char>(pointer, charCount), out _, out _, replaceInvalidSequences: true);
+        var destination = new Span<char>(pointer, charCount);
+        if (charCount == value.Length)
+        {
+            if (Ascii.ToUtf16(value, destination, out var asciiWritten) != OperationStatus.Done)
+            {
+                _ = System.Text.Unicode.Utf8.ToUtf16(value[asciiWritten..], destination[asciiWritten..], out _, out _, replaceInvalidSequences: true);
+            }
+        }
+        else
+        {
+            _ = System.Text.Unicode.Utf8.ToUtf16(value, destination, out _, out _, replaceInvalidSequences: true);
+        }
 
         pointer[charCount] = '\0';
         result._pointer = pointer;

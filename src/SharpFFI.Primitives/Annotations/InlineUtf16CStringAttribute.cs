@@ -11,7 +11,7 @@ namespace SharpFFI.Primitives.Annotations;
 /// Generated binary layout: <c>[StructLayout(LayoutKind.Sequential)]</c> + <c>[InlineArray(capacity)]</c> over blittable <c>ushort</c> code units, <c>sizeof == capacity * 2</c> bytes, <c>alignof == 2</c> bytes, storage <c>[0..capacity * 2): ushort[capacity]</c> (<c>MaxCharLength == capacity - 1</c> + trailing <c>'\0'</c>, blittable, C ABI equivalent: <c>char16_t value[capacity]</c> / Windows <c>WCHAR value[capacity]</c>).
 /// </para>
 /// <para>
-/// For large capacities (<c>&gt; 32</c> characters) on hot paths, prefer <c>TryFrom*(..., out var result)</c> or mutable <c>Set*</c> / <c>TryWrite</c> to write directly in place without return-buffer struct copying.
+/// For large capacities (<c>&gt; 32</c> characters) on hot paths, prefer in-place <c>From*(..., out var result)</c> / <c>TryFrom*(..., out var result)</c> overloads or mutable <c>Set*</c> / <c>TryWrite</c> (and <c>[module: SkipLocalsInit]</c> in consumer assemblies) to write directly in place without return-buffer struct copying.
 /// </para>
 /// </remarks>
 [Conditional("SHARPFFI_COMPILE_TIME")]

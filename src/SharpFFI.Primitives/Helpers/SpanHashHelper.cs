@@ -48,13 +48,12 @@ public static class SpanHashHelper
     /// Computes a fast hash code for the specified byte span.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int GetHashCode(ReadOnlySpan<byte> span)
-    {
-        var length = span.Length;
-        if ((uint)length > MaxFourUlongLength)
-            return GetHashCodeLong(ref MemoryMarshal.GetReference(span), length);
+    public static int GetHashCode(ReadOnlySpan<byte> span) => GetHashCodeCore(ref MemoryMarshal.GetReference(span), span.Length);
 
-        ref var r0 = ref MemoryMarshal.GetReference(span);
+    private static int GetHashCodeCore(ref byte r0, int length)
+    {
+        if ((uint)length > MaxFourUlongLength)
+            return GetHashCodeLong(ref r0, length);
 
         switch (length)
         {

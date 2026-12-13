@@ -69,14 +69,33 @@ public unsafe ref struct ScopedArena : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static nuint GetNaturalAlignment<T>() where T : unmanaged
+    {
+        if (sizeof(T) <= 1)
+        {
+            return 1;
+        }
+
+        Unsafe.SkipInit(out AlignmentProbe<T> probe);
+        var rawOffset = (nuint)Unsafe.ByteOffset(
+            ref Unsafe.As<AlignmentProbe<T>, byte>(ref probe),
+            ref Unsafe.As<T, byte>(ref probe.Value));
+        return rawOffset <= 1 ? 1 : BitOperations.RoundUpToPowerOf2(rawOffset);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static nuint ResolveAlignment<T>(nuint alignment) where T : unmanaged
     {
-        var natural = TypeAlignment<T>.Value;
+        var natural = GetNaturalAlignment<T>();
         if (alignment == 0)
+        {
             return natural;
+        }
 
         if (!BitOperations.IsPow2(alignment))
+        {
             ThrowInvalidAlignment();
+        }
 
         return alignment > natural ? alignment : natural;
     }
@@ -425,8 +444,21 @@ public unsafe ref struct ScopedArena : IDisposable
     {
         Debug.Assert(BitOperations.IsPow2(alignment));
 
-        var current = (nuint)_current;
         var available = (nuint)(_end - _current);
+        if (alignment == 1)
+        {
+            if (byteCount <= available)
+            {
+                var unaligned = _current;
+                _current = unaligned + byteCount;
+                _bytesAllocated += byteCount;
+                return unaligned;
+            }
+
+            return AllocFromNewPage(byteCount, 1);
+        }
+
+        var current = (nuint)_current;
         var mask = alignment - 1;
         var aligned = (current + mask) & ~mask;
         var padding = aligned - current;
@@ -535,11 +567,26 @@ public unsafe ref struct ScopedArena : IDisposable
     [MethodImpl(MethodImplOptions.NoInlining)]
     private Utf8CString AllocUtf8FromUtf16Slow(scoped ReadOnlySpan<char> value)
     {
+        if (value.IsEmpty)
+        {
+            var emptyDest = AllocRaw(1, alignment: 1);
+            emptyDest[0] = 0;
+            return Utf8CString.FromPointer(emptyDest);
+        }
+
+        if (value.Length <= Utf8TranscodeHelper.MaxSinglePassChars)
+        {
+            Span<byte> scratch = stackalloc byte[Utf8TranscodeHelper.MaxSinglePassUtf8ScratchBytes];
+            var written = Utf8TranscodeHelper.TranscodeUtf16ToUtf8Scratch(value, scratch);
+            var shortDest = AllocRaw((nuint)written + 1, alignment: 1);
+            scratch[..written].CopyTo(new Span<byte>(shortDest, written));
+            shortDest[written] = 0;
+            return Utf8CString.FromPointer(shortDest);
+        }
+
         var length = Utf8TranscodeHelper.GetUtf8ByteCount(value);
         var destination = AllocRaw(checked((nuint)length + 1), alignment: 1);
-        if (length != 0)
-            _ = System.Text.Unicode.Utf8.FromUtf16(value, new Span<byte>(destination, length), out _, out _, replaceInvalidSequences: true);
-
+        _ = System.Text.Unicode.Utf8.FromUtf16(value, new Span<byte>(destination, length), out _, out _, replaceInvalidSequences: true);
         destination[length] = 0;
         return Utf8CString.FromPointer(destination);
     }
@@ -583,12 +630,27 @@ public unsafe ref struct ScopedArena : IDisposable
     [MethodImpl(MethodImplOptions.NoInlining)]
     private Utf16CString AllocUtf16FromUtf8Slow(scoped ReadOnlySpan<byte> utf8Value)
     {
+        if (utf8Value.IsEmpty)
+        {
+            var emptyDest = (char*)AllocRaw(sizeof(char), alignment: sizeof(char));
+            emptyDest[0] = '\0';
+            return Utf16CString.FromPointer(emptyDest);
+        }
+
+        if (utf8Value.Length <= Utf8TranscodeHelper.MaxSinglePassUtf8Bytes)
+        {
+            Span<char> scratch = stackalloc char[Utf8TranscodeHelper.MaxSinglePassUtf8Bytes];
+            var written = Utf8TranscodeHelper.TranscodeUtf8ToUtf16Scratch(utf8Value, scratch);
+            var shortDest = (char*)AllocRaw(((nuint)written + 1) * sizeof(char), alignment: sizeof(char));
+            scratch[..written].CopyTo(new Span<char>(shortDest, written));
+            shortDest[written] = '\0';
+            return Utf16CString.FromPointer(shortDest);
+        }
+
         var charCount = Utf8TranscodeHelper.GetUtf16CharCount(utf8Value);
         var byteCount = checked(((nuint)charCount + 1) * sizeof(char));
         var destination = (char*)AllocRaw(byteCount, alignment: sizeof(char));
-        if (charCount != 0)
-            _ = System.Text.Unicode.Utf8.ToUtf16(utf8Value, new Span<char>(destination, charCount), out _, out _, replaceInvalidSequences: true);
-
+        _ = System.Text.Unicode.Utf8.ToUtf16(utf8Value, new Span<char>(destination, charCount), out _, out _, replaceInvalidSequences: true);
         destination[charCount] = '\0';
         return Utf16CString.FromPointer(destination);
     }
@@ -605,17 +667,5 @@ public unsafe ref struct ScopedArena : IDisposable
     {
         public byte Padding;
         public T Value;
-    }
-
-    private static class TypeAlignment<T> where T : unmanaged
-    {
-        public static readonly nuint Value = Measure();
-
-        private static nuint Measure()
-        {
-            Unsafe.SkipInit(out AlignmentProbe<T> probe);
-            var rawOffset = (nuint)((byte*)&probe.Value - (byte*)&probe);
-            return rawOffset <= 1 ? 1 : BitOperations.RoundUpToPowerOf2(rawOffset);
-        }
     }
 }

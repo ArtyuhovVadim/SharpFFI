@@ -66,12 +66,17 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ScopedBuffer<T> FromSpan(scoped ReadOnlySpan<T> source, Span<T> pinnedBuffer = default)
     {
-        if (source.IsEmpty)
+        var length = source.Length;
+        if (length == 0)
             return default;
 
-        var buffer = Create(source.Length, pinnedBuffer, clear: false);
-        source.CopyTo(buffer.AsSpan());
-        return buffer;
+        if (length <= pinnedBuffer.Length)
+        {
+            source.CopyTo(pinnedBuffer);
+            return WrapPinned(pinnedBuffer, length);
+        }
+
+        return AllocateNativeFromSpan(source);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -174,6 +179,14 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => AsSpan()[range];
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ScopedBuffer<T> AllocateNativeFromSpan(scoped ReadOnlySpan<T> source)
+    {
+        var buffer = AllocateNative(source.Length, clear: false);
+        source.CopyTo(buffer.AsSpan());
+        return buffer;
     }
 
 #pragma warning disable CS0809
@@ -335,6 +348,13 @@ public unsafe ref struct ScopedBuffer<T> : IDisposable where T : unmanaged
 
         _pointer = null;
         _length = 0;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal readonly ScopedBuffer<T> TrimLength(int newLength)
+    {
+        Debug.Assert((uint)newLength <= (uint)_length);
+        return new ScopedBuffer<T>(_pointer, newLength, _heapAllocated);
     }
 }
 

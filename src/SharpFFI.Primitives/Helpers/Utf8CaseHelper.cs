@@ -118,6 +118,11 @@ internal static class Utf8CaseHelper
         {
             var srcBuf = !stackSrc.IsEmpty ? stackSrc : rentedSrc = ArrayPool<char>.Shared.Rent(source.Length);
             _ = System.Text.Unicode.Utf8.ToUtf16(source, srcBuf, out _, out var charCount, replaceInvalidSequences: true);
+            if (mode is not (CaseMode.LowerCulture or CaseMode.UpperCulture) && destination.Length < charCount)
+            {
+                return -1;
+            }
+
             ReadOnlySpan<char> srcChars = srcBuf[..charCount];
 
             var maxDstChars = mode is CaseMode.LowerCulture or CaseMode.UpperCulture ? (int)Math.Min((long)charCount * MaxCaseExpansionFactor, destination.Length) : charCount;
@@ -131,9 +136,33 @@ internal static class Utf8CaseHelper
             }
 
             if (writtenChars < 0 || destination.Length < writtenChars)
+            {
                 return -1;
+            }
 
-            var utf8Status = System.Text.Unicode.Utf8.FromUtf16(dstBuf[..writtenChars], destination, out _, out var bytesWritten, replaceInvalidSequences: true);
+            ReadOnlySpan<char> casedChars = dstBuf[..writtenChars];
+            if ((long)destination.Length < (long)writtenChars * 3)
+            {
+                if (writtenChars <= Utf8TranscodeHelper.MaxSinglePassChars)
+                {
+                    Span<byte> utf8Scratch = stackalloc byte[Utf8TranscodeHelper.MaxSinglePassUtf8ScratchBytes];
+                    var scratchWritten = Utf8TranscodeHelper.TranscodeUtf16ToUtf8Scratch(casedChars, utf8Scratch);
+                    if (scratchWritten > destination.Length)
+                    {
+                        return -1;
+                    }
+
+                    utf8Scratch[..scratchWritten].CopyTo(destination);
+                    return scratchWritten;
+                }
+
+                if (Utf8TranscodeHelper.GetUtf8ByteCount(casedChars) > destination.Length)
+                {
+                    return -1;
+                }
+            }
+
+            var utf8Status = System.Text.Unicode.Utf8.FromUtf16(casedChars, destination, out _, out var bytesWritten, replaceInvalidSequences: true);
             return utf8Status == OperationStatus.Done ? bytesWritten : -1;
         }
         finally

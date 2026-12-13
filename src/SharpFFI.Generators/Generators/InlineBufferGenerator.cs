@@ -165,19 +165,24 @@ public sealed class InlineBufferGenerator() : TypeGenerator<InlineBufferContext>
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 public static {{name}} FromSpan(scoped ReadOnlySpan<{{elementType}}> items)
                 {
+                    FromSpan(items, out var result);
+                    return result;
+                }
+
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                public static void FromSpan(scoped ReadOnlySpan<{{elementType}}> items, out {{name}} result)
+                {
                     var count = items.Length;
                     if ((uint)count > {{length}}u)
                         ThrowLengthExceeded();
 
-                    Unsafe.SkipInit(out {{name}} result);
+                    Unsafe.SkipInit(out result);
                     var destination = SpanBufferHelper.AsSpan(ref result._item0, {{length}});
                     if (count != 0)
                         items.CopyTo(destination);
 
                     if (count < {{length}})
                         destination[count..].Clear();
-
-                    return result;
                 }
 
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]

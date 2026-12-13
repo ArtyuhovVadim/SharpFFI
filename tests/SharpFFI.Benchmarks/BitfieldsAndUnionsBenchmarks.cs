@@ -708,6 +708,29 @@ public class BitfieldsAndUnionsBenchmarks
     }
 
     [Benchmark]
+    public ulong CUnion64_FromOutAndMutateAsRef_NoSkipLocalsInit()
+    {
+        BenchCacheLineUnion64.FromHeader128(in _sampleInt128, out var u);
+        u.AsLanes64Ref()[7] ^= _seedU64;
+        u.AsBytes64Ref()[63] ^= 0x5A;
+        return ConsumeUnion64(in u);
+    }
+
+    [Benchmark]
+    public ulong CUnion64_FromHeader128_AndConsume()
+    {
+        BenchCacheLineUnion64 u = BenchCacheLineUnion64.FromHeader128(in _sampleInt128);
+        return ConsumeUnion64(in u);
+    }
+
+    [Benchmark]
+    public ulong CUnion64_FromHeader128Out_AndConsume()
+    {
+        BenchCacheLineUnion64.FromHeader128(in _sampleInt128, out var u);
+        return ConsumeUnion64(in u);
+    }
+
+    [Benchmark]
     public bool CUnion64_IsZero_EarlyByte0NonZero() => _union64EarlyNonZero.IsZero;
 
     [Benchmark]

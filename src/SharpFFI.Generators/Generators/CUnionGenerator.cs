@@ -392,48 +392,42 @@ public sealed class CUnionGenerator() : TypeGenerator<CUnionContext>(CUnionSpec.
                 """));
     }
 
-    private static string FormatFactoryMethod(string name, CUnionMemberInfo m, bool isReadOnly)
+    private static string FormatFactoryMethod(string name, CUnionMemberInfo m)
     {
-        var paramDecl = m.IsPointerType ? $"{m.TypeFullName} value" : $"scoped in {m.TypeFullName} value";
-        var sizeType = m.IsPointerType ? "nint" : m.TypeFullName;
-        var assignStmt = isReadOnly switch
+        if (m.IsPointerType)
         {
-            true when m.IsPointerType => $"*({m.TypeFullName}*)&result = value;",
-            true => $"Unsafe.AsRef(in result.__{m.RawName}) = value;",
-            _ => $"result.__{m.RawName} = value;"
-        };
+            return $"""
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                {m.Accessibility} static {name} From{m.RawName}({m.TypeFullName} value) => SpanBufferHelper.CreateUnionFromMember<{name}, nint>((nint)value);
 
-        return $$"""
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                {m.Accessibility} static void From{m.RawName}({m.TypeFullName} value, out {name} result) => SpanBufferHelper.InitUnionFromMember((nint)value, out result);
+                """;
+        }
+
+        return $"""
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            {{m.Accessibility}} static {{name}} From{{m.RawName}}({{paramDecl}})
-            {
-                {{name}} result;
-                if (Unsafe.SizeOf<{{sizeType}}>() < Unsafe.SizeOf<{{name}}>())
-                {
-                    result = default;
-                }
-                else
-                {
-                    Unsafe.SkipInit(out result);
-                }
+            {m.Accessibility} static {name} From{m.RawName}(scoped in {m.TypeFullName} value) => SpanBufferHelper.CreateUnionFromMember<{name}, {m.TypeFullName}>(in value);
 
-                {{assignStmt}}
-                return result;
-            }
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            {m.Accessibility} static void From{m.RawName}(scoped in {m.TypeFullName} value, out {name} result) => SpanBufferHelper.InitUnionFromMember(in value, out result);
             """;
     }
 
-    private static string GetNonPrivateFactoriesSection(string name, EquatableArray<CUnionMemberInfo> members, bool isReadOnly)
+    private static string GetNonPrivateFactoriesSection(string name, EquatableArray<CUnionMemberInfo> members)
     {
         var blocks = new List<string>(members.Length + 2);
         foreach (var m in members.Where(static m => m.Accessibility == "public"))
         {
-            blocks.Add(FormatFactoryMethod(name, m, isReadOnly));
+            blocks.Add(FormatFactoryMethod(name, m));
         }
 
         blocks.Add($"""
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static {name} FromBytes(scoped ReadOnlySpan<byte> bytes) => MemoryMarshal.Read<{name}>(bytes);
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static void FromBytes(scoped ReadOnlySpan<byte> bytes, out {name} result) => result = MemoryMarshal.Read<{name}>(bytes);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static bool TryFromBytes(scoped ReadOnlySpan<byte> bytes, out {name} result) => MemoryMarshal.TryRead(bytes, out result);
@@ -443,18 +437,18 @@ public sealed class CUnionGenerator() : TypeGenerator<CUnionContext>(CUnionSpec.
             .Where(static m => m.Accessibility is not "public" and not "private")
             .OrderBy(static m => SymbolExtensions.GetVisibilitySortOrder(m.Accessibility)))
         {
-            blocks.Add(FormatFactoryMethod(name, m, isReadOnly));
+            blocks.Add(FormatFactoryMethod(name, m));
         }
 
         return string.Join("\n\n", blocks);
     }
 
-    private static string GetPrivateFactoriesSection(string name, EquatableArray<CUnionMemberInfo> members, bool isReadOnly) =>
+    private static string GetPrivateFactoriesSection(string name, EquatableArray<CUnionMemberInfo> members) =>
         string.Join(
             "\n\n",
             members
                 .Where(static m => m.Accessibility == "private")
-                .Select(m => FormatFactoryMethod(name, m, isReadOnly)));
+                .Select(m => FormatFactoryMethod(name, m)));
 
     private static string GetPropertiesSection(CUnionContext context)
     {
@@ -664,9 +658,9 @@ public sealed class CUnionGenerator() : TypeGenerator<CUnionContext>(CUnionSpec.
             [
                 GetFieldsSection(context.Members, target.IsReadOnly),
                 $"public static {name} Zero => default;",
-                GetNonPrivateFactoriesSection(name, context.Members, target.IsReadOnly),
+                GetNonPrivateFactoriesSection(name, context.Members),
                 GetPropertiesSection(context),
-                GetPrivateFactoriesSection(name, context.Members, target.IsReadOnly),
+                GetPrivateFactoriesSection(name, context.Members),
                 GetInstanceMethodsSection(context, supportsUtf8Format, toStringInterpolation),
                 GetOperatorMembers(name)
             ]);

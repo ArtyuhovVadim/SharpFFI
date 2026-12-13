@@ -396,4 +396,44 @@ public unsafe class Utf16ScopedCStringTests
             Assert.Equal("Мир", fromU8CastLen.ToString());
         }
     }
+
+    [Fact]
+    public void SinglePassAndExactNativeFallback_HandleModerateAndLargeUtf8Inputs()
+    {
+        // 1. Moderate (<= 4096 UTF-8 bytes): single-pass NativeMemory upper-bound + TrimLength
+        var moderateText = string.Concat(Enumerable.Repeat("Привет🚀Test_", 30));
+        var moderateUtf8 = Encoding.UTF8.GetBytes(moderateText);
+        Assert.True(moderateUtf8.Length is > 256 and <= 4096);
+
+        using (var directHeap = Utf16ScopedCString.FromUtf8Span(moderateUtf8))
+        using (var remainderHeap = Utf16ScopedCString.FromUtf8Span(moderateUtf8, stackalloc char[64]))
+        {
+            Assert.Equal(moderateText.Length, directHeap.Length);
+            Assert.Equal('\0', directHeap.Pointer.Value[directHeap.Length]);
+            Assert.Equal(moderateText, directHeap.ToString());
+
+            Assert.Equal(moderateText.Length, remainderHeap.Length);
+            Assert.Equal('\0', remainderHeap.Pointer.Value[remainderHeap.Length]);
+            Assert.Equal(moderateText, remainderHeap.ToString());
+        }
+
+        // 2. Large (> 4096 UTF-8 bytes, including invalid 0xFF byte): exact GetUtf16CharCount path
+        var largeValid = Encoding.UTF8.GetBytes(new string('Я', 2500) + new string('a', 500)); // 5500 UTF-8 bytes > 4096
+        var largeInvalid = new byte[largeValid.Length + 1];
+        largeValid.CopyTo(largeInvalid, 0);
+        largeInvalid[^1] = 0xFF;
+        var expectedLargeText = Encoding.UTF8.GetString(largeInvalid);
+
+        using (var largeDirect = Utf16ScopedCString.FromUtf8Span(largeInvalid))
+        using (var largeRemainder = Utf16ScopedCString.FromUtf8Span(largeInvalid, stackalloc char[128]))
+        {
+            Assert.Equal(expectedLargeText.Length, largeDirect.Length);
+            Assert.Equal('\0', largeDirect.Pointer.Value[largeDirect.Length]);
+            Assert.Equal(expectedLargeText, largeDirect.ToString());
+
+            Assert.Equal(expectedLargeText.Length, largeRemainder.Length);
+            Assert.Equal('\0', largeRemainder.Pointer.Value[largeRemainder.Length]);
+            Assert.Equal(expectedLargeText, largeRemainder.ToString());
+        }
+    }
 }

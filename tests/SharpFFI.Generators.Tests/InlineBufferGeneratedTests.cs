@@ -170,6 +170,18 @@ public class InlineBufferGeneratedTests
         Assert.Equal(300, inPlace[2]);
         Assert.All(inPlace.AsReadOnlySpan(3).ToArray(), static x => Assert.Equal(0, x));
 
+        dirtyStorage.Fill(0xEE);
+        CustomBuffer12<int>.FromSpan([400, 500], out inPlace);
+        Assert.Equal(400, inPlace[0]);
+        Assert.Equal(500, inPlace[1]);
+        Assert.All(inPlace.AsReadOnlySpan(2).ToArray(), static x => Assert.Equal(0, x));
+
+        Assert.Throws<ArgumentException>(() =>
+        {
+            ReadOnlySpan<int> tooLong = stackalloc int[13];
+            CustomBuffer12<int>.FromSpan(tooLong, out _);
+        });
+
         var nestedByteBuf = NativeBufferInterop.VertexPacket.Position3<byte>.FromSpan("AB\0"u8);
         var nestedCharBuf = NativeBufferInterop.VertexPacket.Position3<char>.FromSpan("XY\0");
         AssertInParameterViews(in nestedByteBuf, in nestedCharBuf);

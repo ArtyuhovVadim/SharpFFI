@@ -6,7 +6,12 @@ namespace SharpFFI.Primitives.Annotations;
 /// Generates an untagged unmanaged C-compatible union struct with overlapping fields mapped to user-declared <see langword="partial"/> properties.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Generated binary layout: <c>[StructLayout(LayoutKind.Explicit)]</c> with every union member overlaid at <c>[FieldOffset(0)]</c> (blittable, all member types must be <see langword="unmanaged"/>).
+/// </para>
+/// <para>
+/// For large unions (<c>&gt; 32</c> bytes) on hot paths, prefer in-place <c>From*(..., out var result)</c> overloads (and <c>[module: SkipLocalsInit]</c> in consumer assemblies) to initialize storage directly without temporary stack buffers.
+/// </para>
 /// </remarks>
 [Conditional("SHARPFFI_COMPILE_TIME")]
 [AttributeUsage(AttributeTargets.Struct)]

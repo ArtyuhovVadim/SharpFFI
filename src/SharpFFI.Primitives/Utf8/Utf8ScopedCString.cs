@@ -30,6 +30,8 @@ public ref struct Utf8ScopedCString :
 {
     private const char NullChar = '\0';
     private const byte NullByte = 0;
+    private const int MaxUtf8BytesPerChar = 3;
+    private const int MaxSinglePassCharLength = 4096;
 
     private ScopedBuffer<byte> _buffer;
 
@@ -272,11 +274,23 @@ public ref struct Utf8ScopedCString :
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Utf8ScopedCString AllocateFromUtf16(scoped ReadOnlySpan<char> value)
     {
+        if (value.IsEmpty)
+        {
+            return new Utf8ScopedCString(ScopedBuffer<byte>.AllocateNative(1, clear: true));
+        }
+
+        if (value.Length <= MaxSinglePassCharLength)
+        {
+            var maxByteLength = value.Length * MaxUtf8BytesPerChar;
+            var upperBuffer = ScopedBuffer<byte>.AllocateNative(maxByteLength + 1);
+            _ = System.Text.Unicode.Utf8.FromUtf16(value, upperBuffer.AsSpan(0, maxByteLength), out _, out var written, replaceInvalidSequences: true);
+            upperBuffer.Pointer[written] = NullByte;
+            return new Utf8ScopedCString(upperBuffer.TrimLength(written + 1));
+        }
+
         var length = Utf8TranscodeHelper.GetUtf8ByteCount(value);
         var buffer = ScopedBuffer<byte>.AllocateNative(checked(length + 1));
-        if (length > 0)
-            _ = System.Text.Unicode.Utf8.FromUtf16(value, buffer.AsSpan(0, length), out _, out _, replaceInvalidSequences: true);
-
+        _ = System.Text.Unicode.Utf8.FromUtf16(value, buffer.AsSpan(0, length), out _, out _, replaceInvalidSequences: true);
         buffer.Pointer[length] = NullByte;
         return new Utf8ScopedCString(buffer);
     }
@@ -286,6 +300,17 @@ public ref struct Utf8ScopedCString :
     {
         var encodedPrefix = pinnedBuffer[..written];
         var remaining = value[charsRead..];
+        if (remaining.Length <= MaxSinglePassCharLength)
+        {
+            var maxTailLength = remaining.Length * MaxUtf8BytesPerChar;
+            var upperBuffer = ScopedBuffer<byte>.AllocateNative(checked(written + maxTailLength + 1));
+            encodedPrefix.CopyTo(upperBuffer.AsSpan(0, written));
+            _ = System.Text.Unicode.Utf8.FromUtf16(remaining, upperBuffer.AsSpan(written, maxTailLength), out _, out var tailWritten, replaceInvalidSequences: true);
+            var actualLength = written + tailWritten;
+            upperBuffer.Pointer[actualLength] = NullByte;
+            return new Utf8ScopedCString(upperBuffer.TrimLength(actualLength + 1));
+        }
+
         var tailLength = Utf8TranscodeHelper.GetUtf8ByteCount(remaining);
         var totalLength = checked(written + tailLength);
         var buffer = ScopedBuffer<byte>.AllocateNative(checked(totalLength + 1));

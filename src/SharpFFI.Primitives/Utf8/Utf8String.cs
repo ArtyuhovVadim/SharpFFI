@@ -388,12 +388,26 @@ public readonly unsafe struct Utf8String :
         if (value.IsEmpty)
             return Empty;
 
+        if (value.Length <= Utf8TranscodeHelper.MaxSinglePassChars)
+        {
+            Span<byte> scratch = stackalloc byte[Utf8TranscodeHelper.MaxSinglePassUtf8ScratchBytes];
+            var written = Utf8TranscodeHelper.TranscodeUtf16ToUtf8Scratch(value, scratch);
+            var shortBytes = GC.AllocateUninitializedArray<byte>(written + 1);
+            scratch[..written].CopyTo(shortBytes);
+            shortBytes[written] = 0;
+            return new Utf8String(shortBytes);
+        }
+
         var byteCount = Utf8TranscodeHelper.GetUtf8ByteCount(value);
         var bytes = GC.AllocateUninitializedArray<byte>(checked(byteCount + 1));
         if (byteCount == value.Length)
+        {
             _ = Ascii.FromUtf16(value, bytes.AsSpan(0, byteCount), out _);
+        }
         else
+        {
             _ = System.Text.Unicode.Utf8.FromUtf16(value, bytes.AsSpan(0, byteCount), out _, out _, replaceInvalidSequences: true);
+        }
 
         bytes[byteCount] = 0;
         return new Utf8String(bytes);

@@ -389,6 +389,78 @@ public class InlineUtf8CStringGeneratedTests
         Assert.Equal(0L, allocated);
     }
 
+    [Fact]
+    public unsafe void InPlaceOutFactories_AndBoundedNullWindow_ZeroDirtyTailAndThrowOnOverflow()
+    {
+        Span<byte> dirty = stackalloc byte[Unsafe.SizeOf<LargeUtf8Path>()];
+        dirty.Fill(0xCC);
+        ref var inPlace = ref Unsafe.As<byte, LargeUtf8Path>(ref MemoryMarshal.GetReference(dirty));
+
+        LargeUtf8Path.FromString("Vulkan_1.4\0ignored", out inPlace);
+        Assert.Equal(10, inPlace.Length);
+        Assert.Equal("Vulkan_1.4", inPlace.ToString());
+        Assert.All(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(in inPlace, 1))[10..].ToArray(), static b => Assert.Equal((byte)0, b));
+
+        LargeUtf8Path.FromString(null, out inPlace);
+        Assert.True(inPlace.IsEmpty);
+
+        DeviceTag.FromUtf16Span("Shader\0tail".AsSpan(), out var roTag);
+        Assert.Equal("Shader", roTag.ToString());
+
+        DeviceTag.FromUtf8Span("Pipeline\0tail"u8, out roTag);
+        Assert.Equal("Pipeline", roTag.ToString());
+
+        using var nativeUtf8 = NativeUtf8CString.FromString("NativePtrTag");
+        DeviceTag.FromPointer(nativeUtf8.Pointer, out roTag);
+        Assert.Equal("NativePtrTag", roTag.ToString());
+        DeviceTag.FromPointerLength(nativeUtf8.Pointer, 6, out roTag);
+        Assert.Equal("Native", roTag.ToString());
+        DeviceTag.FromUtf8CString(nativeUtf8.AsCString(), out roTag);
+        Assert.Equal("NativePtrTag", roTag.ToString());
+
+        using var nativeUtf16 = NativeUtf16CString.FromString("WidePtrTag");
+        DeviceTag.FromUtf16CString(nativeUtf16.AsCString(), out roTag);
+        Assert.Equal("WidePtrTag", roTag.ToString());
+
+        TinyUtf8Tag.FromStringTruncated("A🚀🎯", out var truncTag);
+        Assert.Equal("A🚀", truncTag.ToString());
+        TinyUtf8Tag.FromUtf16SpanTruncated("A🚀🎯".AsSpan(), out truncTag);
+        Assert.Equal("A🚀", truncTag.ToString());
+        TinyUtf8Tag.FromUtf8SpanTruncated("A🚀🎯"u8, out truncTag);
+        Assert.Equal("A🚀", truncTag.ToString());
+        TinyUtf8Tag.FromUtf16CStringTruncated(nativeUtf16.AsCString(), out truncTag);
+        Assert.Equal("WidePtr", truncTag.ToString());
+        TinyUtf8Tag.FromUtf8CStringTruncated(nativeUtf8.AsCString(), out truncTag);
+        Assert.Equal("NativeP", truncTag.ToString());
+        TinyUtf8Tag.FromPointerLengthTruncated(nativeUtf8.Pointer, 12, out truncTag);
+        Assert.Equal("NativeP", truncTag.ToString());
+
+        // Bounded O(Capacity) embedded-null scan on oversized inputs: null at MaxByteLength (15) fits, at Capacity (16) overflows
+        var longBytes = new byte[4096];
+        Array.Fill(longBytes, (byte)'x');
+        Assert.False(DeviceTag.TryFromUtf8Span(longBytes, out _));
+        Assert.Throws<ArgumentException>(() => DeviceTag.FromUtf8Span(longBytes, out _));
+
+        longBytes[DeviceTag.MaxByteLength + 1] = 0;
+        Assert.False(DeviceTag.TryFromUtf8Span(longBytes, out _));
+        Assert.Throws<ArgumentException>(() => DeviceTag.FromUtf8Span(longBytes, out _));
+
+        longBytes[DeviceTag.MaxByteLength] = 0;
+        Assert.True(DeviceTag.TryFromUtf8Span(longBytes, out var exactFit));
+        Assert.Equal(DeviceTag.MaxByteLength, exactFit.Length);
+        DeviceTag.FromUtf8Span(longBytes, out var exactOut);
+        Assert.Equal(exactFit, exactOut);
+
+        var longChars = new char[4096];
+        Array.Fill(longChars, 'y');
+        Assert.False(DeviceTag.TryFromUtf16Span(longChars, out _));
+        Assert.Throws<ArgumentException>(() => DeviceTag.FromUtf16Span(longChars, out _));
+
+        longChars[DeviceTag.MaxByteLength] = '\0';
+        Assert.True(DeviceTag.TryFromUtf16Span(longChars, out var exactCharFit));
+        Assert.Equal(DeviceTag.MaxByteLength, exactCharFit.Length);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool RunOverflowInterpolation(ref MutablePlayerName target, string payload) =>
         target.TryWrite($"hdr:{payload}", out _);
@@ -505,6 +577,8 @@ public class InlineUtf8CStringGeneratedTests
                 public static string Exercise()
                 {
                     var ro = SafeReadOnlyTag.FromString("SafeTag");
+                    SafeReadOnlyTag.FromString("SafeOut", out var roOut);
+                    _ = roOut;
                     _ = SafeReadOnlyTag.FromPointer(ReadOnlyPtr<byte>.Null);
                     _ = SafeReadOnlyTag.FromUtf8CString(ReadOnlyUtf8CString.Null);
                     _ = SafeReadOnlyTag.FromUtf16CString(ReadOnlyUtf16CString.Null);

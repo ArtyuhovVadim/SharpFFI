@@ -282,11 +282,37 @@ public sealed unsafe class NativeUtf8CString :
     private static NativeUtf8CString FromUtf16SpanNoEmbeddedNull(ReadOnlySpan<char> value)
     {
         var result = new NativeUtf8CString();
+        if (value.IsEmpty)
+        {
+            var emptyPtr = (byte*)NativeMemory.Alloc(1);
+            emptyPtr[0] = 0;
+            result._pointer = emptyPtr;
+            result._length = 0;
+            return result;
+        }
+
+        if (value.Length <= Utf8TranscodeHelper.MaxSinglePassChars)
+        {
+            Span<byte> scratch = stackalloc byte[Utf8TranscodeHelper.MaxSinglePassUtf8ScratchBytes];
+            var written = Utf8TranscodeHelper.TranscodeUtf16ToUtf8Scratch(value, scratch);
+            var shortPtr = (byte*)NativeMemory.Alloc((nuint)(uint)written + 1);
+            scratch[..written].CopyTo(new Span<byte>(shortPtr, written));
+            shortPtr[written] = 0;
+            result._pointer = shortPtr;
+            result._length = written;
+            return result;
+        }
+
         var length = Utf8TranscodeHelper.GetUtf8ByteCount(value);
         var pointer = (byte*)NativeMemory.Alloc(checked((nuint)(uint)length + 1));
-
-        if (length > 0)
+        if (length == value.Length)
+        {
+            _ = Ascii.FromUtf16(value, new Span<byte>(pointer, length), out _);
+        }
+        else
+        {
             _ = System.Text.Unicode.Utf8.FromUtf16(value, new Span<byte>(pointer, length), out _, out _, replaceInvalidSequences: true);
+        }
 
         pointer[length] = 0;
         result._pointer = pointer;

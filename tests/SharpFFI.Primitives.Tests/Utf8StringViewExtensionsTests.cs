@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Text;
 using SharpFFI.Primitives.Utf8;
 
 namespace SharpFFI.Primitives.Tests;
@@ -557,4 +558,45 @@ public class Utf8StringViewExtensionsTests
         Assert.Equal("ПРИВЕТ", ReadOnlyUtf8StringView.FromUtf8Span(dest[..written]).ToString());
     }
 #endif
+
+    [Fact]
+    public void CaseConversion_WhenDestinationTooSmall_ReturnsMinusOneWithoutModifyingDestination()
+    {
+        // 95 Cyrillic chars = 190 UTF-8 bytes; destination of 120 B passes the initial length*3 >= 190 check and charCount (95) <= 120 check,
+        // while destination of 80 B hits the early destination.Length < charCount cutoff. Both must leave destination 100% untouched.
+        var cyr95Utf8 = Encoding.UTF8.GetBytes(new string('я', 95));
+        var view = ReadOnlyUtf8StringView.FromUtf8Span(cyr95Utf8);
+        var trCulture = CultureInfo.GetCultureInfo("tr-TR");
+
+        Span<byte> dest120 = stackalloc byte[120];
+        dest120.Fill(0xAA);
+        Assert.Equal(-1, view.ToUpperInvariant(dest120));
+        Assert.All(dest120.ToArray(), static b => Assert.Equal((byte)0xAA, b));
+
+        Assert.Equal(-1, view.ToLowerInvariant(dest120));
+        Assert.All(dest120.ToArray(), static b => Assert.Equal((byte)0xAA, b));
+
+        Assert.Equal(-1, view.ToUpper(dest120, CultureInfo.InvariantCulture));
+        Assert.All(dest120.ToArray(), static b => Assert.Equal((byte)0xAA, b));
+
+        Span<byte> dest80 = stackalloc byte[80];
+        dest80.Fill(0xBB);
+        Assert.Equal(-1, view.ToUpperInvariant(dest80));
+        Assert.All(dest80.ToArray(), static b => Assert.Equal((byte)0xBB, b));
+
+        // Turkish 'i' (1 UTF-8 byte) -> 'İ' U+0130 (2 UTF-8 bytes): 16 ASCII 'i' bytes expand to 32 UTF-8 bytes, overflowing 24 B destination
+        var turkishAsciiView = ReadOnlyUtf8StringView.FromUtf8Span("iiiiiiiiiiiiiiii"u8);
+        Span<byte> dest24 = stackalloc byte[24];
+        dest24.Fill(0xCC);
+        Assert.Equal(-1, turkishAsciiView.ToUpper(dest24, trCulture));
+        Assert.All(dest24.ToArray(), static b => Assert.Equal((byte)0xCC, b));
+
+#if NET11_0_OR_GREATER
+        Assert.Equal(-1, view.ToUpperOrdinal(dest120));
+        Assert.All(dest120.ToArray(), static b => Assert.Equal((byte)0xAA, b));
+
+        Assert.Equal(-1, view.ToUpperOrdinal(dest80));
+        Assert.All(dest80.ToArray(), static b => Assert.Equal((byte)0xBB, b));
+#endif
+    }
 }
