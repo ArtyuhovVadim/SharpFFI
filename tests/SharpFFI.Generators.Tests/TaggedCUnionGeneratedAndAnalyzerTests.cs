@@ -37,6 +37,14 @@ public readonly partial struct TestServiceMessage
     public readonly partial struct ConnectAck;
 }
 
+[TaggedCUnion]
+public readonly partial struct TestPayloadNamedVariantUnion
+{
+    public readonly partial struct Ping;
+
+    public readonly partial record struct Payload(int Code);
+}
+
 [TaggedCUnion<uint>(EnumName = "ScalarKind", HasNone = false)]
 public readonly partial struct TestExhaustiveScalarUnion
 {
@@ -648,5 +656,15 @@ public class TaggedCUnionGeneratedAndAnalyzerTests
             """;
 
         AssertIncrementalCaching<TaggedCUnionGenerator>(initialSource, updatedSource);
+    }
+
+    [Fact]
+    public void VariantNamedPayload_DoesNotCollideWithInternalPayloadStruct()
+    {
+        TestPayloadNamedVariantUnion msg = new TestPayloadNamedVariantUnion.Payload(99);
+
+        Assert.Equal(TestPayloadNamedVariantUnion.VariantType.Payload, msg.Type);
+        Assert.True(msg.TryGetValue(out TestPayloadNamedVariantUnion.Payload payload));
+        Assert.Equal(99, payload.Code);
     }
 }

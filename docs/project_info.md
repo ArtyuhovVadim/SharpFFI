@@ -12,7 +12,7 @@
 ## Структура решения (`SharpFFI.slnx`)
 Рантайм-сборка и тесты таргетятся на `net10.0` и `net11.0` (`LangVersion` `15.0`), генераторы и анализатор Roslyn — на `netstandard2.0`:
 
-1. **`src/SharpFFI.Primitives`** (`net10.0;net11.0`, `[module: SkipLocalsInit]`, подключает `SharpFFI.Generators` как анализатор)
+1. **`src/SharpFFI.Primitives`** (`net10.0;net11.0`, `[module: SkipLocalsInit]`, подключает `SharpFFI.Generators` как анализатор; единственный упаковываемый проект решения — формирует единый NuGet-пакет `SharpFFI` без внешних зависимостей с `lib/net10.0`, `lib/net11.0`, `analyzers/dotnet/cs/SharpFFI.Generators.dll`, `README.md`, embedded PDB + исходниками и проверкой `EnablePackageValidation`)
    * **Атрибуты (`SharpFFI.Primitives.Annotations`)**:
      - Декларативные атрибуты (`[Conditional("SHARPFFI_COMPILE_TIME")]`, без эмиссии метаданных атрибутов в бинарник потребителя) `[InlineUtf8CString]`, `[InlineUtf16CString]`, `[InlineBuffer]`, `[InlineList]`, `[Handle]`, `[Handle<T>]`, `[CUnion]`, `[TaggedCUnion]` / `[TaggedCUnion<TTag>]`, `[UnionVariant]`, `[Bitfield<T>]`, `[Bits]`, `[FunctionPointer]`, `[FunctionCallback<TFn>]`, перечисления `DefaultHandleCtor`, `TaggedCUnionLayout` и `UnmanagedCallingConvention` и базовый класс `TypeGeneratorAttribute`.
    * **Указатели и спаны указателей (`SharpFFI.Primitives`)**:

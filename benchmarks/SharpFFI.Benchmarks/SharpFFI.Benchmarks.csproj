@@ -3,7 +3,6 @@
         <OutputType>Exe</OutputType>
         <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
         <IsBenchmarkProject>true</IsBenchmarkProject>
-        <IsPackable>false</IsPackable>
         <Optimize>true</Optimize>
         <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
     </PropertyGroup>

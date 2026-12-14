@@ -1005,8 +1005,8 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
 
     private static string GetFieldAccess(TaggedCUnionContext context, TaggedCUnionVariantInfo variant, string receiver = "") =>
         context.Layout == TaggedCUnionLayoutType.Overlay
-            ? $"{receiver}__{variant.RawName}"
-            : $"{receiver}__payload.__{variant.RawName}";
+            ? $"{receiver}_v_{variant.RawName}"
+            : $"{receiver}__payload.V_{variant.RawName}";
 
     private static string GetFieldsSection(TaggedCUnionContext context, bool hasNonEmptyVariants)
     {
@@ -1028,7 +1028,7 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
                     .Where(static v => !v.IsEmpty)
                     .Select(v => $"""
                         [FieldOffset(0)]
-                        private {ro}{v.Name} __{v.RawName};
+                        private {ro}{v.Name} _v_{v.RawName};
                         """));
 
             return $"{tagField}\n\n{variantFields}";
@@ -1137,7 +1137,7 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
                                     Unsafe.SkipInit(out this);
                                 }
 
-                                __{{v.RawName}} = value;
+                                _v_{{v.RawName}} = value;
                                 {{typeField}} = {{v.TagExpression}};
                             }
                             """;
@@ -1157,7 +1157,7 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
                                 Unsafe.SkipInit(out payload);
                             }
 
-                            payload.__{{v.RawName}} = value;
+                            payload.V_{{v.RawName}} = value;
                             {{typeField}} = {{v.TagExpression}};
                             __payload = payload;
                         }
@@ -1554,7 +1554,7 @@ public sealed class TaggedCUnionGenerator() : TypeGenerator<TaggedCUnionContext>
             "\n\n    ",
             context.Variants
                 .Where(static v => !v.IsEmpty)
-                .Select(static v => $"[FieldOffset(0)]\n    public {v.Name} __{v.RawName};"));
+                .Select(static v => $"[FieldOffset(0)]\n    public {v.Name} V_{v.RawName};"));
 
         return $$"""
             {{layoutAttr}}

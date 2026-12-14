@@ -4,11 +4,43 @@
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
     </PropertyGroup>
 
+    <PropertyGroup>
+        <IsPackable>true</IsPackable>
+        <PackageId>SharpFFI</PackageId>
+        <VersionPrefix>0.1.0</VersionPrefix>
+        <Description>Zero-allocation, NativeAOT-ready C/C++ FFI primitives, [LibraryImport] marshallers, incremental source generators, and compile-time ABI analyzers for modern .NET.</Description>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <EnablePackageValidation>true</EnablePackageValidation>
+    </PropertyGroup>
+
     <ItemGroup>
         <InternalsVisibleTo Include="SharpFFI.Primitives.Tests" />
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\SharpFFI.Generators\SharpFFI.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+        <None Include="$(RepoRootPath)README.md" Pack="true" PackagePath="/" Visible="false" />
     </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../SharpFFI.Generators/SharpFFI.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    </ItemGroup>
+
+    <Target Name="_IncludeGeneratorsInPackage" BeforeTargets="_GetPackageFiles">
+        <MSBuild Projects="../SharpFFI.Generators/SharpFFI.Generators.csproj"
+                 Targets="Build"
+                 Properties="Configuration=$(Configuration)"
+                 RemoveProperties="TargetFramework;TargetFrameworks"
+                 Condition="'$(NoBuild)' != 'true'" />
+
+        <MSBuild Projects="../SharpFFI.Generators/SharpFFI.Generators.csproj"
+                 Targets="GetTargetPath"
+                 Properties="Configuration=$(Configuration)"
+                 RemoveProperties="TargetFramework;TargetFrameworks">
+            <Output TaskParameter="TargetOutputs" ItemName="_GeneratorAssemblyTargetPath" />
+        </MSBuild>
+
+        <ItemGroup>
+            <None Include="@(_GeneratorAssemblyTargetPath->'%(FullPath)')" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+        </ItemGroup>
+    </Target>
 </Project>

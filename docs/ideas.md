@@ -1,19 +1,10 @@
 # План развития SharpFFI
 
-Приоритизированный бэклог поверх готового ядра `SharpFFI.Primitives` и генераторов `SharpFFI.Generators` (от инфраструктурного минимума для релиза к высокоуровневым генераторам вызовов и внешнему CLI-инструментарию).
+Приоритизированный бэклог поверх готового ядра `SharpFFI.Primitives`, генераторов `SharpFFI.Generators` и настроенной упаковки единого NuGet-пакета `SharpFFI` (от закрытия углов C ABI к высокоуровневым генераторам вызовов и внешнему CLI-инструментарию).
 
 ---
 
-## 1. Релизная упаковка единого NuGet-пакета `SharpFFI` («Single-Package DX»)
-
-Сейчас `SharpFFI.Generators` имеет `IncludeBuildOutput=false` без `IsPackable=false` (вызывая `NU5017` при `dotnet pack` решения), а `SharpFFI.Primitives` пакуется без анализатора внутри.
-
-* Выставить `<IsPackable>false</IsPackable>` в `SharpFFI.Generators.csproj` и `<PackageId>SharpFFI</PackageId>` в `SharpFFI.Primitives.csproj`.
-* Настроить явную однократную упаковку `SharpFFI.Generators.dll` (`netstandard2.0`) в каталог `analyzers/dotnet/cs` основного пакета вместе с `lib/net10.0` и `lib/net11.0` (с учётом мультитаргетинга и `ReferenceOutputAssembly="false"`), чтобы одна зависимость `<PackageReference Include="SharpFFI" />` подключала примитивы, атрибуты, все кодогенераторы и анализатор `FFI0001`–`FFI0031`.
-
----
-
-## 2. Кроссплатформенные скаляры `CLong` / `CULong` в `[Handle<T>]` и углы C ABI
+## 1. Кроссплатформенные скаляры `CLong` / `CULong` в `[Handle<T>]` и углы C ABI
 
 В CoreCLR и NativeAOT под `[DisableRuntimeMarshalling]` типы `CLong`, `CULong` и `NFloat` нативно blittable в `delegate* unmanaged` и `extern DllImport`, и `InteropMarshallerResolver` уже пропускает их по значению и по указателю.
 
@@ -23,7 +14,7 @@
 
 ---
 
-## 3. `[NativeImport]` и `IUnmanagedConverter` — Генератор P/Invoke без лишних `EH`-блоков
+## 2. `[NativeImport]` и `IUnmanagedConverter` — Генератор P/Invoke без лишних `EH`-блоков
 
 Для `Ptr`, `[Handle]`, `[Bitfield<T>]`, `Utf8String` и `Span<T>` стандартный `[LibraryImport]` уже генерирует оптимальный код (`0–20 B` IL), но для `NativeBuffer<T>` и `NativeUtf8/16CString` через `CustomMarshaller` (`ManagedToUnmanagedIn`) он принудительно оборачивает вызов в `try / finally` (блокируя инлайнинг стаба в RyuJIT), а для `ScopedBuffer<T>` и `Utf8/16ScopedCString` требует ручных проекций `.Pointer` / `.AsCString()`.
 
@@ -45,7 +36,7 @@
 
 ---
 
-## 4. `[FunctionTable]` — Динамические и структурные таблицы указателей функций
+## 3. `[FunctionTable]` — Динамические и структурные таблицы указателей функций
 
 Закрывает два сценария, где статический P/Invoke неприменим: рантайм-загрузка точек входа по имени (`vkGetDeviceProcAddr`, `wglGetProcAddress`, `eglGetProcAddress`, `SDL_GL_GetProcAddress`, плагины) и готовые C-структуры с указателями на функции (`OrtApi` в ONNX Runtime, `sqlite3_api_routines`, `PlaydateAPI`, `GDExtensionInterface`).
 
@@ -69,7 +60,7 @@ public sealed partial class GlFunctions
 
 ---
 
-## 5. `[CppVTable]` и конвенция `MemberFunction` — Виртуальные таблицы C++ без `ComWrappers`
+## 4. `[CppVTable]` и конвенция `MemberFunction` — Виртуальные таблицы C++ без `ComWrappers`
 
 Большинство C++ SDK для внешнего мира (Direct3D 11/12, DXGI, XAudio2, Steamworks, FMOD, PhysX, ImGui) построены на чистых виртуальных таблицах (`vptr`), где `[GeneratedComInterface]` либо неприменим (нет `IUnknown` и `HRESULT`), либо создаёт обёртки в куче GC. Реализуется в две независимые фазы:
 
@@ -97,7 +88,7 @@ public readonly partial struct ISteamApps
 
 ---
 
-## 6. `[StructLayoutAssert]` и `[FieldOffsetAssert]` — Двухконтурная проверка раскладки C-структур
+## 5. `[StructLayoutAssert]` и `[FieldOffsetAssert]` — Двухконтурная проверка раскладки C-структур
 
 При ручном переносе крупных C-структур легко ошибиться с выравниванием или пропущенным полем, однако чисто статический подсчёт `sizeof` в Roslyn-анализаторе на `AnyCPU` подвержен расхождениям на платформозависимых полях (`nint`, `Ptr<T>`, `CLong`) и тонких углах CLR TypeLoader.
 
@@ -107,7 +98,7 @@ public readonly partial struct ISteamApps
 
 ---
 
-## 7. `SharpFFI.Bindgen` — Отдельный CLI-скаффолдер строго C-заголовков (`dotnet tool`)
+## 6. `SharpFFI.Bindgen` — Отдельный CLI-скаффолдер строго C-заголовков (`dotnet tool`)
 
 Реализуется **последним**, после стабилизации `[NativeImport]`, `[FunctionTable]` и `[StructLayoutAssert]`, и поставляется строго как отдельный глобальный/локальный `dotnet tool` (чтобы нативный бинарник `libclang` ~80 МБ никогда не попадал в зависимости основной библиотеки `SharpFFI`).
 
