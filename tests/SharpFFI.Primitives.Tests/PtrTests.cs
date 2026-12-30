@@ -1,4 +1,7 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Numerics;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -8,17 +11,8 @@ using SharpFFI.Primitives.Utf8;
 
 namespace SharpFFI.Primitives.Tests;
 
-public static partial class PtrTests
+public unsafe sealed partial class PtrTests
 {
-    public struct Vec3
-    {
-        public float X;
-        public float Y;
-        public float Z;
-    }
-
-    // Compile-time verification that Ptr<T> and ReadOnlyPtr<T> (including Ptr<char> and Ptr<Vec3>)
-    // work directly in [LibraryImport] across value, ref, out, return, and Span<Ptr<T>> positions.
     [LibraryImport("SharpFFI_MockNative")]
     private static partial Ptr<Vec3> MockProcessVectors(
         ReadOnlyPtr<Vec3> source,
@@ -29,338 +23,1163 @@ public static partial class PtrTests
         ReadOnlySpan<ReadOnlyPtr<byte>> inputChunks);
 
     [LibraryImport("ucrtbase", EntryPoint = "memcpy")]
-    private static partial Ptr<int> UcrtMemCpy(Ptr<int> dest, ReadOnlyPtr<int> src, nuint byteCount);
+    private static partial Ptr<int> UcrtMemCpy(Ptr<int> destination, ReadOnlyPtr<int> source, nuint byteCount);
 
     [LibraryImport("ucrtbase", EntryPoint = "strtol")]
-    private static partial int UcrtStrTol(ReadOnlyPtr<byte> str, Span<Ptr<byte>> endPtr, int radix);
+    private static partial int UcrtStrTol(ReadOnlyPtr<byte> text, Span<Ptr<byte>> endPointer, int radix);
 
     [LibraryImport("ucrtbase", EntryPoint = "wcstol")]
-    private static partial int UcrtWcsTol(ReadOnlyPtr<char> str, Span<Ptr<char>> endPtr, int radix);
+    private static partial int UcrtWcsTol(ReadOnlyPtr<char> text, Span<Ptr<char>> endPointer, int radix);
 
-    [Fact]
-    public static void LayoutAndNullSemantics_MatchNativePointerAbi()
+    private static bool IsStrictlyOrderedViaOperators<T>(T lesser, T greater)
+        where T : IComparisonOperators<T, T, bool> => lesser < greater && lesser <= greater && greater > lesser && greater >= lesser;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakGCHandle<CallbackState> CreateCollectibleWeakHandle(out Ptr opaquePointer)
     {
-        Assert.Equal(Unsafe.SizeOf<nint>(), Unsafe.SizeOf<Ptr<byte>>());
-        Assert.Equal(Unsafe.SizeOf<nint>(), Unsafe.SizeOf<Ptr<char>>());
-        Assert.Equal(Unsafe.SizeOf<nint>(), Unsafe.SizeOf<Ptr<Vec3>>());
-        Assert.Equal(Unsafe.SizeOf<nint>(), Unsafe.SizeOf<ReadOnlyPtr<byte>>());
-        Assert.Equal(Unsafe.SizeOf<nint>(), Unsafe.SizeOf<ReadOnlyPtr<char>>());
-        Assert.Equal(Unsafe.SizeOf<nint>(), Unsafe.SizeOf<ReadOnlyPtr<Vec3>>());
-
-        var nullMut = Ptr<int>.Null;
-        var nullRo = ReadOnlyPtr<int>.Null;
-
-        Assert.True(nullMut.IsNull);
-        Assert.True(nullRo.IsNull);
-        Assert.True(!nullMut);
-        Assert.True(!nullRo);
-        Assert.Equal(0, nullMut ? 1 : 0);
-        Assert.Equal(0, nullRo ? 1 : 0);
-        Assert.True(nullMut == nullRo);
-        Assert.True(nullRo == nullMut);
-        Assert.True(nullMut.AsSpan(0).IsEmpty);
-        Assert.True(nullMut.AsReadOnlySpan(0).IsEmpty);
-        Assert.True(nullRo.AsReadOnlySpan(0).IsEmpty);
-    }
-
-    [Fact]
-    public static unsafe void DereferenceIndexingArithmeticAndSafeCollections_WorkWithoutHeapAllocations()
-    {
-        Span<Vec3> storage = stackalloc Vec3[4];
-        storage[0] = new Vec3 { X = 1, Y = 2, Z = 3 };
-        storage[1] = new Vec3 { X = 4, Y = 5, Z = 6 };
-        storage[2] = new Vec3 { X = 7, Y = 8, Z = 9 };
-        storage[3] = new Vec3 { X = 10, Y = 11, Z = 12 };
-
-        fixed (Vec3* rawBase = storage)
-        {
-            Ptr<Vec3> basePtr = rawBase;
-            var inferredMut = Ptr.FromPointer(rawBase);
-            var inferredRo = ReadOnlyPtr.FromPointer(rawBase);
-
-            Assert.Equal(basePtr, inferredMut);
-            Assert.True(basePtr == inferredRo);
-            Assert.True(basePtr == rawBase);
-            Assert.True(rawBase == basePtr);
-            Assert.True(basePtr != (Vec3*)null);
-            Assert.True(inferredRo == rawBase);
-            Assert.True(inferredRo != (Vec3*)null);
-
-            Vec3* unwrapped = basePtr;
-            Assert.True(unwrapped == rawBase);
-            Assert.True(basePtr.Value == rawBase);
-            Assert.True(inferredRo.Value == rawBase);
-
-            // Mixed arithmetic and relational comparisons with raw T* pointers
-            Assert.Equal((nint)2, (basePtr + 2) - rawBase);
-            Assert.Equal((nint)(-2), rawBase - (basePtr + 2));
-            Assert.Equal((nint)2, (inferredRo + 2) - rawBase);
-            Assert.Equal((nint)(-2), rawBase - (inferredRo + 2));
-            Assert.True(rawBase == inferredRo);
-            Assert.True((Vec3*)null != inferredRo);
-            Assert.True(basePtr < rawBase + 2);
-            Assert.True(rawBase < basePtr + 2);
-            Assert.True(basePtr + 2 > rawBase);
-            Assert.True(rawBase + 2 > basePtr);
-            Assert.True(basePtr <= rawBase);
-            Assert.True(rawBase <= basePtr);
-            Assert.True(basePtr >= rawBase);
-            Assert.True(rawBase >= basePtr);
-            Assert.True(inferredRo < rawBase + 2);
-            Assert.True(rawBase < inferredRo + 2);
-            Assert.True(inferredRo + 2 > rawBase);
-            Assert.True(rawBase + 2 > inferredRo);
-            Assert.True(inferredRo <= rawBase);
-            Assert.True(rawBase <= inferredRo);
-            Assert.True(inferredRo >= rawBase);
-            Assert.True(rawBase >= inferredRo);
-
-            // Safe code helper consumes Ptr<T> and ReadOnlyPtr<T> inside generic InlineList & Dictionary without unsafe
-            ExerciseSafeGenericContainersAndMutation(basePtr, storage.Length);
-
-            Assert.Equal(99f, storage[0].X);
-            Assert.Equal(50f, storage[2].Y);
-
-            // Element pointer arithmetic (+, -, ++, --, ptrdiff_t)
-            var p2 = basePtr + 2;
-            var p2Alt = 2 + basePtr;
-            var p2Nint = basePtr + (nint)2;
-            var p2NintAlt = (nint)2 + basePtr;
-            var p2Nuint = basePtr + (nuint)2;
-            var p2NuintAlt = (nuint)2 + basePtr;
-            Assert.Equal(p2, p2Alt);
-            Assert.Equal(p2, p2Nint);
-            Assert.Equal(p2, p2NintAlt);
-            Assert.Equal(p2, p2Nuint);
-            Assert.Equal(p2, p2NuintAlt);
-            Assert.Equal(basePtr, p2 - (nuint)2);
-            Assert.Equal((nint)2, p2 - basePtr);
-            Assert.Equal((nint)(-2), basePtr - p2);
-
-            ReadOnlyPtr<Vec3> roBase = basePtr;
-            ReadOnlyPtr<Vec3> ro2 = roBase + 2;
-            Assert.Equal(ro2, 2 + roBase);
-            Assert.Equal(ro2, roBase + (nint)2);
-            Assert.Equal(ro2, (nint)2 + roBase);
-            Assert.Equal(ro2, roBase + (nuint)2);
-            Assert.Equal(ro2, (nuint)2 + roBase);
-            Assert.Equal(roBase, ro2 - 2);
-            Assert.Equal(roBase, ro2 - (nint)2);
-            Assert.Equal(roBase, ro2 - (nuint)2);
-            Assert.Equal((nint)2, ro2 - roBase);
-            Assert.Equal((nint)2, p2 - roBase);
-            Assert.Equal((nint)2, ro2 - basePtr);
-
-            var cursor = basePtr;
-            cursor++;
-            Assert.Equal(basePtr + 1, cursor);
-            cursor--;
-            Assert.Equal(basePtr, cursor);
-
-            var roCursor = roBase;
-            roCursor++;
-            Assert.Equal(roBase + 1, roCursor);
-            roCursor--;
-            Assert.Equal(roBase, roCursor);
-
-            // Byte-offset arithmetic & Cast<TOther>()
-            var yFloatPtr = (basePtr + 1).Cast<float>() + 1;
-            Assert.Equal(5f, yFloatPtr.AsRef());
-
-            var roZFloatPtr = (roBase + 1).Cast<float>() + 2;
-            Assert.Equal(6f, roZFloatPtr.AsRef());
-
-            var byteShifted = basePtr.AddByteOffset(Unsafe.SizeOf<Vec3>() * 3);
-            Assert.Equal(77f, byteShifted.AsRef().Z);
-            Assert.Equal(basePtr, byteShifted.SubtractByteOffset(Unsafe.SizeOf<Vec3>() * 3));
-
-            var roByteShifted = roBase.AddByteOffset(Unsafe.SizeOf<Vec3>() * 3);
-            Assert.Equal(77f, roByteShifted.AsRef().Z);
-            Assert.Equal(roBase, roByteShifted.SubtractByteOffset(Unsafe.SizeOf<Vec3>() * 3));
-        }
-    }
-
-    // Intentionally NOT marked unsafe: verifies clean safe-code ergonomics of Ptr<T> & ReadOnlyPtr<T>
-    private static void ExerciseSafeGenericContainersAndMutation(Ptr<Vec3> ptr, int count)
-    {
-        Assert.False(ptr.IsNull);
-        if (ptr)
-        {
-            ptr.AsRef().X = 99f;
-            ptr[2].Y = 50f;
-            ptr[(nint)3].Z = 77f;
-            ptr[(nuint)1].X = 42f;
-        }
-
-        ReadOnlyPtr<Vec3> ro = ptr;
-        Assert.Equal(99f, ro.AsRef().X);
-        Assert.Equal(42f, ro[(nuint)1].X);
-        Assert.Equal(50f, ro[2].Y);
-        Assert.Equal(77f, ro[(nint)3].Z);
-        Assert.Equal((nuint)ptr, (nuint)ro);
-        Assert.Equal((nint)ptr, (nint)ro);
-
-        InlineList<ReadOnlyPtr<Vec3>, InlineBuffer8<ReadOnlyPtr<Vec3>>> ptrList = default;
-        for (var i = 0; i < count; i++)
-            ptrList.Append(ro + i);
-
-        Assert.Equal(count, ptrList.Count);
-        Assert.Equal(50f, ptrList[2].AsRef().Y);
-
-        var dict = new Dictionary<ReadOnlyPtr<Vec3>, int>
-        {
-            [ro] = 100,
-            [ro + 2] = 200
-        };
-        Assert.Equal(200, dict[(ptr + 2).AsReadOnly()]);
-
-        var span = ptr.AsSpan(count);
-        Assert.Equal(77f, span[3].Z);
-        Assert.Equal(99f, ro.AsReadOnlySpan(count)[0].X);
-    }
-
-    [Fact]
-    public static void UnsignedAddressComparisonAndFormatting_HandleHighBitAddressesWithZeroAllocations()
-    {
-        // High-bit address has negative signed nint representation, but must sort AFTER low positive address
-        var low = Ptr<byte>.FromPointer((nuint)0x0000_1000);
-        var high = Ptr<byte>.FromPointer(unchecked((nint)0xFFFF_0000_0000_0000UL));
-        var roLow = ReadOnlyPtr<byte>.FromPointer((nuint)0x0000_1000);
-        var roHigh = ReadOnlyPtr<byte>.FromPointer(unchecked((nuint)0xFFFF_0000_0000_0000UL));
-
-        Assert.Equal(low, Ptr<byte>.FromPointer(0x0000_1000));
-        Assert.True(low == roLow);
-        Assert.True(high == roHigh);
-
-        Assert.True(low < high);
-        Assert.True(high > low);
-        Assert.True(low < roHigh);
-        Assert.True(roLow < high);
-        Assert.True(high > roLow);
-        Assert.True(roHigh > low);
-        Assert.True(low <= roLow);
-        Assert.True(roLow <= low);
-        Assert.True(low <= roHigh);
-        Assert.True(roLow <= high);
-        Assert.True(high >= roLow);
-        Assert.True(roHigh >= low);
-        Assert.True(roLow >= low);
-        Assert.True(roLow < roHigh);
-        Assert.True(roHigh > roLow);
-        Assert.True(low.CompareTo(high) < 0);
-        Assert.True(high.CompareTo(low) > 0);
-        Assert.True(low.CompareTo(roHigh) < 0);
-        Assert.True(roHigh.CompareTo(low) > 0);
-
-        // Object Equals & CompareTo symmetry across Ptr<T> and ReadOnlyPtr<T>
-        Assert.True(low.Equals((object)roLow));
-        Assert.True(roLow.Equals((object)low));
-        Assert.False(low.Equals((object)"invalid"));
-        Assert.Equal(roLow.GetHashCode(), low.GetHashCode());
-        Assert.Equal(0, low.CompareTo((object)roLow));
-        Assert.Equal(0, roLow.CompareTo((object)low));
-        Assert.True(low.CompareTo((object?)null) > 0);
-        Assert.True(roLow.CompareTo((object?)null) > 0);
-        Assert.Throws<ArgumentException>(() => low.CompareTo("invalid"));
-        Assert.Throws<ArgumentException>(() => roLow.CompareTo("invalid"));
-
-        var arr = new[] { high, Ptr<byte>.Null, low };
-        Array.Sort(arr);
-        Assert.Equal([Ptr<byte>.Null, low, high], arr);
-
-        // Formatting: default "0x..." and custom format specifiers
-        var sample = Ptr<int>.FromPointer(0x1A2B3C);
-        ReadOnlyPtr<int> roSample = sample;
-        Assert.Equal("0x0", Ptr<int>.Null.ToString());
-        Assert.Equal("0x0", ReadOnlyPtr<int>.Null.ToString());
-        Assert.Equal("0x1A2B3C", sample.ToString());
-        Assert.Equal("0x1A2B3C", roSample.ToString());
-        Assert.Equal("001a2b3c", sample.ToString("x8", CultureInfo.InvariantCulture));
-        Assert.Equal("001a2b3c", roSample.ToString("x8", CultureInfo.InvariantCulture));
-
-        // Zero-allocation TryFormat (UTF-16 & UTF-8)
-        _ = RunZeroAllocFormatting(sample, roSample); // warmup
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var ok = RunZeroAllocFormatting(sample, roSample);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        Assert.True(ok);
-        Assert.Equal(0L, allocated);
+        var ephemeralTarget = new CallbackState { Counter = 99 };
+        var weakHandle = new WeakGCHandle<CallbackState>(ephemeralTarget);
+        opaquePointer = Ptr.FromGCHandle(weakHandle);
+        return weakHandle;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static bool RunZeroAllocFormatting(Ptr<int> mut, ReadOnlyPtr<int> ro)
+    private static bool RunZeroAllocationFormatting(Ptr<int> typedPointer, Ptr untypedPointer)
     {
-        Span<char> chars = stackalloc char[32];
-        Span<byte> utf8 = stackalloc byte[32];
+        Span<char> charBuffer = stackalloc char[32];
+        Span<byte> utf8Buffer = stackalloc byte[32];
 
-        if (!mut.TryFormat(chars, out var cw) || !chars[..cw].SequenceEqual("0x1A2B3C"))
-            return false;
-        if (!ro.TryFormat(utf8, out var bw) || !utf8[..bw].SequenceEqual("0x1A2B3C"u8))
-            return false;
-        if (mut.TryFormat(chars[..3], out _) || ro.TryFormat(utf8[..3], out _))
+        if (!typedPointer.TryFormat(charBuffer, out var typedChars) || !charBuffer[..typedChars].SequenceEqual("0x1A2B3C"))
             return false;
 
-        return true;
+        if (!typedPointer.TryFormat(utf8Buffer, out var typedBytes) || !utf8Buffer[..typedBytes].SequenceEqual("0x1A2B3C"u8))
+            return false;
+
+        if (!untypedPointer.TryFormat(charBuffer, out var untypedChars) || !charBuffer[..untypedChars].SequenceEqual("0x1A2B3C"))
+            return false;
+
+        if (!untypedPointer.TryFormat(utf8Buffer, out var untypedBytes) || !utf8Buffer[..untypedBytes].SequenceEqual("0x1A2B3C"u8))
+            return false;
+
+        return !typedPointer.TryFormat(charBuffer[..3], out _) && !untypedPointer.TryFormat(utf8Buffer[..3], out _);
+    }
+
+    private static void InvokeTrueAndFalseOperators<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] TPointer>(
+        TPointer nonNullPointer,
+        TPointer nullPointer,
+        out bool trueOnNonNull,
+        out bool trueOnNull,
+        out bool falseOnNonNull,
+        out bool falseOnNull)
+    {
+        var opTrue = typeof(TPointer).GetMethod("op_True", BindingFlags.Public | BindingFlags.Static)!;
+        var opFalse = typeof(TPointer).GetMethod("op_False", BindingFlags.Public | BindingFlags.Static)!;
+
+        trueOnNonNull = (bool)opTrue.Invoke(null, [nonNullPointer])!;
+        trueOnNull = (bool)opTrue.Invoke(null, [nullPointer])!;
+        falseOnNonNull = (bool)opFalse.Invoke(null, [nonNullPointer])!;
+        falseOnNull = (bool)opFalse.Invoke(null, [nullPointer])!;
     }
 
     [Fact]
-    public static unsafe void StringBridgesAndLibraryImport_RoundtripAndMutatePtrSpansInPlace()
+    public void SizeOf_TypedAndUntypedPtr_MatchesNativePointerSize()
     {
-        using var mutBuf8 = ScopedBuffer.FromSpan("4567_tail\0"u8, stackalloc byte[16]);
-        using var mutBuf16 = ScopedBuffer.FromSpan("8910_wide\0", stackalloc char[16]);
-        using var native8 = NativeUtf8CString.FromString("4567_tail");
-        using var native16 = NativeUtf16CString.FromString("8910_wide");
+        // Arrange & Act
+        var untypedSize = sizeof(Ptr);
+        var bytePtrSize = sizeof(Ptr<byte>);
+        var charPtrSize = sizeof(Ptr<char>);
+        var structPtrSize = sizeof(Ptr<Vec3>);
 
-        // CString <-> Ptr<byte> / Ptr<char> bridges
-        Utf8CString mut8 = Utf8CString.FromPointer(mutBuf8.Pointer);
-        ReadOnlyUtf8CString ro8 = native8.AsCString();
-        Assert.Equal("4567_tail", mut8.Pointer.AsUtf8CString().ToString());
-        Assert.Equal("4567_tail", mut8.Pointer.AsReadOnlyUtf8CString().ToString());
-        Assert.Equal("4567_tail", ro8.Pointer.AsReadOnlyUtf8CString().ToString());
-        Assert.Equal("4567", mut8.Pointer.AsUtf8View(4).ToString());
-        Assert.Equal("4567", mut8.Pointer.AsReadOnlyUtf8View(4).ToString());
-        Assert.Equal("4567", ro8.Pointer.AsReadOnlyUtf8View(4).ToString());
+        // Assert
+        Assert.Equal(sizeof(nint), untypedSize);
+        Assert.Equal(sizeof(nint), bytePtrSize);
+        Assert.Equal(sizeof(nint), charPtrSize);
+        Assert.Equal(sizeof(nint), structPtrSize);
+    }
 
-        Utf16CString mut16 = Utf16CString.FromPointer(mutBuf16.Pointer);
-        ReadOnlyUtf16CString ro16 = native16.AsCString();
-        Assert.Equal("8910_wide", mut16.Pointer.AsUtf16CString().ToString());
-        Assert.Equal("8910_wide", mut16.Pointer.AsReadOnlyUtf16CString().ToString());
-        Assert.Equal("8910_wide", ro16.Pointer.AsReadOnlyUtf16CString().ToString());
-        Assert.Equal("8910", mut16.Pointer.AsUtf16View(4).ToString());
-        Assert.Equal("8910", mut16.Pointer.AsReadOnlyUtf16View(4).ToString());
-        Assert.Equal("8910", ro16.Pointer.AsReadOnlyUtf16View(4).ToString());
+    [Fact]
+    public void Null_TypedAndUntypedPtr_HasZeroAddressAndIsNullTrue()
+    {
+        // Arrange & Act
+        var typedNull = Ptr<int>.Null;
+        Ptr<int> typedDefault = default;
+        var untypedNull = Ptr.Null;
+        Ptr untypedDefault = default;
 
+        // Assert
+        Assert.True(typedNull.IsNull);
+        Assert.True(typedNull.Value is null);
+        Assert.Equal(typedDefault, typedNull);
+        Assert.True(untypedNull.IsNull);
+        Assert.True(untypedNull.Value is null);
+        Assert.Equal(untypedDefault, untypedNull);
+    }
+
+    [Fact]
+    public void FromPointer_TypedRawAndVoidPointers_WrapSameAddress()
+    {
+        // Arrange
+        Span<int> items = [10, 20];
+
+        fixed (int* rawPointer = items)
+        {
+            void* voidPointer = rawPointer;
+
+            // Act
+            var fromConstructor = new Ptr<int>(rawPointer);
+            var fromTypedFactory = Ptr<int>.FromPointer(rawPointer);
+            var fromInferredFactory = Ptr.FromPointer(rawPointer);
+            var fromVoidFactory = Ptr<int>.FromPointer(voidPointer);
+
+            // Assert
+            Assert.False(fromConstructor.IsNull);
+            Assert.True(fromConstructor.Value == rawPointer);
+            Assert.Equal(fromConstructor, fromTypedFactory);
+            Assert.Equal(fromConstructor, fromInferredFactory);
+            Assert.Equal(fromConstructor, fromVoidFactory);
+        }
+    }
+
+    [Fact]
+    public void FromPointer_TypedSignedAndUnsignedAddressesInCheckedContext_PreserveHighBitAddress()
+    {
+        // Arrange
+        var highUnsigned = ((nuint)1 << ((sizeof(nuint) * 8) - 1)) | 0xABCDu;
+        var highSigned = unchecked((nint)highUnsigned);
+
+        // Act
+        Ptr<byte> fromSignedFactory;
+        Ptr<byte> fromUnsignedFactory;
+        Ptr<byte> fromSignedCast;
+        Ptr<byte> fromUnsignedCast;
+        nint roundtripSigned;
+        nuint roundtripUnsigned;
+
+        checked
+        {
+            fromSignedFactory = Ptr<byte>.FromPointer(highSigned);
+            fromUnsignedFactory = Ptr<byte>.FromPointer(highUnsigned);
+            fromSignedCast = (Ptr<byte>)highSigned;
+            fromUnsignedCast = (Ptr<byte>)highUnsigned;
+            roundtripSigned = (nint)fromSignedFactory;
+            roundtripUnsigned = (nuint)fromUnsignedFactory;
+        }
+
+        // Assert
+        Assert.Equal(fromSignedFactory, fromUnsignedFactory);
+        Assert.Equal(fromSignedFactory, fromSignedCast);
+        Assert.Equal(fromSignedFactory, fromUnsignedCast);
+        Assert.Equal(highSigned, roundtripSigned);
+        Assert.Equal(highUnsigned, roundtripUnsigned);
+    }
+
+    [Fact]
+    public void FromPointer_UntypedVoidAndAddressesInCheckedContext_PreserveHighBitAddress()
+    {
+        // Arrange
+        var highUnsigned = ((nuint)1 << ((sizeof(nuint) * 8) - 1)) | 0xABCDu;
+        var highSigned = unchecked((nint)highUnsigned);
+        var rawVoid = (void*)highUnsigned;
+
+        // Act
+        var fromConstructor = new Ptr(rawVoid);
+        var fromVoidFactory = Ptr.FromPointer(rawVoid);
+        Ptr fromSignedFactory;
+        Ptr fromUnsignedFactory;
+        Ptr fromSignedCast;
+        Ptr fromUnsignedCast;
+        nint roundtripSigned;
+        nuint roundtripUnsigned;
+
+        checked
+        {
+            fromSignedFactory = Ptr.FromPointer(highSigned);
+            fromUnsignedFactory = Ptr.FromPointer(highUnsigned);
+            fromSignedCast = (Ptr)highSigned;
+            fromUnsignedCast = (Ptr)highUnsigned;
+            roundtripSigned = (nint)fromSignedFactory;
+            roundtripUnsigned = (nuint)fromUnsignedFactory;
+        }
+
+        // Assert
+        Assert.False(fromConstructor.IsNull);
+        Assert.True(fromConstructor.Value == rawVoid);
+        Assert.Equal(fromConstructor, fromVoidFactory);
+        Assert.Equal(fromConstructor, fromSignedFactory);
+        Assert.Equal(fromConstructor, fromUnsignedFactory);
+        Assert.Equal(fromConstructor, fromSignedCast);
+        Assert.Equal(fromConstructor, fromUnsignedCast);
+        Assert.Equal(highSigned, roundtripSigned);
+        Assert.Equal(highUnsigned, roundtripUnsigned);
+    }
+
+    [Fact]
+    public void FromPinnedArray_NonNullArray_PointsToFirstElementAndMutatesInPlace()
+    {
+        // Arrange
+        int[] managedArray = [10, 20, 30, 40];
+        using var pinnedHandle = new PinnedGCHandle<int[]>(managedArray);
+
+        // Act
+        var inferredPointer = Ptr.FromPinnedArray(pinnedHandle);
+        var explicitPointer = Ptr<int>.FromPinnedArray(pinnedHandle);
+        inferredPointer[2] = 777;
+
+        // Assert
+        Assert.Equal(explicitPointer, inferredPointer);
+        Assert.Equal(777, managedArray[2]);
+    }
+
+    [Fact]
+    public void FromPinnedArray_NullArrayHandle_ReturnsNullPtr()
+    {
+        // Arrange
+        using var pinnedNullHandle = new PinnedGCHandle<int[]>(null!);
+
+        // Act
+        var inferredPointer = Ptr.FromPinnedArray(pinnedNullHandle);
+        var explicitPointer = Ptr<int>.FromPinnedArray(pinnedNullHandle);
+
+        // Assert
+        Assert.True(inferredPointer.IsNull);
+        Assert.True(explicitPointer.IsNull);
+    }
+
+    [Fact]
+    public void FromPinnedObjectData_BoxedStructAndSequentialClass_MutatesPayloadInPlace()
+    {
+        // Arrange
+        object boxedVector = new Vec3 { X = 1.5f, Y = 2.5f, Z = 3.5f };
+        var payload = new BlittablePayload { Id = 7, Weight = 12.25f };
+        using var pinnedBoxHandle = new PinnedGCHandle<object>(boxedVector);
+        using var pinnedClassHandle = new PinnedGCHandle<BlittablePayload>(payload);
+        using var pinnedNullHandle = new PinnedGCHandle<object>(null!);
+
+        // Act
+        var typedBoxPointer = Ptr<Vec3>.FromPinnedObjectData(pinnedBoxHandle);
+        var untypedBoxPointer = Ptr.FromPinnedObjectData(pinnedBoxHandle);
+        var untypedClassPointer = Ptr.FromPinnedObjectData(pinnedClassHandle);
+        var nullTypedPointer = Ptr<Vec3>.FromPinnedObjectData(pinnedNullHandle);
+        var nullUntypedPointer = Ptr.FromPinnedObjectData(pinnedNullHandle);
+
+        typedBoxPointer.AsRef().Y = 99.5f;
+        untypedClassPointer.AddByteOffset(sizeof(int)).AsRef<float>() = 64.5f;
+
+        // Assert
+        Assert.Equal(99.5f, ((Vec3)boxedVector).Y);
+        Assert.Equal(99.5f, untypedBoxPointer.AsRef<Vec3>().Y);
+        Assert.Equal(7, untypedClassPointer.AsRef<int>());
+        Assert.Equal(64.5f, payload.Weight);
+        Assert.True(nullTypedPointer.IsNull);
+        Assert.True(nullUntypedPointer.IsNull);
+    }
+
+    [Fact]
+    public void FromGCHandle_StrongHandle_RoundtripsHandleAndRetrievesTarget()
+    {
+        // Arrange
+        var state = new CallbackState { Counter = 42 };
+        using var strongHandle = new GCHandle<CallbackState>(state);
+
+        // Act
+        var opaquePointer = Ptr.FromGCHandle(strongHandle);
+        var recoveredHandle = opaquePointer.ToGCHandle<CallbackState>();
+        var recoveredTarget = opaquePointer.GetGCHandleTarget<CallbackState>();
+
+        // Assert
+        Assert.False(opaquePointer.IsNull);
+        Assert.Equal(strongHandle, recoveredHandle);
+        Assert.Same(state, recoveredTarget);
+    }
+
+    [Fact]
+    public void FromGCHandle_LiveWeakHandle_RoundtripsHandleAndRetrievesLiveTarget()
+    {
+        // Arrange
+        var state = new CallbackState { Counter = 42 };
+        using var weakHandle = new WeakGCHandle<CallbackState>(state);
+
+        // Act
+        var opaquePointer = Ptr.FromGCHandle(weakHandle);
+        var recoveredHandle = opaquePointer.ToWeakGCHandle<CallbackState>();
+        var isAlive = opaquePointer.TryGetWeakGCHandleTarget<CallbackState>(out var recoveredTarget);
+
+        // Assert
+        Assert.Equal(weakHandle, recoveredHandle);
+        Assert.True(isAlive);
+        Assert.Same(state, recoveredTarget);
+        GC.KeepAlive(state);
+    }
+
+    [Fact]
+    public void TryGetWeakGCHandleTarget_CollectedObject_ReturnsFalseAndNullTarget()
+    {
+        // Arrange
+        using var weakHandle = CreateCollectibleWeakHandle(out var opaquePointer);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        // Act
+        var isAlive = opaquePointer.TryGetWeakGCHandleTarget<CallbackState>(out var collectedTarget);
+
+        // Assert
+        Assert.False(isAlive);
+        Assert.Null(collectedTarget);
+    }
+
+    [Fact]
+    public void AsRefAndIndexers_TypedPtr_ReadAndMutateElementsAcrossIntNintAndNuintOffsets()
+    {
+        // Arrange
+        Span<Vec3> vectors = stackalloc Vec3[4];
+        vectors[0] = new Vec3 { X = 1f, Y = 2f, Z = 3f };
+        vectors[1] = new Vec3 { X = 4f, Y = 5f, Z = 6f };
+        vectors[2] = new Vec3 { X = 7f, Y = 8f, Z = 9f };
+        vectors[3] = new Vec3 { X = 10f, Y = 11f, Z = 12f };
+
+        fixed (Vec3* rawBase = vectors)
+        {
+            var pointer = Ptr.FromPointer(rawBase);
+
+            // Act
+            pointer.AsRef().X = 99f;
+            pointer[(nuint)1].X = 42f;
+            pointer[2].Y = 50f;
+            pointer[(nint)3].Z = 77f;
+
+            // Assert
+            Assert.Equal(99f, vectors[0].X);
+            Assert.Equal(42f, vectors[1].X);
+            Assert.Equal(50f, vectors[2].Y);
+            Assert.Equal(77f, vectors[3].Z);
+        }
+    }
+
+    [Fact]
+    public void AsRef_UntypedPtr_ReadsAndMutatesReinterpretedElement()
+    {
+        // Arrange
+        Span<int> items = [10, 20];
+
+        fixed (int* rawBase = items)
+        {
+            Ptr untypedPointer = rawBase;
+
+            // Act
+            var original = untypedPointer.AsRef<int>();
+            untypedPointer.AsRef<int>() = 111;
+
+            // Assert
+            Assert.Equal(10, original);
+            Assert.Equal(111, items[0]);
+        }
+    }
+
+    [Fact]
+    public void CastAndByteOffsets_TypedPtr_ReinterpretFieldAndShiftByRawBytes()
+    {
+        // Arrange
+        Span<Vec3> vectors = stackalloc Vec3[4];
+        vectors[1] = new Vec3 { X = 4f, Y = 5f, Z = 6f };
+        vectors[3] = new Vec3 { X = 10f, Y = 11f, Z = 77f };
+
+        fixed (Vec3* rawBase = vectors)
+        {
+            var basePointer = Ptr.FromPointer(rawBase);
+
+            // Act
+            var yFloatPointer = (basePointer + 1).Cast<float>() + 1;
+            var shiftedToThird = basePointer.AddByteOffset(sizeof(Vec3) * 3);
+            var shiftedBack = shiftedToThird.SubtractByteOffset(sizeof(Vec3) * 3);
+
+            // Assert
+            Assert.Equal(5f, yFloatPointer.AsRef());
+            Assert.Equal(77f, shiftedToThird.AsRef().Z);
+            Assert.Equal(basePointer, shiftedBack);
+        }
+    }
+
+    [Fact]
+    public void CastByteOffsetsAndAsReadOnly_UntypedPtr_ShiftAndReinterpretAddress()
+    {
+        // Arrange
+        Span<int> items = [10, 20, 30];
+
+        fixed (int* rawBase = items)
+        {
+            Ptr basePointer = rawBase;
+
+            // Act
+            var secondPointer = basePointer.AddByteOffset(sizeof(int));
+            var backToFirst = secondPointer.SubtractByteOffset(sizeof(int));
+            var readOnlySecond = secondPointer.AsReadOnly();
+            var castTypedSecond = secondPointer.Cast<int>();
+
+            // Assert
+            Assert.Equal(20, castTypedSecond.AsRef());
+            Assert.Equal(10, backToFirst.Cast<int>().AsRef());
+            Assert.Equal(20, readOnlySecond.AsRef<int>());
+        }
+    }
+
+    [Fact]
+    public void AsSpanAndAsReadOnlySpan_TypedPtr_ProjectContiguousAndEmptySpans()
+    {
+        // Arrange
+        Span<int> items = [10, 20, 30];
+
+        fixed (int* rawBase = items)
+        {
+            var pointer = Ptr.FromPointer(rawBase);
+
+            // Act
+            var mutableSpan = pointer.AsSpan(3);
+            mutableSpan[1] = 200;
+            var readOnlySpan = pointer.AsReadOnlySpan(3);
+            var emptyMutableSpan = Ptr<int>.Null.AsSpan(0);
+            var emptyReadOnlySpan = Ptr<int>.Null.AsReadOnlySpan(0);
+
+            // Assert
+            Assert.Equal(200, items[1]);
+            Assert.True(readOnlySpan.SequenceEqual([10, 200, 30]));
+            Assert.True(emptyMutableSpan.IsEmpty);
+            Assert.True(emptyReadOnlySpan.IsEmpty);
+        }
+    }
+
+    [Fact]
+    public void AsPtrSpanAndAsReadOnlyPtrSpan_TypedPtr_ProjectIntAndNuintLengths()
+    {
+        // Arrange
+        Span<int> items = [10, 20, 30, 40];
+
+        fixed (int* rawBase = items)
+        {
+            var pointer = Ptr.FromPointer(rawBase);
+
+            // Act
+            var ptrSpanInt = pointer.AsPtrSpan(2);
+            var ptrSpanNuint = pointer.AsPtrSpan((nuint)2);
+            var roPtrSpanInt = pointer.AsReadOnlyPtrSpan(3);
+            var roPtrSpanNuint = pointer.AsReadOnlyPtrSpan((nuint)3);
+
+            // Assert
+            Assert.Equal([10, 20], ptrSpanInt.ToArray());
+            Assert.Equal([10, 20], ptrSpanNuint.ToArray());
+            Assert.Equal([10, 20, 30], roPtrSpanInt.ToArray());
+            Assert.Equal([10, 20, 30], roPtrSpanNuint.ToArray());
+        }
+    }
+
+    [Fact]
+    public void AsNullTerminatedSpan_NullTypedPointers_ReturnsEmptySpan()
+    {
+        // Arrange
+        var nullBytePtr = Ptr<byte>.Null;
+        var nullCStringPtr = Ptr<ReadOnlyUtf8CString>.Null;
+
+        // Act
+        var byteSpan = nullBytePtr.AsNullTerminatedSpan();
+        var cStringSpan = nullCStringPtr.AsNullTerminatedSpan();
+
+        // Assert
+        Assert.True(byteSpan.IsEmpty);
+        Assert.True(cStringSpan.IsEmpty);
+    }
+
+    [Fact]
+    public void AsNullTerminatedSpan_ByteAndCharPointers_StopsAtFirstNullElement()
+    {
+        // Arrange
+        using var utf8Buffer = ScopedBuffer.FromSpan("vulkan\0tail"u8, stackalloc byte[16]);
+        using var utf16Buffer = ScopedBuffer.FromSpan("direct3d\0tail", stackalloc char[16]);
+
+        // Act
+        var utf8Span = utf8Buffer.Pointer.AsNullTerminatedSpan();
+        var utf16Span = utf16Buffer.Pointer.AsNullTerminatedSpan();
+
+        // Assert
+        Assert.True(utf8Span.SequenceEqual("vulkan"u8));
+        Assert.True(utf16Span.SequenceEqual("direct3d"));
+    }
+
+    [Fact]
+    public void AsNullTerminatedSpan_UInt32AndUInt64Pointers_StopsAtFirstZeroElement()
+    {
+        // Arrange
+        Span<uint> words32 = [0x10u, 0x20u, 0x30u, 0u, 0x99u];
+        Span<ulong> words64 = [100UL, 200UL, 0UL, 999UL];
+
+        fixed (uint* rawWords32 = words32)
+        fixed (ulong* rawWords64 = words64)
+        {
+            var ptr32 = Ptr.FromPointer(rawWords32);
+            var ptr64 = Ptr.FromPointer(rawWords64);
+
+            // Act
+            var span32 = ptr32.AsNullTerminatedSpan();
+            var span64 = ptr64.AsNullTerminatedSpan();
+
+            // Assert
+            Assert.Equal([0x10u, 0x20u, 0x30u], span32.ToArray());
+            Assert.Equal([100UL, 200UL], span64.ToArray());
+        }
+    }
+
+    [Fact]
+    public void AsNullTerminatedSpan_StructPointers_StopsAtZeroInitializedSixteenAndTwentyFourByteSentinels()
+    {
+        // Arrange
+        Span<Pair16> pairs16 =
+        [
+            new Pair16 { First = 1, Second = 0 },
+            new Pair16 { First = 0, Second = 2 },
+            default,
+            new Pair16 { First = 3, Second = 4 }
+        ];
+        Span<Entry24> entries24 =
+        [
+            new Entry24 { A = 1, B = 2 },
+            new Entry24 { C = 5 },
+            default,
+            new Entry24 { A = 9 }
+        ];
+
+        fixed (Pair16* rawPairs = pairs16)
+        fixed (Entry24* rawEntries = entries24)
+        {
+            var pairPtr = Ptr.FromPointer(rawPairs);
+            var entryPtr = Ptr.FromPointer(rawEntries);
+
+            // Act
+            var pairSpan = pairPtr.AsNullTerminatedSpan();
+            var entrySpan = entryPtr.AsNullTerminatedSpan();
+
+            // Assert
+            Assert.Equal(2, pairSpan.Length);
+            Assert.Equal(2, entrySpan.Length);
+        }
+    }
+
+    [Fact]
+    public void ElementArithmetic_TypedPtr_SupportsIncrementDecrementOffsetsAndPtrDiff()
+    {
+        // Arrange
+        Span<Vec3> storage = stackalloc Vec3[4];
+
+        fixed (Vec3* rawBase = storage)
+        {
+            var basePtr = Ptr.FromPointer(rawBase);
+            ReadOnlyPtr<Vec3> readOnlyBase = basePtr;
+            var cursor = basePtr;
+
+            // Act
+            cursor++;
+            var afterIncrement = cursor;
+            cursor--;
+            var afterDecrement = cursor;
+
+            var plusIntRight = basePtr + 2;
+            var plusIntLeft = 2 + basePtr;
+            var plusNintRight = basePtr + (nint)2;
+            var plusNintLeft = (nint)2 + basePtr;
+            var plusNuintRight = basePtr + (nuint)2;
+            var plusNuintLeft = (nuint)2 + basePtr;
+            var minusInt = plusIntRight - 2;
+            var minusNint = plusIntRight - (nint)2;
+            var minusNuint = plusIntRight - (nuint)2;
+
+            var diffPtrPtr = plusIntRight - basePtr;
+            var negDiffPtrPtr = basePtr - plusIntRight;
+            var diffPtrRo = plusIntRight - readOnlyBase;
+            var diffPtrRaw = plusIntRight - rawBase;
+            var diffRawPtr = rawBase - plusIntRight;
+
+            // Assert
+            Assert.Equal(basePtr + 1, afterIncrement);
+            Assert.Equal(basePtr, afterDecrement);
+            Assert.Equal(plusIntRight, plusIntLeft);
+            Assert.Equal(plusIntRight, plusNintRight);
+            Assert.Equal(plusIntRight, plusNintLeft);
+            Assert.Equal(plusIntRight, plusNuintRight);
+            Assert.Equal(plusIntRight, plusNuintLeft);
+            Assert.Equal(basePtr, minusInt);
+            Assert.Equal(basePtr, minusNint);
+            Assert.Equal(basePtr, minusNuint);
+            Assert.Equal((nint)2, diffPtrPtr);
+            Assert.Equal((nint)(-2), negDiffPtrPtr);
+            Assert.Equal((nint)2, diffPtrRo);
+            Assert.Equal((nint)2, diffPtrRaw);
+            Assert.Equal((nint)(-2), diffRawPtr);
+        }
+    }
+
+    [Fact]
+    public void ImplicitAndExplicitConversions_TypedAndUntypedPtr_WidenAndUnwrapAddresses()
+    {
+        // Arrange
+        Span<int> items = [42];
+
+        fixed (int* rawInt = items)
+        {
+            void* rawVoid = rawInt;
+
+            // Act
+            Ptr<int> typedFromRaw = rawInt;
+            int* unwrappedRaw = typedFromRaw;
+            Ptr untypedFromTyped = typedFromRaw;
+            ReadOnlyPtr untypedRoFromTyped = typedFromRaw;
+            ReadOnlyPtr<int> typedRoFromTyped = typedFromRaw;
+            var typedReadOnlyViaMethod = typedFromRaw.AsReadOnly();
+            var explicitTypedFromUntyped = (Ptr<int>)untypedFromTyped;
+
+            Ptr untypedFromVoid = rawVoid;
+            void* unwrappedVoid = untypedFromVoid;
+            ReadOnlyPtr untypedRoFromUntyped = untypedFromVoid;
+
+            // Assert
+            Assert.True(unwrappedRaw == rawInt);
+            Assert.True(unwrappedVoid == rawVoid);
+            Assert.Equal(untypedFromVoid, untypedFromTyped);
+            Assert.Equal(untypedRoFromUntyped, untypedRoFromTyped);
+            Assert.Equal(typedReadOnlyViaMethod, typedRoFromTyped);
+            Assert.Equal(typedFromRaw, explicitTypedFromUntyped);
+        }
+    }
+
+    [Fact]
+    public void LogicalAndTrueFalseOperators_TypedAndUntypedPtr_EvaluateNullability()
+    {
+        // Arrange
+        var nonNullTyped = Ptr<int>.FromPointer(0x1000);
+        var nullTyped = Ptr<int>.Null;
+        var nonNullUntyped = Ptr.FromPointer(0x1000);
+        var nullUntyped = Ptr.Null;
+
+        // Act
+        var notNonNullTyped = !nonNullTyped;
+        var notNullTyped = !nullTyped;
+        var notNonNullUntyped = !nonNullUntyped;
+        var notNullUntyped = !nullUntyped;
+        var typedBranch = nonNullTyped ? 1 : 0;
+        var typedNullBranch = nullTyped ? 1 : 0;
+        var untypedBranch = nonNullUntyped ? 1 : 0;
+        var untypedNullBranch = nullUntyped ? 1 : 0;
+
+        InvokeTrueAndFalseOperators(nonNullTyped, nullTyped, out var typedTrueNonNull, out var typedTrueNull, out var typedFalseNonNull, out var typedFalseNull);
+        InvokeTrueAndFalseOperators(nonNullUntyped, nullUntyped, out var untypedTrueNonNull, out var untypedTrueNull, out var untypedFalseNonNull, out var untypedFalseNull);
+
+        // Assert
+        Assert.False(notNonNullTyped);
+        Assert.True(notNullTyped);
+        Assert.False(notNonNullUntyped);
+        Assert.True(notNullUntyped);
+        Assert.Equal(1, typedBranch);
+        Assert.Equal(0, typedNullBranch);
+        Assert.Equal(1, untypedBranch);
+        Assert.Equal(0, untypedNullBranch);
+        Assert.True(typedTrueNonNull);
+        Assert.False(typedTrueNull);
+        Assert.False(typedFalseNonNull);
+        Assert.True(typedFalseNull);
+        Assert.True(untypedTrueNonNull);
+        Assert.False(untypedTrueNull);
+        Assert.False(untypedFalseNonNull);
+        Assert.True(untypedFalseNull);
+    }
+
+    [Fact]
+    public void EqualsAndGetHashCode_TypedPtr_MatchAcrossPtrReadOnlyPtrObjectAndDictionary()
+    {
+        // Arrange
+        var p0 = Ptr<int>.FromPointer(0x1000);
+        var p0Copy = Ptr<int>.FromPointer((nuint)0x1000);
+        var p1 = Ptr<int>.FromPointer(0x1004);
+        var ro0 = p0.AsReadOnly();
+        var ro1 = p1.AsReadOnly();
+        var lookup = new Dictionary<Ptr<int>, int> { [p0] = 123 };
+
+        // Act
+        var eqCopy = p0.Equals(p0Copy);
+        var eqOther = p0.Equals(p1);
+        var eqRoSame = p0.Equals(ro0);
+        var eqRoOther = p0.Equals(ro1);
+        var eqObjCopy = p0.Equals((object)p0Copy);
+        var eqObjOther = p0.Equals((object)p1);
+        var eqObjRoSame = p0.Equals((object)ro0);
+        var eqObjRoOther = p0.Equals((object)ro1);
+        var eqNull = p0.Equals((object?)null);
+        var eqInvalid = p0.Equals((object)"invalid");
+        var foundValue = lookup[p0Copy];
+
+        // Assert
+        Assert.True(eqCopy);
+        Assert.False(eqOther);
+        Assert.True(eqRoSame);
+        Assert.False(eqRoOther);
+        Assert.True(eqObjCopy);
+        Assert.False(eqObjOther);
+        Assert.True(eqObjRoSame);
+        Assert.False(eqObjRoOther);
+        Assert.False(eqNull);
+        Assert.False(eqInvalid);
+        Assert.Equal(ro0.GetHashCode(), p0.GetHashCode());
+        Assert.Equal(123, foundValue);
+    }
+
+    [Fact]
+    public void EqualityOperators_TypedPtr_CompareWithPtrReadOnlyPtrAndRawPointer()
+    {
+        // Arrange
+        Span<int> items = [10, 20];
+
+        fixed (int* raw0 = items)
+        {
+            var raw1 = raw0 + 1;
+            var p0 = Ptr<int>.FromPointer(raw0);
+            var p0Copy = Ptr<int>.FromPointer((void*)raw0);
+            var p1 = Ptr<int>.FromPointer(raw1);
+            var ro0 = p0.AsReadOnly();
+            var ro1 = p1.AsReadOnly();
+
+            // Act
+            var eqPtr = (p0 == p0Copy) && !(p0 == p1) && (p0 != p1) && !(p0 != p0Copy);
+            var eqRo = (p0 == ro0) && !(p0 == ro1) && (p0 != ro1) && !(p0 != ro0);
+            var eqRawRight = (p0 == raw0) && !(p0 == raw1) && (p0 != raw1) && !(p0 != raw0);
+            var eqRawLeft = (raw0 == p0) && !(raw0 == p1) && (raw0 != p1) && !(raw0 != p0);
+
+            // Assert
+            Assert.True(eqPtr);
+            Assert.True(eqRo);
+            Assert.True(eqRawRight);
+            Assert.True(eqRawLeft);
+        }
+    }
+
+    [Fact]
+    public void EqualsAndGetHashCode_UntypedPtr_MatchAcrossPtrReadOnlyPtrAndObject()
+    {
+        // Arrange
+        var ptr0 = Ptr.FromPointer(0x1000);
+        var ptr0Copy = Ptr.FromPointer((nuint)0x1000);
+        var ptr1 = Ptr.FromPointer(0x1004);
+        var ro0 = ptr0.AsReadOnly();
+        var ro1 = ptr1.AsReadOnly();
+
+        // Act
+        var eqCopy = ptr0.Equals(ptr0Copy);
+        var eqOther = ptr0.Equals(ptr1);
+        var eqRoSame = ptr0.Equals(ro0);
+        var eqRoOther = ptr0.Equals(ro1);
+        var eqObjCopy = ptr0.Equals((object)ptr0Copy);
+        var eqObjOther = ptr0.Equals((object)ptr1);
+        var eqObjRoSame = ptr0.Equals((object)ro0);
+        var eqObjRoOther = ptr0.Equals((object)ro1);
+        var eqNull = ptr0.Equals((object?)null);
+        var eqInvalid = ptr0.Equals((object)"invalid");
+
+        // Assert
+        Assert.True(eqCopy);
+        Assert.False(eqOther);
+        Assert.True(eqRoSame);
+        Assert.False(eqRoOther);
+        Assert.True(eqObjCopy);
+        Assert.False(eqObjOther);
+        Assert.True(eqObjRoSame);
+        Assert.False(eqObjRoOther);
+        Assert.False(eqNull);
+        Assert.False(eqInvalid);
+        Assert.Equal(ro0.GetHashCode(), ptr0.GetHashCode());
+    }
+
+    [Fact]
+    public void EqualityOperators_UntypedPtr_CompareWithPtrReadOnlyPtrAndVoidPointer()
+    {
+        // Arrange
+        var rawVoid0 = (void*)0x1000;
+        var rawVoid1 = (void*)0x1004;
+        var ptr0 = Ptr.FromPointer(rawVoid0);
+        var ptr0Copy = Ptr.FromPointer(rawVoid0);
+        var ptr1 = Ptr.FromPointer(rawVoid1);
+        var ro0 = ptr0.AsReadOnly();
+        var ro1 = ptr1.AsReadOnly();
+
+        // Act
+        var eqPtr = (ptr0 == ptr0Copy) && !(ptr0 == ptr1) && (ptr0 != ptr1) && !(ptr0 != ptr0Copy);
+        var eqRo = (ptr0 == ro0) && !(ptr0 == ro1) && (ptr0 != ro1) && !(ptr0 != ro0);
+        var eqVoidRight = (ptr0 == rawVoid0) && !(ptr0 == rawVoid1) && (ptr0 != rawVoid1) && !(ptr0 != rawVoid0);
+        var eqVoidLeft = (rawVoid0 == ptr0) && !(rawVoid0 == ptr1) && (rawVoid0 != ptr1) && !(rawVoid0 != ptr0);
+
+        // Assert
+        Assert.True(eqPtr);
+        Assert.True(eqRo);
+        Assert.True(eqVoidRight);
+        Assert.True(eqVoidLeft);
+    }
+
+    [Fact]
+    public void CompareTo_TypedPtr_OrdersUnsignedHighBitAddresses()
+    {
+        // Arrange
+        var low = Ptr<byte>.FromPointer((nuint)0x0000_1000);
+        var lowCopy = Ptr<byte>.FromPointer((nuint)0x0000_1000);
+        var high = Ptr<byte>.FromPointer(((nuint)1 << ((sizeof(nuint) * 8) - 1)) | 0x2000u);
+        var roLow = low.AsReadOnly();
+        var roHigh = high.AsReadOnly();
+        Ptr<byte>[] unsorted = [high, Ptr<byte>.Null, low];
+
+        // Act
+        Array.Sort(unsorted);
+        var cmpSame = low.CompareTo(lowCopy);
+        var cmpLowHigh = low.CompareTo(high);
+        var cmpHighLow = high.CompareTo(low);
+        var cmpRoSame = low.CompareTo(roLow);
+        var cmpLowRoHigh = low.CompareTo(roHigh);
+        var cmpHighRoLow = high.CompareTo(roLow);
+        var cmpObjNull = low.CompareTo((object?)null);
+        var cmpObjSame = low.CompareTo((object)lowCopy);
+        var cmpObjHigh = low.CompareTo((object)high);
+        var cmpObjRoSame = low.CompareTo((object)roLow);
+        var cmpObjRoHigh = low.CompareTo((object)roHigh);
+
+        // Assert
+        Assert.Equal([Ptr<byte>.Null, low, high], unsorted);
+        Assert.Equal(0, cmpSame);
+        Assert.True(cmpLowHigh < 0);
+        Assert.True(cmpHighLow > 0);
+        Assert.Equal(0, cmpRoSame);
+        Assert.True(cmpLowRoHigh < 0);
+        Assert.True(cmpHighRoLow > 0);
+        Assert.Equal(1, cmpObjNull);
+        Assert.Equal(0, cmpObjSame);
+        Assert.True(cmpObjHigh < 0);
+        Assert.Equal(0, cmpObjRoSame);
+        Assert.True(cmpObjRoHigh < 0);
+    }
+
+    [Fact]
+    public void RelationalOperators_TypedPtr_CompareWithPtrReadOnlyPtrAndRawPointer()
+    {
+        // Arrange
+        var rawLow = (byte*)0x0000_1000;
+        var rawHigh = (byte*)(((nuint)1 << ((sizeof(nuint) * 8) - 1)) | 0x2000u);
+        var low = Ptr<byte>.FromPointer(rawLow);
+        var lowCopy = Ptr<byte>.FromPointer(rawLow);
+        var high = Ptr<byte>.FromPointer(rawHigh);
+        var roLow = low.AsReadOnly();
+        var roHigh = high.AsReadOnly();
+
+        // Act
+        var ptrOrder = (low < high) && !(high < low) && (high > low) && !(low > high) &&
+                       (low <= lowCopy) && (low <= high) && !(high <= low) &&
+                       (low >= lowCopy) && (high >= low) && !(low >= high);
+        var roOrder = (low < roHigh) && !(high < roLow) && (high > roLow) && !(low > roHigh) &&
+                      (low <= roLow) && (low <= roHigh) && !(high <= roLow) &&
+                      (low >= roLow) && (high >= roLow) && !(low >= roHigh);
+        var rawRightOrder = (low < rawHigh) && !(high < rawLow) && (high > rawLow) && !(low > rawHigh) &&
+                            (low <= rawLow) && (low <= rawHigh) && !(high <= rawLow) &&
+                            (low >= rawLow) && (high >= rawLow) && !(low >= rawHigh);
+        var rawLeftOrder = (rawLow < high) && !(rawHigh < low) && (rawHigh > low) && !(rawLow > high) &&
+                           (rawLow <= low) && (rawLow <= high) && !(rawHigh <= low) &&
+                           (rawLow >= low) && (rawHigh >= low) && !(rawLow >= high);
+        var genericOrder = IsStrictlyOrderedViaOperators(low, high);
+
+        // Assert
+        Assert.True(ptrOrder);
+        Assert.True(roOrder);
+        Assert.True(rawRightOrder);
+        Assert.True(rawLeftOrder);
+        Assert.True(genericOrder);
+    }
+
+    [Fact]
+    public void CompareTo_TypedPtrWithInvalidObject_ThrowsArgumentException()
+    {
+        // Arrange
+        var pointer = Ptr<int>.FromPointer(0x1000);
+
+        // Act & Assert
+        Assert.Throws<ArgumentException>(() => _ = pointer.CompareTo("invalid"));
+    }
+
+    [Fact]
+    public void CompareTo_UntypedPtr_OrdersUnsignedHighBitAddresses()
+    {
+        // Arrange
+        var low = Ptr.FromPointer((nuint)0x0000_1000);
+        var lowCopy = Ptr.FromPointer((nuint)0x0000_1000);
+        var high = Ptr.FromPointer(((nuint)1 << ((sizeof(nuint) * 8) - 1)) | 0x2000u);
+        var roLow = low.AsReadOnly();
+        var roHigh = high.AsReadOnly();
+
+        // Act
+        var cmpSame = low.CompareTo(lowCopy);
+        var cmpLowHigh = low.CompareTo(high);
+        var cmpHighLow = high.CompareTo(low);
+        var cmpRoSame = low.CompareTo(roLow);
+        var cmpLowRoHigh = low.CompareTo(roHigh);
+        var cmpHighRoLow = high.CompareTo(roLow);
+        var cmpObjNull = low.CompareTo((object?)null);
+        var cmpObjSame = low.CompareTo((object)lowCopy);
+        var cmpObjLowHigh = low.CompareTo((object)high);
+        var cmpObjHighLow = high.CompareTo((object)low);
+        var cmpObjRoSame = low.CompareTo((object)roLow);
+        var cmpObjRoHigh = low.CompareTo((object)roHigh);
+
+        // Assert
+        Assert.Equal(0, cmpSame);
+        Assert.True(cmpLowHigh < 0);
+        Assert.True(cmpHighLow > 0);
+        Assert.Equal(0, cmpRoSame);
+        Assert.True(cmpLowRoHigh < 0);
+        Assert.True(cmpHighRoLow > 0);
+        Assert.Equal(1, cmpObjNull);
+        Assert.Equal(0, cmpObjSame);
+        Assert.True(cmpObjLowHigh < 0);
+        Assert.True(cmpObjHighLow > 0);
+        Assert.Equal(0, cmpObjRoSame);
+        Assert.True(cmpObjRoHigh < 0);
+    }
+
+    [Fact]
+    public void RelationalOperators_UntypedPtr_CompareWithPtrReadOnlyPtrAndVoidPointer()
+    {
+        // Arrange
+        var rawLow = (void*)0x0000_1000;
+        var rawHigh = (void*)(((nuint)1 << ((sizeof(nuint) * 8) - 1)) | 0x2000u);
+        var low = Ptr.FromPointer(rawLow);
+        var lowCopy = Ptr.FromPointer(rawLow);
+        var high = Ptr.FromPointer(rawHigh);
+        var roLow = low.AsReadOnly();
+        var roHigh = high.AsReadOnly();
+
+        // Act
+        var ptrOrder = (low < high) && !(high < low) && (high > low) && !(low > high) &&
+                       (low <= lowCopy) && (low <= high) && !(high <= low) &&
+                       (low >= lowCopy) && (high >= low) && !(low >= high);
+        var roOrder = (low < roHigh) && !(high < roLow) && (high > roLow) && !(low > roHigh) &&
+                      (low <= roLow) && (low <= roHigh) && !(high <= roLow) &&
+                      (low >= roLow) && (high >= roLow) && !(low >= roHigh);
+        var voidRightOrder = (low < rawHigh) && !(high < rawLow) && (high > rawLow) && !(low > rawHigh) &&
+                             (low <= rawLow) && (low <= rawHigh) && !(high <= rawLow) &&
+                             (low >= rawLow) && (high >= rawLow) && !(low >= rawHigh);
+        var voidLeftOrder = (rawLow < high) && !(rawHigh < low) && (rawHigh > low) && !(rawLow > high) &&
+                            (rawLow <= low) && (rawLow <= high) && !(rawHigh <= low) &&
+                            (rawLow >= low) && (rawHigh >= low) && !(rawLow >= high);
+        var genericOrder = IsStrictlyOrderedViaOperators(low, high);
+
+        // Assert
+        Assert.True(ptrOrder);
+        Assert.True(roOrder);
+        Assert.True(voidRightOrder);
+        Assert.True(voidLeftOrder);
+        Assert.True(genericOrder);
+    }
+
+    [Fact]
+    public void CompareTo_UntypedPtrWithInvalidObject_ThrowsArgumentException()
+    {
+        // Arrange
+        var pointer = Ptr.FromPointer(0x1000);
+
+        // Act & Assert
+        Assert.Throws<ArgumentException>(() => _ = pointer.CompareTo(123));
+    }
+
+    [Fact]
+    public void ToString_TypedAndUntypedPtr_FormatsDefaultHexAndCustomSpecifiers()
+    {
+        // Arrange
+        var typedSample = Ptr<int>.FromPointer(0x1A2B3C);
+        var untypedSample = Ptr.FromPointer(0x1A2B3C);
+
+        // Act
+        var typedNullText = Ptr<int>.Null.ToString();
+        var untypedNullText = Ptr.Null.ToString();
+        var typedDefaultText = typedSample.ToString();
+        var untypedDefaultText = untypedSample.ToString();
+        var typedEmptyFormatText = typedSample.ToString("", CultureInfo.InvariantCulture);
+        var typedCustomText = typedSample.ToString("x8", CultureInfo.InvariantCulture);
+        var untypedCustomText = untypedSample.ToString("x8", CultureInfo.InvariantCulture);
+
+        // Assert
+        Assert.Equal("0x0", typedNullText);
+        Assert.Equal("0x0", untypedNullText);
+        Assert.Equal("0x1A2B3C", typedDefaultText);
+        Assert.Equal("0x1A2B3C", untypedDefaultText);
+        Assert.Equal("0x1A2B3C", typedEmptyFormatText);
+        Assert.Equal("001a2b3c", typedCustomText);
+        Assert.Equal("001a2b3c", untypedCustomText);
+    }
+
+    [Fact]
+    public void TryFormat_TypedPtrCharAndUtf8Spans_HandlesDefaultCustomAndShortBuffers()
+    {
+        // Arrange
+        var pointer = Ptr<int>.FromPointer((nuint)0xBEEF);
+        Span<char> charDest = stackalloc char[16];
+        Span<byte> utf8Dest = stackalloc byte[16];
+
+        // Act
+        var charDefaultOk = pointer.TryFormat(charDest, out var charDefaultLen);
+        var charDefaultText = new string(charDest[..charDefaultLen]);
+        var charCustomOk = pointer.TryFormat(charDest, out var charCustomLen, "X6", CultureInfo.InvariantCulture);
+        var charCustomText = new string(charDest[..charCustomLen]);
+        var charNullExactOk = Ptr<int>.Null.TryFormat(charDest[..3], out var charNullLen);
+        var charTooTinyOk = pointer.TryFormat(charDest[..2], out var charTinyLen);
+        var charTooShortHexOk = pointer.TryFormat(charDest[..5], out var charShortHexLen);
+        var charShortCustomOk = pointer.TryFormat(charDest[..3], out var charShortCustomLen, "X6", CultureInfo.InvariantCulture);
+
+        var utf8DefaultOk = pointer.TryFormat(utf8Dest, out var utf8DefaultLen);
+        var utf8DefaultText = Encoding.UTF8.GetString(utf8Dest[..utf8DefaultLen]);
+        var utf8CustomOk = pointer.TryFormat(utf8Dest, out var utf8CustomLen, "X", CultureInfo.InvariantCulture);
+        var utf8CustomText = Encoding.UTF8.GetString(utf8Dest[..utf8CustomLen]);
+        var utf8TooTinyOk = pointer.TryFormat(utf8Dest[..2], out var utf8TinyLen);
+        var utf8TooShortHexOk = pointer.TryFormat(utf8Dest[..5], out var utf8ShortHexLen);
+        var utf8ShortCustomOk = pointer.TryFormat(utf8Dest[..3], out var utf8ShortCustomLen, "X6", CultureInfo.InvariantCulture);
+
+        // Assert
+        Assert.True(charDefaultOk);
+        Assert.Equal("0xBEEF", charDefaultText);
+        Assert.True(charCustomOk);
+        Assert.Equal("00BEEF", charCustomText);
+        Assert.True(charNullExactOk);
+        Assert.Equal(3, charNullLen);
+        Assert.False(charTooTinyOk);
+        Assert.Equal(0, charTinyLen);
+        Assert.False(charTooShortHexOk);
+        Assert.Equal(0, charShortHexLen);
+        Assert.False(charShortCustomOk);
+        Assert.Equal(0, charShortCustomLen);
+
+        Assert.True(utf8DefaultOk);
+        Assert.Equal("0xBEEF", utf8DefaultText);
+        Assert.True(utf8CustomOk);
+        Assert.Equal("BEEF", utf8CustomText);
+        Assert.False(utf8TooTinyOk);
+        Assert.Equal(0, utf8TinyLen);
+        Assert.False(utf8TooShortHexOk);
+        Assert.Equal(0, utf8ShortHexLen);
+        Assert.False(utf8ShortCustomOk);
+        Assert.Equal(0, utf8ShortCustomLen);
+    }
+
+    [Fact]
+    public void TryFormat_UntypedPtrCharAndUtf8Spans_HandlesDefaultCustomAndShortBuffers()
+    {
+        // Arrange
+        var pointer = Ptr.FromPointer((nuint)0x1A2B);
+        Span<char> charDest = stackalloc char[16];
+        Span<byte> utf8Dest = stackalloc byte[16];
+
+        // Act
+        var charDefaultOk = pointer.TryFormat(charDest, out var charDefaultLen);
+        var charDefaultText = new string(charDest[..charDefaultLen]);
+        var charCustomOk = pointer.TryFormat(charDest, out var charCustomLen, "X", CultureInfo.InvariantCulture);
+        var charCustomText = new string(charDest[..charCustomLen]);
+        var charNullExactOk = Ptr.Null.TryFormat(charDest[..3], out var charNullLen);
+        var charTooTinyOk = pointer.TryFormat(charDest[..2], out var charTinyLen);
+        var charTooShortHexOk = pointer.TryFormat(charDest[..5], out var charShortHexLen);
+        var charShortCustomOk = pointer.TryFormat(charDest[..3], out var charShortCustomLen, "X8", CultureInfo.InvariantCulture);
+
+        var utf8DefaultOk = pointer.TryFormat(utf8Dest, out var utf8DefaultLen);
+        var utf8DefaultText = Encoding.UTF8.GetString(utf8Dest[..utf8DefaultLen]);
+        var utf8CustomOk = pointer.TryFormat(utf8Dest, out var utf8CustomLen, "X", CultureInfo.InvariantCulture);
+        var utf8CustomText = Encoding.UTF8.GetString(utf8Dest[..utf8CustomLen]);
+        var utf8TooTinyOk = pointer.TryFormat(utf8Dest[..2], out var utf8TinyLen);
+        var utf8TooShortHexOk = pointer.TryFormat(utf8Dest[..5], out var utf8ShortHexLen);
+        var utf8ShortCustomOk = pointer.TryFormat(utf8Dest[..3], out var utf8ShortCustomLen, "X8", CultureInfo.InvariantCulture);
+
+        // Assert
+        Assert.True(charDefaultOk);
+        Assert.Equal("0x1A2B", charDefaultText);
+        Assert.True(charCustomOk);
+        Assert.Equal("1A2B", charCustomText);
+        Assert.True(charNullExactOk);
+        Assert.Equal(3, charNullLen);
+        Assert.False(charTooTinyOk);
+        Assert.Equal(0, charTinyLen);
+        Assert.False(charTooShortHexOk);
+        Assert.Equal(0, charShortHexLen);
+        Assert.False(charShortCustomOk);
+        Assert.Equal(0, charShortCustomLen);
+
+        Assert.True(utf8DefaultOk);
+        Assert.Equal("0x1A2B", utf8DefaultText);
+        Assert.True(utf8CustomOk);
+        Assert.Equal("1A2B", utf8CustomText);
+        Assert.False(utf8TooTinyOk);
+        Assert.Equal(0, utf8TinyLen);
+        Assert.False(utf8TooShortHexOk);
+        Assert.Equal(0, utf8ShortHexLen);
+        Assert.False(utf8ShortCustomOk);
+        Assert.Equal(0, utf8ShortCustomLen);
+    }
+
+    [Fact]
+    public void TryFormat_TypedAndUntypedPtr_AllocatesZeroManagedBytes()
+    {
+        // Arrange
+        var typedSample = Ptr<int>.FromPointer(0x1A2B3C);
+        var untypedSample = Ptr.FromPointer(0x1A2B3C);
+        _ = RunZeroAllocationFormatting(typedSample, untypedSample);
+
+        // Act
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        var succeeded = RunZeroAllocationFormatting(typedSample, untypedSample);
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+
+        // Assert
+        Assert.True(succeeded);
+        Assert.Equal(0L, allocatedBytes);
+    }
+
+    [Fact]
+    public void LibraryImport_UcrtMemCpy_CopiesElementsThroughTypedPointers()
+    {
+        // Arrange
         if (!OperatingSystem.IsWindows())
             return;
 
-        // End-to-end [LibraryImport] with Ptr<int> / ReadOnlyPtr<int>
-        Span<int> src = [11, 22, 33, 44];
-        Span<int> dst = stackalloc int[4];
-        fixed (int* pSrc = src)
-        fixed (int* pDst = dst)
+        Span<int> source = [11, 22, 33, 44];
+        Span<int> destination = stackalloc int[4];
+
+        fixed (int* rawSource = source)
+        fixed (int* rawDestination = destination)
         {
-            var ret = UcrtMemCpy(pDst, pSrc, (nuint)(src.Length * sizeof(int)));
-            Assert.True(ret == pDst);
-            Assert.True(dst.SequenceEqual(src));
+            // Act
+            var returnedPointer = UcrtMemCpy(rawDestination, rawSource, (nuint)(source.Length * sizeof(int)));
+
+            // Assert
+            Assert.True(returnedPointer == rawDestination);
+            Assert.True(destination.SequenceEqual(source));
         }
-
-        // Zero-copy in-place Span<Ptr<byte>> and Span<Ptr<char>> mutation across [LibraryImport]
-        Span<Ptr<byte>> end8 = stackalloc Ptr<byte>[1];
-        Assert.Equal(4567, UcrtStrTol(ro8.Pointer, end8, 10));
-        Assert.False(end8[0].IsNull);
-        Assert.Equal("_tail", end8[0].AsReadOnlyUtf8CString().ToString());
-
-        Span<Ptr<char>> end16 = stackalloc Ptr<char>[1];
-        Assert.Equal(8910, UcrtWcsTol(ro16.Pointer, end16, 10));
-        Assert.False(end16[0].IsNull);
-        Assert.Equal("_wide", end16[0].AsReadOnlyUtf16CString().ToString());
     }
 
-    private struct Reg16
+    [Fact]
+    public void LibraryImport_UcrtStrTolAndWcsTol_MutateSpanOfTypedPointersInPlace()
     {
-        public ReadOnlyUtf8CString Name;
-        public nint Callback;
+        // Arrange
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        using var nativeUtf8 = NativeUtf8CString.FromString("4567_tail");
+        using var nativeUtf16 = NativeUtf16CString.FromString("8910_wide");
+        Span<Ptr<byte>> utf8End = stackalloc Ptr<byte>[1];
+        Span<Ptr<char>> utf16End = stackalloc Ptr<char>[1];
+
+        // Act
+        var parsedUtf8 = UcrtStrTol(nativeUtf8.Pointer, utf8End, 10);
+        var parsedUtf16 = UcrtWcsTol(nativeUtf16.Pointer, utf16End, 10);
+
+        // Assert
+        Assert.Equal(4567, parsedUtf8);
+        Assert.False(utf8End[0].IsNull);
+        Assert.Equal("_tail", utf8End[0].AsReadOnlyUtf8CString().ToString());
+        Assert.Equal(8910, parsedUtf16);
+        Assert.False(utf16End[0].IsNull);
+        Assert.Equal("_wide", utf16End[0].AsReadOnlyUtf16CString().ToString());
     }
 
     private struct Entry24
@@ -370,254 +1189,17 @@ public static partial class PtrTests
         public long C;
     }
 
-    [Fact]
-    public static unsafe void AsNullTerminatedSpan_HandlesNullBytesCharsPointersAndStructSentinels()
+    private struct Pair16
     {
-        Assert.True(Ptr<byte>.Null.AsNullTerminatedSpan().IsEmpty);
-        Assert.True(ReadOnlyPtr<byte>.Null.AsNullTerminatedSpan().IsEmpty);
-        Assert.True(Ptr<ReadOnlyUtf8CString>.Null.AsNullTerminatedSpan().IsEmpty);
-        Assert.True(ReadOnlyPtr<ReadOnlyUtf8CString>.Null.AsNullTerminatedSpan().IsEmpty);
-
-        // 1-byte (byte) and 2-byte (char) SIMD paths
-        using var mut8Buf = ScopedBuffer.FromSpan("vulkan\0"u8, stackalloc byte[8]);
-        using var mut16Buf = ScopedBuffer.FromSpan("direct3d\0", stackalloc char[16]);
-        using var s8 = NativeUtf8CString.FromString("vulkan");
-        using var s16 = NativeUtf16CString.FromString("direct3d");
-        Assert.True(Utf8CString.FromPointer(mut8Buf.Pointer).Pointer.AsNullTerminatedSpan().SequenceEqual("vulkan"u8));
-        Assert.True(s8.Pointer.AsNullTerminatedSpan().SequenceEqual("vulkan"u8));
-        Assert.True(Utf16CString.FromPointer(mut16Buf.Pointer).Pointer.AsNullTerminatedSpan().SequenceEqual("direct3d"));
-        Assert.True(s16.Pointer.AsNullTerminatedSpan().SequenceEqual("direct3d"));
-
-        // 4-byte sentinel (uint)
-        Span<uint> attrs = [0x10, 0x20, 0x30, 0, 0x99];
-        fixed (uint* pAttrs = attrs)
-        {
-            Ptr<uint> mutAttrs = pAttrs;
-            ReadOnlyPtr<uint> roAttrs = pAttrs;
-            Assert.Equal([0x10u, 0x20u, 0x30u], mutAttrs.AsNullTerminatedSpan().ToArray());
-            Assert.Equal([0x10u, 0x20u, 0x30u], roAttrs.AsNullTerminatedSpan().ToArray());
-        }
-
-        // Value-sized (argv / environ const char* const*)
-        using var arg0 = NativeUtf8CString.FromString("--headless");
-        using var arg1 = NativeUtf8CString.FromString("--threads=8");
-        Span<ReadOnlyUtf8CString> argv = [arg0.AsCString(), arg1.AsCString(), ReadOnlyUtf8CString.Null, arg0.AsCString()];
-        fixed (ReadOnlyUtf8CString* pArgv = argv)
-        {
-            ReadOnlyPtr<ReadOnlyUtf8CString> roArgv = pArgv;
-            var parsed = roArgv.AsNullTerminatedSpan();
-            Assert.Equal(2, parsed.Length);
-            Assert.Equal("--headless", parsed[0].ToString());
-            Assert.Equal("--threads=8", parsed[1].ToString());
-        }
-
-        // 16-byte C registration table sentinel ({ NULL, NULL }) and 24-byte struct sentinel
-        Span<Reg16> regs =
-        [
-            new Reg16 { Name = arg0.AsCString(), Callback = 1 },
-            new Reg16 { Name = arg1.AsCString(), Callback = 2 },
-            default,
-            new Reg16 { Name = arg0.AsCString(), Callback = 3 }
-        ];
-        fixed (Reg16* pRegs = regs)
-        {
-            ReadOnlyPtr<Reg16> roRegs = pRegs;
-            Assert.Equal(2, roRegs.AsNullTerminatedSpan().Length);
-        }
-
-        Span<Entry24> entries24 =
-        [
-            new Entry24 { A = 1, B = 2 },
-            new Entry24 { C = 5 },
-            default
-        ];
-        fixed (Entry24* pEntries = entries24)
-        {
-            Ptr<Entry24> mutEntries = pEntries;
-            Assert.Equal(2, mutEntries.AsNullTerminatedSpan().Length);
-        }
+        public long First;
+        public long Second;
     }
 
-    [Fact]
-    public static unsafe void UntypedPtrAndReadOnlyPtr_SupportConversionsByteOffsetsComparisonsAndFormatting()
+    private struct Vec3
     {
-        Assert.Equal(sizeof(nint), sizeof(Ptr));
-        Assert.Equal(sizeof(nint), sizeof(ReadOnlyPtr));
-
-        var nullPtr = Ptr.Null;
-        var nullRo = ReadOnlyPtr.Null;
-        Assert.True(nullPtr.IsNull);
-        Assert.True(nullRo.IsNull);
-        Assert.True(!nullPtr);
-        Assert.True(!nullRo);
-        Assert.False(nullPtr ? true : false);
-        Assert.False(nullRo ? true : false);
-        Assert.Equal("0x0", nullPtr.ToString());
-        Assert.Equal("0x0", nullRo.ToString());
-
-        Span<int> items = [10, 20, 30];
-        fixed (int* rawBase = items)
-        {
-            // Generic inference Ptr.FromPointer(T*) still returns typed Ptr<int>, while typed Ptr<int> implicitly widens to untyped Ptr / ReadOnlyPtr
-            Ptr<int> typedMut = Ptr.FromPointer(rawBase);
-            ReadOnlyPtr<int> typedRo = ReadOnlyPtr.FromPointer(rawBase);
-
-            Ptr untypedMut = typedMut;
-            ReadOnlyPtr untypedRoFromMut = typedMut;
-            ReadOnlyPtr untypedRoFromTypedRo = typedRo;
-            ReadOnlyPtr untypedRoFromUntypedMut = untypedMut;
-
-            Assert.Equal(untypedMut, Ptr.FromPointer((void*)rawBase));
-            Assert.True(untypedMut == untypedRoFromMut);
-            Assert.True(untypedRoFromTypedRo == untypedRoFromUntypedMut);
-            Assert.True(untypedMut == (void*)rawBase);
-
-            // Byte-offset shifting + Cast<T>() / explicit cast back to typed Ptr<int>
-            var secondUntyped = untypedMut.AddByteOffset(sizeof(int));
-            Assert.True(secondUntyped > untypedMut);
-            Assert.Equal(20, secondUntyped.Cast<int>().AsRef());
-            Assert.Equal(20, ((Ptr<int>)secondUntyped).AsRef());
-            Assert.Equal(10, secondUntyped.SubtractByteOffset(sizeof(int)).AsReadOnly().Cast<int>().AsRef());
-            Assert.Equal(20, ((ReadOnlyPtr<int>)secondUntyped.AsReadOnly()).AsRef());
-
-            // High-bit address roundtrip in checked mode across typed and untyped pointers
-            checked
-            {
-                nuint high = ((nuint)1 << (sizeof(nuint) * 8 - 1)) | 0xABCDu;
-                nint signedHigh = unchecked((nint)high);
-
-                var typedP1 = Ptr<byte>.FromPointer(signedHigh);
-                var typedP2 = (Ptr<byte>)signedHigh;
-                var typedP3 = (Ptr<byte>)high;
-                var typedRo1 = ReadOnlyPtr<byte>.FromPointer(signedHigh);
-                var typedRo2 = (ReadOnlyPtr<byte>)signedHigh;
-                var typedRo3 = (ReadOnlyPtr<byte>)high;
-                Assert.Equal(typedP1, typedP2);
-                Assert.Equal(typedP1, typedP3);
-                Assert.Equal(typedRo1, typedRo2);
-                Assert.Equal(typedRo1, typedRo3);
-                Assert.True(typedP1 == typedRo1);
-                Assert.Equal(signedHigh, (nint)typedP1);
-                Assert.Equal(high, (nuint)typedP1);
-                Assert.Equal(signedHigh, (nint)typedRo1);
-                Assert.Equal(high, (nuint)typedRo1);
-
-                var p1 = Ptr.FromPointer(signedHigh);
-                var p2 = (Ptr)high;
-                var p3 = (Ptr)signedHigh;
-                var ro1 = ReadOnlyPtr.FromPointer(signedHigh);
-                var ro2 = (ReadOnlyPtr)high;
-                var ro3 = (ReadOnlyPtr)signedHigh;
-                Assert.Equal(p1, p2);
-                Assert.Equal(p1, p3);
-                Assert.Equal(ro1, ro2);
-                Assert.Equal(ro1, ro3);
-                Assert.True(p1.Equals(ro1));
-                Assert.True(ro1.Equals(p1));
-                Assert.True(p1.Equals((object)ro1));
-                Assert.True(ro1.Equals((object)p1));
-                Assert.False(p1.Equals((object)"invalid"));
-                Assert.False(ro1.Equals((object)"invalid"));
-                Assert.Equal(p1.GetHashCode(), ro1.GetHashCode());
-                Assert.Equal(signedHigh, (nint)p1);
-                Assert.Equal(high, (nuint)ro1);
-
-                var lowUntyped = (Ptr)(nuint)0x1000u;
-                var roLowUntyped = (ReadOnlyPtr)(nuint)0x1000u;
-                Assert.True(lowUntyped < p1);
-                Assert.True(p1 > lowUntyped);
-                Assert.True(lowUntyped <= p1);
-                Assert.True(p1 >= lowUntyped);
-                Assert.True(lowUntyped < ro1);
-                Assert.True(p1 > roLowUntyped);
-                Assert.True(lowUntyped <= roLowUntyped);
-                Assert.True(p1 >= ro1);
-                Assert.True(roLowUntyped < ro1);
-                Assert.True(ro1 > roLowUntyped);
-                Assert.True(roLowUntyped <= ro1);
-                Assert.True(ro1 >= roLowUntyped);
-                Assert.True(roLowUntyped < p1);
-                Assert.True(ro1 > lowUntyped);
-                Assert.True(roLowUntyped <= lowUntyped);
-                Assert.True(ro1 >= p1);
-
-                Assert.True(lowUntyped.CompareTo(p1) < 0);
-                Assert.True(p1.CompareTo(lowUntyped) > 0);
-                Assert.True(lowUntyped.CompareTo(ro1) < 0);
-                Assert.True(roLowUntyped.CompareTo(ro1) < 0);
-                Assert.True(ro1.CompareTo(roLowUntyped) > 0);
-                Assert.True(ro1.CompareTo(lowUntyped) > 0);
-                Assert.Equal(0, p1.CompareTo((object)ro1));
-                Assert.Equal(0, ro1.CompareTo((object)p1));
-                Assert.True(p1.CompareTo((object?)null) > 0);
-                Assert.True(ro1.CompareTo((object?)null) > 0);
-                Assert.Throws<ArgumentException>(() => p1.CompareTo("invalid"));
-                Assert.Throws<ArgumentException>(() => ro1.CompareTo("invalid"));
-
-                Span<char> chars = stackalloc char[32];
-                Span<byte> utf8 = stackalloc byte[32];
-                Assert.True(p1.TryFormat(chars, out var cw));
-                Assert.True(ro1.TryFormat(utf8, out var bw));
-                Assert.Equal(p1.ToString(), new string(chars[..cw]));
-                Assert.Equal(p1.ToString(), Encoding.UTF8.GetString(utf8[..bw]));
-                Assert.Equal(ro1.ToString("x", CultureInfo.InvariantCulture), p1.ToString("x", CultureInfo.InvariantCulture));
-                Assert.False(p1.TryFormat(chars[..2], out var shortCw));
-                Assert.Equal(0, shortCw);
-                Assert.False(ro1.TryFormat(utf8[..2], out var shortBw));
-                Assert.Equal(0, shortBw);
-                Assert.True(Ptr.Null.TryFormat(chars[..3], out var nullCw));
-                Assert.Equal(3, nullCw);
-            }
-
-            // Mixed comparisons with raw void*, AsRef<T>(), and DangerousAsMutable()
-            void* rawVoid0 = rawBase;
-            void* rawVoid1 = rawBase + 1;
-            Assert.True(untypedMut.Value == rawVoid0);
-            Assert.True(untypedRoFromTypedRo.Value == rawVoid0);
-            Assert.True(rawVoid0 == untypedMut);
-            Assert.True(untypedMut != (void*)null);
-            Assert.True((void*)null != untypedMut);
-            Assert.True(untypedRoFromTypedRo == rawVoid0);
-            Assert.True(rawVoid0 == untypedRoFromTypedRo);
-            Assert.True(untypedRoFromTypedRo != (void*)null);
-            Assert.True((void*)null != untypedRoFromTypedRo);
-
-            Assert.True(untypedMut < rawVoid1);
-            Assert.True(rawVoid0 < secondUntyped);
-            Assert.True(secondUntyped > rawVoid0);
-            Assert.True(rawVoid1 > untypedMut);
-            Assert.True(untypedMut <= rawVoid0);
-            Assert.True(rawVoid0 <= untypedMut);
-            Assert.True(untypedMut >= rawVoid0);
-            Assert.True(rawVoid0 >= untypedMut);
-
-            var secondUntypedRo = secondUntyped.AsReadOnly();
-            Assert.True(untypedRoFromTypedRo < rawVoid1);
-            Assert.True(rawVoid0 < secondUntypedRo);
-            Assert.True(secondUntypedRo > rawVoid0);
-            Assert.True(rawVoid1 > untypedRoFromTypedRo);
-            Assert.True(untypedRoFromTypedRo <= rawVoid0);
-            Assert.True(rawVoid0 <= untypedRoFromTypedRo);
-            Assert.True(untypedRoFromTypedRo >= rawVoid0);
-            Assert.True(rawVoid0 >= untypedRoFromTypedRo);
-
-            Assert.Equal(10, untypedRoFromTypedRo.AsRef<int>());
-            untypedMut.AsRef<int>() = 111;
-            Assert.Equal(111, items[0]);
-
-            Ptr<int> castConstTyped = typedRo.DangerousAsMutable();
-            castConstTyped[1] = 222;
-            Assert.Equal(222, items[1]);
-
-            Ptr castConstUntyped = secondUntypedRo.DangerousAsMutable();
-            castConstUntyped.AsRef<int>() = 333;
-            Assert.Equal(333, items[1]);
-        }
-    }
-
-    private sealed class CallbackState
-    {
-        public int Counter { get; set; }
+        public float X;
+        public float Y;
+        public float Z;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -627,125 +1209,8 @@ public static partial class PtrTests
         public float Weight;
     }
 
-    [Fact]
-    public static void TypedGCHandleBridges_RoundtripStrongWeakAndPinnedHandles()
+    private sealed class CallbackState
     {
-        // 1. Strong GCHandle<T> <-> Ptr / ReadOnlyPtr
-        var state = new CallbackState { Counter = 42 };
-        using (var strong = new GCHandle<CallbackState>(state))
-        {
-            Ptr opaqueMut = Ptr.FromGCHandle(strong);
-            ReadOnlyPtr opaqueRo = ReadOnlyPtr.FromGCHandle(strong);
-
-            Assert.False(opaqueMut.IsNull);
-            Assert.Equal(opaqueMut, opaqueRo);
-            Assert.Same(state, opaqueMut.GetGCHandleTarget<CallbackState>());
-            Assert.Same(state, opaqueRo.GetGCHandleTarget<CallbackState>());
-            Assert.Equal(strong, opaqueMut.ToGCHandle<CallbackState>());
-            Assert.Equal(strong, opaqueRo.ToGCHandle<CallbackState>());
-        }
-
-        // 2. WeakGCHandle<T> <-> Ptr / ReadOnlyPtr (live and collected targets)
-        using (var liveWeak = new WeakGCHandle<CallbackState>(state))
-        {
-            Ptr weakMut = Ptr.FromGCHandle(liveWeak);
-            ReadOnlyPtr weakRo = ReadOnlyPtr.FromGCHandle(liveWeak);
-
-            Assert.True(weakMut.TryGetWeakGCHandleTarget<CallbackState>(out var target1));
-            Assert.Same(state, target1);
-            Assert.True(weakRo.TryGetWeakGCHandleTarget<CallbackState>(out var target2));
-            Assert.Same(state, target2);
-            Assert.Equal(liveWeak, weakMut.ToWeakGCHandle<CallbackState>());
-            Assert.Equal(liveWeak, weakRo.ToWeakGCHandle<CallbackState>());
-        }
-
-        using (var deadWeak = CreateCollectibleWeakHandle(out var deadMut, out var deadRo))
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-
-            Assert.False(deadMut.TryGetWeakGCHandleTarget<CallbackState>(out var collected1));
-            Assert.Null(collected1);
-            Assert.False(deadRo.TryGetWeakGCHandleTarget<CallbackState>(out var collected2));
-            Assert.Null(collected2);
-        }
-
-        GC.KeepAlive(state);
-
-        // 3. PinnedGCHandle<T[]> -> Ptr<T> / ReadOnlyPtr<T>
-        var array = new[] { 10, 20, 30, 40 };
-        using (var pinArray = new PinnedGCHandle<int[]>(array))
-        {
-            Ptr<int> pArr = Ptr.FromPinnedArray(pinArray);
-            ReadOnlyPtr<int> roArr = ReadOnlyPtr.FromPinnedArray(pinArray);
-
-            Assert.Equal(Ptr<int>.FromPinnedArray(pinArray), pArr);
-            Assert.Equal(ReadOnlyPtr<int>.FromPinnedArray(pinArray), roArr);
-            Assert.True(pArr == roArr);
-            Assert.Equal(30, roArr[2]);
-
-            pArr[2] = 777;
-            Assert.Equal(777, array[2]);
-            Assert.Equal(777, roArr[2]);
-        }
-
-        using (var pinNullArray = new PinnedGCHandle<int[]>(null!))
-        {
-            Assert.True(Ptr.FromPinnedArray(pinNullArray).IsNull);
-            Assert.True(ReadOnlyPtr.FromPinnedArray(pinNullArray).IsNull);
-        }
-
-        // 4. PinnedGCHandle<string> -> ReadOnlyPtr<char>
-        const string text = "SharpFFI_Pinned";
-        using (var pinStr = new PinnedGCHandle<string>(text))
-        {
-            ReadOnlyPtr<char> pChars = ReadOnlyPtr.FromPinnedString(pinStr);
-            Assert.False(pChars.IsNull);
-            Assert.True(pChars.AsNullTerminatedSpan().SequenceEqual(text));
-        }
-
-        using (var pinNullStr = new PinnedGCHandle<string>(null!))
-        {
-            Assert.True(ReadOnlyPtr.FromPinnedString(pinNullStr).IsNull);
-        }
-
-        // 5. PinnedGCHandle<object> (boxed unmanaged struct) & sequential blittable class -> FromPinnedObjectData
-        object boxedVec = new Vec3 { X = 1.5f, Y = 2.5f, Z = 3.5f };
-        using (var pinBox = new PinnedGCHandle<object>(boxedVec))
-        {
-            Ptr<Vec3> pVec = Ptr<Vec3>.FromPinnedObjectData(pinBox);
-            ReadOnlyPtr<Vec3> roVec = ReadOnlyPtr<Vec3>.FromPinnedObjectData(pinBox);
-            Ptr untypedBox = Ptr.FromPinnedObjectData(pinBox);
-            ReadOnlyPtr roUntypedBox = ReadOnlyPtr.FromPinnedObjectData(pinBox);
-
-            Assert.True(pVec == roVec);
-            Assert.True(untypedBox == roUntypedBox);
-            Assert.Equal(1.5f, roVec.AsRef().X);
-            Assert.Equal(3.5f, roUntypedBox.AsRef<Vec3>().Z);
-
-            pVec.AsRef().Y = 99.5f;
-            Assert.Equal(99.5f, ((Vec3)boxedVec).Y);
-            Assert.Equal(99.5f, untypedBox.AsRef<Vec3>().Y);
-        }
-
-        var payload = new BlittablePayload { Id = 7, Weight = 12.25f };
-        using (var pinClass = new PinnedGCHandle<BlittablePayload>(payload))
-        {
-            Ptr pPayload = Ptr.FromPinnedObjectData(pinClass);
-            Assert.Equal(7, pPayload.AsRef<int>());
-            pPayload.AddByteOffset(sizeof(int)).AsRef<float>() = 64.5f;
-            Assert.Equal(64.5f, payload.Weight);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakGCHandle<CallbackState> CreateCollectibleWeakHandle(out Ptr mutPtr, out ReadOnlyPtr roPtr)
-    {
-        var ephemeral = new CallbackState { Counter = 99 };
-        var handle = new WeakGCHandle<CallbackState>(ephemeral);
-        mutPtr = Ptr.FromGCHandle(handle);
-        roPtr = ReadOnlyPtr.FromGCHandle(handle);
-        return handle;
+        public int Counter { get; set; }
     }
 }

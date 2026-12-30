@@ -21,13 +21,48 @@ internal static class GeneratorTestHelper
             allowUnsafe: allowUnsafe,
             nullableContextOptions: NullableContextOptions.Enable));
 
-    public static async Task<ImmutableArray<Diagnostic>> GetAnalyzerDiagnosticsAsync(string source) => await CreateCompilation(source)
-        .WithAnalyzers([new TypeAttributeAnalyzer()])
-        .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
+    public static async Task<ImmutableArray<Diagnostic>> GetAnalyzerDiagnosticsAsync(string source, bool allowUnsafe = true) =>
+        await CreateCompilation(source, allowUnsafe)
+            .WithAnalyzers([new TypeAttributeAnalyzer()])
+            .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
 
-    public static GeneratorDriverRunResult RunGenerators(string source, params IIncrementalGenerator[] generators) => CSharpGeneratorDriver.Create(generators)
-        .RunGenerators(CreateCompilation(source), TestContext.Current.CancellationToken)
-        .GetRunResult();
+    public static async Task AssertZeroAnalyzerDiagnosticsAsync(Compilation compilation)
+    {
+        var diagnostics = await compilation
+            .WithAnalyzers([new TypeAttributeAnalyzer()])
+            .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Empty(diagnostics);
+    }
+
+    public static GeneratorDriverRunResult RunGenerators(string source, params IIncrementalGenerator[] generators) =>
+        CSharpGeneratorDriver.Create(generators)
+            .RunGenerators(CreateCompilation(source), TestContext.Current.CancellationToken)
+            .GetRunResult();
+
+    public static (CSharpCompilation UpdatedCompilation, GeneratorDriverRunResult RunResult) RunInProcessAndAssertZeroErrors(
+        string source,
+        bool allowUnsafe,
+        params IIncrementalGenerator[] generators)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var compilation = CreateCompilation(source, allowUnsafe);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(generators);
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var updatedCompilation, out var generatorDiagnostics, ct);
+
+        Assert.Empty(generatorDiagnostics.Where(static d => d.Severity == DiagnosticSeverity.Error));
+
+        var runResult = driver.GetRunResult();
+        Assert.NotEmpty(runResult.GeneratedTrees);
+
+        var errors = updatedCompilation
+            .GetDiagnostics(ct)
+            .Where(static d => d.Severity == DiagnosticSeverity.Error)
+            .ToArray();
+        Assert.Empty(errors);
+
+        return ((CSharpCompilation)updatedCompilation, runResult);
+    }
 
     public static void AssertIncrementalCaching<TGenerator>(string initialSource, string updatedSource)
         where TGenerator : IIncrementalGenerator, new()
@@ -42,13 +77,11 @@ internal static class GeneratorTestHelper
         driver = driver.RunGenerators(compilation1, ct);
         Assert.Single(Assert.Single(driver.GetRunResult().Results).GeneratedSources);
 
-        // 1. Edit in a separate syntax tree: intermediate steps must be Cached or Unchanged (never Modified), output steps strictly Cached.
         var extraTree2 = CSharpSyntaxTree.ParseText("namespace ExtraNs { internal static class Extra { public static int X => 20; } }", cancellationToken: ct);
         var compilationSeparateEdit = compilation1.ReplaceSyntaxTree(extraTree1, extraTree2);
         driver = driver.RunGenerators(compilationSeparateEdit, ct);
         AssertAllStepsCachedOrUnchanged(Assert.Single(driver.GetRunResult().Results));
 
-        // 2. Unrelated edit in the same syntax tree: intermediate steps must be Cached or Unchanged (never Modified), output steps strictly Cached.
         var syntaxTree2 = CSharpSyntaxTree.ParseText(updatedSource, cancellationToken: ct);
         var compilation2 = compilationSeparateEdit.ReplaceSyntaxTree(compilationSeparateEdit.SyntaxTrees[0], syntaxTree2);
         driver = driver.RunGenerators(compilation2, ct);
