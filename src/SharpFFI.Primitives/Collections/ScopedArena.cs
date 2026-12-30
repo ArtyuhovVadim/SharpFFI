@@ -249,6 +249,7 @@ public unsafe ref struct ScopedArena : IDisposable
     /// </summary>
     /// <param name="value">The managed string to encode, or <see langword="null"/>.</param>
     /// <returns>A mutable <see cref="Utf8CString"/> pointing into the arena, or <see cref="Utf8CString.Null"/> if <paramref name="value"/> is <see langword="null"/>.</returns>
+    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Utf8CString AllocUtf8(string? value) => value is null ? Utf8CString.Null : AllocUtf8(value.AsSpan());
 
@@ -272,7 +273,6 @@ public unsafe ref struct ScopedArena : IDisposable
     /// </summary>
     /// <param name="utf8Value">The UTF-8 byte span to copy.</param>
     /// <returns>A mutable <see cref="Utf8CString"/> pointing into the arena (implicitly convertible to <see cref="ReadOnlyUtf8CString"/>).</returns>
-    [OverloadResolutionPriority(-1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Utf8CString AllocUtf8(scoped ReadOnlySpan<byte> utf8Value)
     {
@@ -314,7 +314,6 @@ public unsafe ref struct ScopedArena : IDisposable
     /// <param name="values">The UTF-8 strings to copy into the arena.</param>
     /// <param name="nullTerminatedArray"><see langword="true"/> to append a trailing <see cref="ReadOnlyUtf8CString.Null"/> sentinel after the last entry while keeping the returned <see cref="PtrSpan{T}.Length"/> equal to <c>values.Length</c>.</param>
     /// <returns>A <see cref="PtrSpan{T}"/> of <see cref="ReadOnlyUtf8CString"/> entries of length <c>values.Length</c>.</returns>
-    [OverloadResolutionPriority(-1)]
     public PtrSpan<ReadOnlyUtf8CString> AllocUtf8Strings(scoped ReadOnlySpan<Utf8String> values, bool nullTerminatedArray = false)
     {
         var count = values.Length;
@@ -333,6 +332,7 @@ public unsafe ref struct ScopedArena : IDisposable
     /// </summary>
     /// <param name="value">The managed string to copy, or <see langword="null"/>.</param>
     /// <returns>A mutable <see cref="Utf16CString"/> pointing into the arena, or <see cref="Utf16CString.Null"/> if <paramref name="value"/> is <see langword="null"/>.</returns>
+    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Utf16CString AllocUtf16(string? value) => value is null ? Utf16CString.Null : AllocUtf16(value.AsSpan());
 
@@ -363,7 +363,6 @@ public unsafe ref struct ScopedArena : IDisposable
     /// </summary>
     /// <param name="utf8Value">The UTF-8 byte span to decode.</param>
     /// <returns>A mutable <see cref="Utf16CString"/> pointing into the arena (implicitly convertible to <see cref="ReadOnlyUtf16CString"/>).</returns>
-    [OverloadResolutionPriority(-1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Utf16CString AllocUtf16(scoped ReadOnlySpan<byte> utf8Value)
     {
@@ -399,7 +398,6 @@ public unsafe ref struct ScopedArena : IDisposable
     /// <param name="values">The UTF-8 strings to decode into UTF-16 inside the arena.</param>
     /// <param name="nullTerminatedArray"><see langword="true"/> to append a trailing <see cref="ReadOnlyUtf16CString.Null"/> sentinel after the last entry while keeping the returned <see cref="PtrSpan{T}.Length"/> equal to <c>values.Length</c>.</param>
     /// <returns>A <see cref="PtrSpan{T}"/> of <see cref="ReadOnlyUtf16CString"/> entries of length <c>values.Length</c>.</returns>
-    [OverloadResolutionPriority(-1)]
     public PtrSpan<ReadOnlyUtf16CString> AllocUtf16Strings(scoped ReadOnlySpan<Utf8String> values, bool nullTerminatedArray = false)
     {
         var count = values.Length;

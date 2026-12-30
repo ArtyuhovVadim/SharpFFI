@@ -313,7 +313,6 @@ public readonly unsafe struct ReadOnlyPtrSpan<T> :
     /// </summary>
     /// <param name="destination">The destination span.</param>
     /// <exception cref="ArgumentException"><paramref name="destination"/> is shorter than <see cref="Length"/>.</exception>
-    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void CopyTo(Span<T> destination)
     {
@@ -348,7 +347,6 @@ public readonly unsafe struct ReadOnlyPtrSpan<T> :
     /// </summary>
     /// <param name="destination">The destination span.</param>
     /// <returns><see langword="true"/> if copying succeeded; <see langword="false"/> if <paramref name="destination"/> is shorter than <see cref="Length"/>.</returns>
-    [OverloadResolutionPriority(1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryCopyTo(Span<T> destination)
     {

@@ -33,7 +33,6 @@ public static class InlineListUtf16Extensions
     /// <typeparam name="TList">The inline list type.</typeparam>
     /// <param name="list">The character inline list.</param>
     /// <returns>A <see cref="ReadOnlyUtf16StringView"/> over <c>[0..Count)</c>.</returns>
-    [OverloadResolutionPriority(-1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyUtf16StringView AsReadOnlyUtf16View<TList>([UnscopedRef] this ref TList list) where TList : struct, IInlineList<TList, char> => ReadOnlyUtf16StringView.FromUtf16Span(TList.AsReadOnlySpan(in list));
 

@@ -522,7 +522,6 @@ public static class Utf16StringViewExtensions
         public int SplitAny(Span<Range> destination, scoped ReadOnlySpan<char> separators, StringSplitOptions options = StringSplitOptions.None) => view.Span.SplitAny(destination, separators, options);
 
         /// <summary>Parses the view for any of the specified string separators, populating <paramref name="destination"/> with the resulting ranges.</summary>
-        [OverloadResolutionPriority(-1)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int SplitAny(Span<Range> destination, scoped ReadOnlySpan<string> separators, StringSplitOptions options = StringSplitOptions.None) => view.Span.SplitAny(destination, separators, options);
 
@@ -1100,7 +1099,6 @@ public static class Utf16StringViewExtensions
         public int SplitAny(Span<Range> destination, scoped ReadOnlySpan<char> separators, StringSplitOptions options = StringSplitOptions.None) => view.Span.SplitAny(destination, separators, options);
 
         /// <summary>Parses the view for any of the specified string separators, populating <paramref name="destination"/> with the resulting ranges.</summary>
-        [OverloadResolutionPriority(-1)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int SplitAny(Span<Range> destination, scoped ReadOnlySpan<string> separators, StringSplitOptions options = StringSplitOptions.None) => view.Span.SplitAny(destination, separators, options);
 
@@ -1236,7 +1234,6 @@ public static class Utf16StringViewExtensions
         public bool TryWrite<TArg0, TArg1, TArg2>(IFormatProvider? provider, CompositeFormat format, out int charsWritten, TArg0 arg0, TArg1 arg1, TArg2 arg2) => destination.Span.TryWrite(provider, format, out charsWritten, arg0, arg1, arg2);
 
         /// <summary>Writes the formatted representation of an object array into the character view using a <see cref="CompositeFormat"/>.</summary>
-        [OverloadResolutionPriority(-1)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryWrite(IFormatProvider? provider, CompositeFormat format, out int charsWritten, params object?[] args) => destination.Span.TryWrite(provider, format, out charsWritten, args);
 

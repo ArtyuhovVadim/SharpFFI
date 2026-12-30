@@ -134,7 +134,6 @@ public readonly struct Bool8 :
     /// <param name="utf8Text">A UTF-8 byte span containing the value to convert.</param>
     /// <returns>A <see cref="Bool8"/> equivalent to the value contained in <paramref name="utf8Text"/>.</returns>
     /// <exception cref="FormatException"><paramref name="utf8Text"/> is not equivalent to <c>"True"</c> or <c>"False"</c>.</exception>
-    [OverloadResolutionPriority(-1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Bool8 Parse(ReadOnlySpan<byte> utf8Text) => TryParse(utf8Text, out var result) ? result : throw new FormatException("String was not recognized as a valid Boolean.");
 
@@ -172,7 +171,6 @@ public readonly struct Bool8 :
     /// <param name="utf8Text">A UTF-8 byte span containing the value to convert.</param>
     /// <param name="result">When this method returns, contains the parsed <see cref="Bool8"/> value if conversion succeeded, or <see langword="default"/> if it failed.</param>
     /// <returns><see langword="true"/> if <paramref name="utf8Text"/> was converted successfully; otherwise, <see langword="false"/>.</returns>
-    [OverloadResolutionPriority(-1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryParse(ReadOnlySpan<byte> utf8Text, out Bool8 result)
     {

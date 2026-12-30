@@ -33,7 +33,6 @@ public static class InlineListUtf8Extensions
     /// <typeparam name="TList">The inline list type.</typeparam>
     /// <param name="list">The byte inline list.</param>
     /// <returns>A <see cref="ReadOnlyUtf8StringView"/> over <c>[0..Count)</c>.</returns>
-    [OverloadResolutionPriority(-1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyUtf8StringView AsReadOnlyUtf8View<TList>([UnscopedRef] this ref TList list) where TList : struct, IInlineList<TList, byte> => ReadOnlyUtf8StringView.FromUtf8Span(TList.AsReadOnlySpan(in list));
 

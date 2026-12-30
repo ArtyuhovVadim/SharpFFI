@@ -41,7 +41,6 @@ public static class InlineBufferUtf8Extensions
     /// <typeparam name="TBuffer">The inline buffer type.</typeparam>
     /// <param name="buffer">The byte inline buffer.</param>
     /// <returns>A <see cref="ReadOnlyUtf8StringView"/> over all <see cref="IInlineBuffer{TSelf, TItem}.Length"/> bytes.</returns>
-    [OverloadResolutionPriority(-1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyUtf8StringView AsReadOnlyUtf8View<TBuffer>([UnscopedRef] this ref TBuffer buffer) where TBuffer : struct, IInlineBuffer<TBuffer, byte> => ReadOnlyUtf8StringView.FromUtf8Span(TBuffer.AsReadOnlySpan(in buffer, TBuffer.Length));
 
@@ -53,7 +52,6 @@ public static class InlineBufferUtf8Extensions
     /// <param name="length">The non-negative number of bytes to include in the view.</param>
     /// <returns>A <see cref="ReadOnlyUtf8StringView"/> over <c>[0..length)</c>.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative or exceeds <see cref="IInlineBuffer{TSelf, TItem}.Length"/>.</exception>
-    [OverloadResolutionPriority(-1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyUtf8StringView AsReadOnlyUtf8View<TBuffer>([UnscopedRef] this ref TBuffer buffer, int length) where TBuffer : struct, IInlineBuffer<TBuffer, byte>
     {
@@ -69,7 +67,6 @@ public static class InlineBufferUtf8Extensions
     /// <typeparam name="TBuffer">The inline buffer type.</typeparam>
     /// <param name="buffer">The byte inline buffer.</param>
     /// <returns>A <see cref="ReadOnlyUtf8StringView"/> bounded safely by <see cref="IInlineBuffer{TSelf, TItem}.Length"/>.</returns>
-    [OverloadResolutionPriority(-1)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyUtf8StringView AsNullTerminatedUtf8View<TBuffer>([UnscopedRef] this ref TBuffer buffer) where TBuffer : struct, IInlineBuffer<TBuffer, byte>
     {
