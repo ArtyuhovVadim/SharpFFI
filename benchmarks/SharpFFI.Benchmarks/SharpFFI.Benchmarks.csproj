@@ -3,16 +3,7 @@
         <OutputType>Exe</OutputType>
         <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
         <IsBenchmarkProject>true</IsBenchmarkProject>
-        <Optimize>true</Optimize>
         <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
-    </PropertyGroup>
-
-    <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
-        <LangVersion>14.0</LangVersion>
-    </PropertyGroup>
-
-    <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
-        <LangVersion>15.0</LangVersion>
     </PropertyGroup>
 
     <ItemGroup>

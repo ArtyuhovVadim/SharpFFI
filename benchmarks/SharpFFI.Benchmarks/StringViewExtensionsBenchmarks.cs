@@ -85,24 +85,24 @@ public class StringViewExtensionsBenchmarks
 
         _utf8TrimBatch64 = new byte[BatchSize][];
         _utf16TrimBatch64 = new string[BatchSize];
-        uint rng = 0xA5A5F00Du;
-        for (int i = 0; i < BatchSize; i++)
+        var rng = 0xA5A5F00Du;
+        for (var i = 0; i < BatchSize; i++)
         {
             rng ^= rng << 13;
             rng ^= rng >> 17;
             rng ^= rng << 5;
 
-            int coreLen = 5 + (int)(rng % 67);
-            string core = (rng & 4) == 0 ? TestData.GetString(coreLen, Charset.Ascii) : TestData.GetString(coreLen / 2 + 1, Charset.Cyrillic);
+            var coreLen = 5 + (int)(rng % 67);
+            var core = (rng & 4) == 0 ? TestData.GetString(coreLen, Charset.Ascii) : TestData.GetString(coreLen / 2 + 1, Charset.Cyrillic);
 
-            string item = (rng % 6) switch
+            var item = (rng % 6) switch
             {
                 0 => core,
                 1 => " " + core + " ",
                 2 => "   \t\r\n" + core + " \n\t  ",
                 3 => "\u00A0\u2003" + core + "\u202F\u3000",
                 4 => "   " + core,
-                _ => (i & 1) == 0 ? string.Empty : " \t\u00A0\u2003 ",
+                _ => (i & 1) == 0 ? string.Empty : " \t\u00A0\u2003 "
             };
 
             _utf16TrimBatch64[i] = item;
@@ -143,7 +143,7 @@ public class StringViewExtensionsBenchmarks
 
         // 257-element LastIndexOf buffer: true match at index [5], followed by 239 elements of repeated 's'/'S' false leads
         var backwardFalseLeads239 = string.Concat(Enumerable.Repeat("_s_skip_S_lead", 18))[..239];
-        string lastIndexText257 = "head_sharpffi_hit!" + backwardFalseLeads239;
+        var lastIndexText257 = "head_sharpffi_hit!" + backwardFalseLeads239;
         _utf8LastIndexFalseLeads257 = Encoding.UTF8.GetBytes(lastIndexText257);
         _utf8LastIndexNeedle13Upper = Encoding.UTF8.GetBytes("SHARPFFI_HIT!");
         _utf16LastIndexFalseLeads257 = lastIndexText257.ToCharArray();
@@ -164,16 +164,16 @@ public class StringViewExtensionsBenchmarks
         _destBytes16 = new byte[16];
 
         // 257-byte valid MixedUnicode UTF-8 buffer & late malformed UTF-8 (truncated 3-byte 0xE2 0x80 at [254] = [N - 3])
-        byte[] rawMixed = Encoding.UTF8.GetBytes(TestData.GetString(200, Charset.MixedUnicode));
+        var rawMixed = Encoding.UTF8.GetBytes(TestData.GetString(200, Charset.MixedUnicode));
         _utf8ValidMixed257 = new byte[257];
         rawMixed.AsSpan(0, 257).CopyTo(_utf8ValidMixed257);
-        if (Rune.DecodeLastFromUtf8(_utf8ValidMixed257, out _, out int trailingIncomplete) == OperationStatus.NeedMoreData)
+        if (Rune.DecodeLastFromUtf8(_utf8ValidMixed257, out _, out var trailingIncomplete) == OperationStatus.NeedMoreData)
         {
             _utf8ValidMixed257.AsSpan(257 - trailingIncomplete).Fill((byte)'A');
         }
 
         _utf8MalformedLate257 = (byte[])_utf8ValidMixed257.Clone();
-        if (Rune.DecodeLastFromUtf8(_utf8MalformedLate257.AsSpan(0, 254), out _, out int preMalformedIncomplete) == OperationStatus.NeedMoreData)
+        if (Rune.DecodeLastFromUtf8(_utf8MalformedLate257.AsSpan(0, 254), out _, out var preMalformedIncomplete) == OperationStatus.NeedMoreData)
         {
             _utf8MalformedLate257.AsSpan(254 - preMalformedIncomplete, preMalformedIncomplete).Fill((byte)'A');
         }
@@ -204,8 +204,8 @@ public class StringViewExtensionsBenchmarks
     public int Utf8_Trim_Batch64_Heterogeneous()
     {
         var batch = _utf8TrimBatch64;
-        int total = 0;
-        for (int i = 0; i < batch.Length; i++)
+        var total = 0;
+        for (var i = 0; i < batch.Length; i++)
         {
             total += ReadOnlyUtf8StringView.FromUtf8Span(batch[i]).Trim().Length;
         }
@@ -217,8 +217,8 @@ public class StringViewExtensionsBenchmarks
     public int Baseline_SpanChar_Trim_Batch64_Heterogeneous()
     {
         var batch = _utf16TrimBatch64;
-        int total = 0;
-        for (int i = 0; i < batch.Length; i++)
+        var total = 0;
+        for (var i = 0; i < batch.Length; i++)
         {
             total += batch[i].AsSpan().Trim().Length;
         }
@@ -305,7 +305,7 @@ public class StringViewExtensionsBenchmarks
     public int Utf8_SplitAny_MultiDelimiters_TrimAndRemoveEmpty()
     {
         Span<Range> ranges = stackalloc Range[16];
-        int count = ReadOnlyUtf8StringView.FromUtf8Span(_utf8MultiDelimCsv)
+        var count = ReadOnlyUtf8StringView.FromUtf8Span(_utf8MultiDelimCsv)
             .SplitAny(ranges, ",;|"u8, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return count + ranges[count - 1].End.Value;
     }
@@ -315,8 +315,8 @@ public class StringViewExtensionsBenchmarks
     {
         Span<Range> ranges = stackalloc Range[4];
         var view = ReadOnlyUtf8StringView.FromUtf8Span(_utf8Csv12Tokens);
-        int count = view.Split(ranges, (byte)',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        Range remainder = ranges[count - 1];
+        var count = view.Split(ranges, (byte)',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var remainder = ranges[count - 1];
         return count + view[remainder].Length;
     }
 

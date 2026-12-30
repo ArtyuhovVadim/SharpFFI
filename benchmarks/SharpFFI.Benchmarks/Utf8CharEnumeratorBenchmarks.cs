@@ -22,13 +22,13 @@ public class Utf8CharEnumeratorBenchmarks
 
     private static byte[] BuildMalformedMixedUtf8(int length, Charset charset)
     {
-        string charsetText = TestData.GetString(length, charset);
+        var charsetText = TestData.GetString(length, charset);
         var buffer = new List<byte>(length * 3);
         Span<byte> runeScratch = stackalloc byte[4];
-        uint rng = 0xD1B54A35u ^ (uint)length ^ ((uint)charset << 16);
-        int charPos = 0;
+        var rng = 0xD1B54A35u ^ (uint)length ^ ((uint)charset << 16);
+        var charPos = 0;
 
-        for (int i = 0; i < length; i++)
+        for (var i = 0; i < length; i++)
         {
             rng ^= rng << 13;
             rng ^= rng >> 17;
@@ -38,11 +38,11 @@ public class Utf8CharEnumeratorBenchmarks
             {
                 case 0:
                     if (charPos < charsetText.Length &&
-                        Rune.DecodeFromUtf16(charsetText.AsSpan(charPos), out Rune charsetRune, out int charsConsumed) == OperationStatus.Done)
+                        Rune.DecodeFromUtf16(charsetText.AsSpan(charPos), out var charsetRune, out var charsConsumed) == OperationStatus.Done)
                     {
                         charPos += charsConsumed;
-                        int encodedLen = charsetRune.EncodeToUtf8(runeScratch);
-                        for (int b = 0; b < encodedLen; b++)
+                        var encodedLen = charsetRune.EncodeToUtf8(runeScratch);
+                        for (var b = 0; b < encodedLen; b++)
                         {
                             buffer.Add(runeScratch[b]);
                         }
@@ -51,6 +51,7 @@ public class Utf8CharEnumeratorBenchmarks
                     {
                         buffer.Add((byte)('a' + (i % 26)));
                     }
+
                     break;
 
                 case 1:
@@ -110,8 +111,8 @@ public class Utf8CharEnumeratorBenchmarks
     public int Foreach_Utf8StringView_RuneEnumerator()
     {
         var view = ReadOnlyUtf8StringView.FromUtf8Span(_utf8Bytes);
-        int sum = 0;
-        foreach (Rune r in view.EnumerateRunes())
+        var sum = 0;
+        foreach (var r in view.EnumerateRunes())
         {
             sum += r.Value;
         }
@@ -123,10 +124,10 @@ public class Utf8CharEnumeratorBenchmarks
     public int Baseline_RuneDecodeFromUtf8_Loop()
     {
         ReadOnlySpan<byte> remaining = _utf8Bytes;
-        int sum = 0;
+        var sum = 0;
         while (!remaining.IsEmpty)
         {
-            _ = Rune.DecodeFromUtf8(remaining, out Rune rune, out int bytesConsumed);
+            _ = Rune.DecodeFromUtf8(remaining, out var rune, out var bytesConsumed);
             sum += rune.Value;
             remaining = remaining[bytesConsumed..];
         }
@@ -138,8 +139,8 @@ public class Utf8CharEnumeratorBenchmarks
     public int Foreach_Utf8StringView_CharEnumerator()
     {
         var view = ReadOnlyUtf8StringView.FromUtf8Span(_utf8Bytes);
-        int sum = 0;
-        foreach (char c in view.EnumerateChars())
+        var sum = 0;
+        foreach (var c in view.EnumerateChars())
         {
             sum += c;
         }
@@ -152,11 +153,11 @@ public class Utf8CharEnumeratorBenchmarks
     {
         ReadOnlySpan<byte> remaining = _utf8Bytes;
         Span<char> scratch = stackalloc char[StackCharChunkSize];
-        int sum = 0;
+        var sum = 0;
         while (!remaining.IsEmpty)
         {
-            OperationStatus status = Utf8.ToUtf16(remaining, scratch, out int bytesRead, out int charsWritten, replaceInvalidSequences: true);
-            for (int i = 0; i < charsWritten; i++)
+            var status = Utf8.ToUtf16(remaining, scratch, out var bytesRead, out var charsWritten, replaceInvalidSequences: true);
+            for (var i = 0; i < charsWritten; i++)
             {
                 sum += scratch[i];
             }
@@ -176,8 +177,8 @@ public class Utf8CharEnumeratorBenchmarks
     public int Foreach_MalformedMixed_RuneEnumerator()
     {
         var view = ReadOnlyUtf8StringView.FromUtf8Span(_malformedUtf8Bytes);
-        int sum = 0;
-        foreach (Rune r in view.EnumerateRunes())
+        var sum = 0;
+        foreach (var r in view.EnumerateRunes())
         {
             sum += r.Value;
         }
@@ -189,8 +190,8 @@ public class Utf8CharEnumeratorBenchmarks
     public int Foreach_MalformedMixed_CharEnumerator()
     {
         var view = ReadOnlyUtf8StringView.FromUtf8Span(_malformedUtf8Bytes);
-        int sum = 0;
-        foreach (char c in view.EnumerateChars())
+        var sum = 0;
+        foreach (var c in view.EnumerateChars())
         {
             sum += c;
         }
@@ -202,8 +203,8 @@ public class Utf8CharEnumeratorBenchmarks
     public int Baseline_ToString_ThenForeachChar()
     {
         var view = ReadOnlyUtf8StringView.FromUtf8Span(_utf8Bytes);
-        int sum = 0;
-        foreach (char c in view.ToString())
+        var sum = 0;
+        foreach (var c in view.ToString())
         {
             sum += c;
         }
@@ -214,13 +215,13 @@ public class Utf8CharEnumeratorBenchmarks
     [Benchmark]
     public int Baseline_ArrayPool_EncodingGetChars()
     {
-        int maxChars = Encoding.UTF8.GetMaxCharCount(_utf8Bytes.Length);
-        char[] rented = ArrayPool<char>.Shared.Rent(maxChars);
+        var maxChars = Encoding.UTF8.GetMaxCharCount(_utf8Bytes.Length);
+        var rented = ArrayPool<char>.Shared.Rent(maxChars);
         try
         {
-            int charCount = Encoding.UTF8.GetChars(_utf8Bytes, 0, _utf8Bytes.Length, rented, 0);
-            int sum = 0;
-            for (int i = 0; i < charCount; i++)
+            var charCount = Encoding.UTF8.GetChars(_utf8Bytes, 0, _utf8Bytes.Length, rented, 0);
+            var sum = 0;
+            for (var i = 0; i < charCount; i++)
             {
                 sum += rented[i];
             }

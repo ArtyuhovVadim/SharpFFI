@@ -84,7 +84,7 @@ public unsafe class NativeCStringBenchmarks
     }
 
     [Benchmark]
-    public int NativeUtf8_FromUtf8CString_DoubleNullScan()
+    public int NativeUtf8_FromUtf8CString()
     {
         using var s = NativeUtf8CString.FromUtf8CString(_roUtf8MixedCString);
         return s.Length;

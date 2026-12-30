@@ -8,13 +8,13 @@ namespace SharpFFI.Benchmarks;
 [MemoryDiagnoser]
 public unsafe class HashingAndEqualityBenchmarks
 {
-    private const int BatchSize = 64;
-
     // Odd & boundary lengths avoiding power-of-two bias:
     // 13 (9..16B 2x ulong), 29 (17..32B 4x ulong), 33 (first byte of GetHashCodeLong with 31B overlap tail),
     // 95 (2 stripes + 31B tail), 257 (8 stripes + 1B tail; crosses 4x AVX-512 64B vectors + 1 trailing byte)
     [Params(13, 29, 33, 95, 257)]
     public int ByteLength;
+
+    private const int BatchSize = 64;
 
     private string _str = null!;
     private NativeUtf8CString _nativeUtf8 = null!;

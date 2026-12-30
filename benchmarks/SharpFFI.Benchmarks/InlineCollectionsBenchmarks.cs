@@ -7,8 +7,6 @@ namespace SharpFFI.Benchmarks;
 [MemoryDiagnoser]
 public class InlineCollectionsBenchmarks
 {
-    private readonly record struct MixedOp(byte Kind, byte ArgA, byte ArgB, int Value);
-
     private int _seed;
     private int[] _externalSlice13 = null!;
     private int[] _backingWithTailOverlap = null!;
@@ -19,6 +17,26 @@ public class InlineCollectionsBenchmarks
     private InlineList<int, InlineBuffer64<int>> _filledList53;
     private InlineList<int, InlineBuffer64<int>> _workList29;
     private MixedOp[] _opsScript64 = null!;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Touch<TBuffer>(ref InlineList<int, TBuffer> list)
+        where TBuffer : struct, IInlineBuffer<TBuffer, int> => list.IsEmpty ? 0 : list.Count + list[0];
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ConsumeSpan(ReadOnlySpan<int> span) => span.Length + span[0];
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ConsumeEmpty<TItem, TBuffer>(ref InlineList<TItem, TBuffer> list)
+        where TBuffer : struct, IInlineBuffer<TBuffer, TItem> => list.Count;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ReadEdgesByValue(InlineList<int, InlineBuffer64<int>> list) => list[0] + list[list.Count - 1];
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ReadEdgesByIn(in InlineList<int, InlineBuffer64<int>> list) => list[0] + list[list.Count - 1];
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ReadEdgesByView(InlineListView<int> view) => view[0] + view[view.Count - 1];
 
     [GlobalSetup]
     public void Setup()
@@ -69,10 +87,6 @@ public class InlineCollectionsBenchmarks
         }
     }
 
-    // =========================================================================
-    // 1. Initialization: .Empty (default zero-init) vs new(default) vs [SkipLocalsInit]
-    // =========================================================================
-
     [Benchmark]
     public int Init_EmptyDefault_Cap64()
     {
@@ -114,10 +128,6 @@ public class InlineCollectionsBenchmarks
         list.Append(_seed);
         return Touch(ref list);
     }
-
-    // =========================================================================
-    // 2. Append, Indexed Access & Iteration (Odd Count 53: SIMD + Scalar Tail)
-    // =========================================================================
 
     [Benchmark]
     [SkipLocalsInit]
@@ -241,10 +251,6 @@ public class InlineCollectionsBenchmarks
         return sum;
     }
 
-    // =========================================================================
-    // 3. Parameter Passing: By-Value (260B copy) vs By-In (readonly zero-copy) vs View
-    // =========================================================================
-
     [Benchmark]
     public int Pass_ByValue_Cap64() => ReadEdgesByValue(_filledList53);
 
@@ -253,10 +259,6 @@ public class InlineCollectionsBenchmarks
 
     [Benchmark]
     public int Pass_ByView_Cap64() => ReadEdgesByView(_filledList53.AsView());
-
-    // =========================================================================
-    // 4. Non-Power-of-Two Mutations: Insert Overlap Regimes, Remove, Clear & Mixed Batch
-    // =========================================================================
 
     [Benchmark]
     public int InsertMid_NoOverlap_Odd13_InlineList()
@@ -349,15 +351,24 @@ public class InlineCollectionsBenchmarks
             {
                 case 0:
                     if (list.TryAppend(op.Value))
+                    {
                         acc += list.Count;
+                    }
+
                     break;
                 case 1:
                     if (list.TryAppend(ext.Slice(op.ArgA, op.ArgB)))
+                    {
                         acc += list.Count;
+                    }
+
                     break;
                 case 2:
                     if (list.TryPeek(op.ArgA, out int peeked))
+                    {
                         acc += peeked;
+                    }
+
                     break;
                 case 3:
                     if (!list.IsFull)
@@ -366,6 +377,7 @@ public class InlineCollectionsBenchmarks
                         list.Insert(idx, op.Value);
                         acc += list[idx];
                     }
+
                     break;
                 case 4:
                     if (!list.IsEmpty)
@@ -373,10 +385,14 @@ public class InlineCollectionsBenchmarks
                         int idx = op.ArgA % list.Count;
                         acc += list.RemoveSwap(idx);
                     }
+
                     break;
                 default:
                     if (list.TryPop(out int popped))
+                    {
                         acc += popped;
+                    }
+
                     break;
             }
         }
@@ -401,15 +417,24 @@ public class InlineCollectionsBenchmarks
             {
                 case 0:
                     if (view.TryAppend(op.Value))
+                    {
                         acc += view.Count;
+                    }
+
                     break;
                 case 1:
                     if (view.TryAppend(ext.Slice(op.ArgA, op.ArgB)))
+                    {
                         acc += view.Count;
+                    }
+
                     break;
                 case 2:
                     if (view.TryPeek(op.ArgA, out int peeked))
+                    {
                         acc += peeked;
+                    }
+
                     break;
                 case 3:
                     if (!view.IsFull)
@@ -418,6 +443,7 @@ public class InlineCollectionsBenchmarks
                         view.Insert(idx, op.Value);
                         acc += view[idx];
                     }
+
                     break;
                 case 4:
                     if (!view.IsEmpty)
@@ -425,10 +451,14 @@ public class InlineCollectionsBenchmarks
                         int idx = op.ArgA % view.Count;
                         acc += view.RemoveSwap(idx);
                     }
+
                     break;
                 default:
                     if (view.TryPop(out int popped))
+                    {
                         acc += popped;
+                    }
+
                     break;
             }
         }
@@ -436,29 +466,5 @@ public class InlineCollectionsBenchmarks
         return acc + view.Count;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int Touch<TBuffer>(ref InlineList<int, TBuffer> list)
-        where TBuffer : struct, IInlineBuffer<TBuffer, int>
-        => list.IsEmpty ? 0 : list.Count + list[0];
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ConsumeSpan(ReadOnlySpan<int> span)
-        => span.Length + span[0];
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ConsumeEmpty<TItem, TBuffer>(ref InlineList<TItem, TBuffer> list)
-        where TBuffer : struct, IInlineBuffer<TBuffer, TItem>
-        => list.Count;
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ReadEdgesByValue(InlineList<int, InlineBuffer64<int>> list)
-        => list[0] + list[list.Count - 1];
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ReadEdgesByIn(in InlineList<int, InlineBuffer64<int>> list)
-        => list[0] + list[list.Count - 1];
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ReadEdgesByView(InlineListView<int> view)
-        => view[0] + view[view.Count - 1];
+    private readonly record struct MixedOp(byte Kind, byte ArgA, byte ArgB, int Value);
 }

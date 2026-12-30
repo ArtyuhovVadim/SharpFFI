@@ -80,6 +80,12 @@ public unsafe class InlineCStringBenchmarks
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static char ConsumeUtf16Str64(in BenchInlineUtf16Str64 value) => value.GetPinnableReference();
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool TryParseUtf8Span<T>(ReadOnlySpan<byte> utf8Text, out T result) where T : struct, IUtf8SpanParsable<T> => T.TryParse(utf8Text, null, out result);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool TryParseUtf16Span<T>(ReadOnlySpan<char> text, out T result) where T : struct, ISpanParsable<T> => T.TryParse(text, null, out result);
+
     [GlobalSetup]
     public void Setup()
     {
@@ -185,8 +191,8 @@ public unsafe class InlineCStringBenchmarks
         return Consume256(in s);
     }
 
-    [SkipLocalsInit]
     [Benchmark]
+    [SkipLocalsInit]
     public byte Utf8_256_FromString_Short12_Ascii_SkipLocalsInit()
     {
         var s = BenchInlineUtf8Str256.FromString(_str12Ascii);
@@ -222,14 +228,14 @@ public unsafe class InlineCStringBenchmarks
     }
 
     [Benchmark]
-    public byte Utf8_64_FromString_24Ascii_TwoPassCliff()
+    public byte Utf8_64_FromString_24Ascii_ScratchPath()
     {
         var s = BenchInlineUtf8Str64.FromString(_str24Ascii);
         return Consume64(in s);
     }
 
     [Benchmark]
-    public byte Utf8_64_FromString_24Cyrillic_TwoPass()
+    public byte Utf8_64_FromString_24Cyrillic_ScratchPath()
     {
         var s = BenchInlineUtf8Str64.FromString(_str24Cyrillic);
         return Consume64(in s);
@@ -271,14 +277,14 @@ public unsafe class InlineCStringBenchmarks
     }
 
     [Benchmark]
-    public byte Utf8_64_FromUtf8CString_29B_DoubleNullScan()
+    public byte Utf8_64_FromUtf8CString_29B()
     {
         var s = BenchInlineUtf8Str64.FromUtf8CString(_roUtf8CString29);
         return Consume64(in s);
     }
 
     [Benchmark]
-    public byte Utf8_64_FromUtf16CString_24Ascii_QuadPass()
+    public byte Utf8_64_FromUtf16CString_24Ascii()
     {
         var s = BenchInlineUtf8Str64.FromUtf16CString(_roUtf16CString24);
         return Consume64(in s);
@@ -292,11 +298,17 @@ public unsafe class InlineCStringBenchmarks
     }
 
     [Benchmark]
-    public char Utf16_64_FromUtf8Span_72BCyrillic_TwoPassCliff()
+    public char Utf16_64_FromUtf8Span_72BCyrillic_ScratchPath()
     {
         var s = BenchInlineUtf16Str64.FromUtf8Span(_utf8Bytes72Cyrillic);
         return ConsumeUtf16Str64(in s);
     }
+
+    [Benchmark]
+    public byte Utf8_64_TryParse_Utf8Span_29B() => TryParseUtf8Span<BenchInlineUtf8Str64>(_utf8Bytes29Odd, out var parsed) ? Consume64(in parsed) : (byte)0;
+
+    [Benchmark]
+    public byte Utf8_64_TryParse_Utf16Span_24Cyrillic() => TryParseUtf16Span<BenchInlineUtf8Str64>(_str24Cyrillic.AsSpan(), out var parsed) ? Consume64(in parsed) : (byte)0;
 
     [Benchmark]
     public int Utf8_64_Interpolated_TryWrite_Fits()

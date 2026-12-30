@@ -113,6 +113,24 @@ public unsafe class BuffersAndArenaBenchmarks
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ConsumeWin32Argv(PtrSpan<ReadOnlyUtf16CString> argv)
+    {
+        Ptr<ReadOnlyUtf16CString> table = argv.Pointer;
+        int count = (int)argv.Length;
+        int acc = table[count].IsNull ? 1 : 0;
+        for (int i = 0; i < count; i++)
+        {
+            ReadOnlyUtf16CString entry = table[i];
+            if (!entry.IsNull)
+            {
+                acc += *entry.Pointer.Value;
+            }
+        }
+
+        return acc;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static int ConsumeRawArgv(nint* argv, int count)
     {
         int acc = argv[count] == 0 ? 1 : 0;
@@ -493,6 +511,16 @@ public unsafe class BuffersAndArenaBenchmarks
         using var arena = new ScopedArena(scratch);
         PtrSpan<ReadOnlyUtf8CString> argv = arena.AllocUtf8Strings(_posixArgv16, nullTerminatedArray: true);
         return ConsumePosixArgv(argv);
+    }
+
+    [Benchmark]
+    [SkipLocalsInit]
+    public int ScopedArena_AllocUtf16Strings_Win32Argv16_Stack1024()
+    {
+        Span<byte> scratch = stackalloc byte[1024];
+        using var arena = new ScopedArena(scratch);
+        PtrSpan<ReadOnlyUtf16CString> argv = arena.AllocUtf16Strings(_posixArgv16, nullTerminatedArray: true);
+        return ConsumeWin32Argv(argv);
     }
 
     [Benchmark]

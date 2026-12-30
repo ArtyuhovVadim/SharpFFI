@@ -34,6 +34,7 @@ public class GeneratedTypesAndHandlesBenchmarks
     private GenGenericBuffer64<byte> _filledGenByteBuf64;
     private GenGenericList64<byte> _filledGenByteList64;
     private byte[] _expectedUtf8Payload = null!;
+    private GenGenericBuffer64<char> _filledGenCharBuf64;
     private GenGenericList64<char> _filledGenCharList64;
     private char[] _expectedUtf16Payload = null!;
 
@@ -45,6 +46,50 @@ public class GeneratedTypesAndHandlesBenchmarks
     private uint[] _rawUIntsA = null!;
     private uint[] _rawUIntsB = null!;
     private byte[] _utf8Dest = null!;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ConsumeGenBuffer(in GenGenericBuffer64<int> buf) => buf[0] + buf[28] + buf[63];
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ConsumeGenList(ref GenGenericList64<int> list) => list.Count + list[0] + list[28];
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ConsumePrimList(ref InlineList<int, InlineBuffer64<int>> list) => list.Count + list[0] + list[28];
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ConsumeGenStringList(ref GenGenericList64<string> list) => list.Count;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumViaBufferInterface<TBuffer>(in TBuffer buffer, int activeLength)
+        where TBuffer : struct, IInlineBuffer<TBuffer, int>
+    {
+        int sum = 0;
+        foreach (int item in TBuffer.AsReadOnlySpan(in buffer, activeLength))
+        {
+            sum += item;
+        }
+
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumViaListInterfaceByIn<TList>(in TList list)
+        where TList : struct, IInlineList<TList, int>
+    {
+        int sum = 0;
+        foreach (int item in TList.AsReadOnlySpan(in list))
+        {
+            sum += item;
+        }
+
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ReadCountViaListInterfaceByIn<TList>(in TList list) where TList : struct, IInlineList<TList, int> => TList.GetCount(in list);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ReadCountViaListInterfaceByRef<TList>(ref TList list) where TList : struct, IInlineList<TList, int> => TList.GetCount(in list);
 
     [GlobalSetup]
     public void Setup()
@@ -84,6 +129,9 @@ public class GeneratedTypesAndHandlesBenchmarks
         _expectedUtf8Payload = "VkQueueFamily_07"u8.ToArray();
         _filledGenByteList64 = GenGenericList64<byte>.FromSpan(_expectedUtf8Payload);
 
+        ReadOnlySpan<char> utf16Sample = "Direct3D12_Device\0\0";
+        _filledGenCharBuf64 = GenGenericBuffer64<char>.FromSpan(utf16Sample);
+
         _expectedUtf16Payload = "Direct3D12_Adapter_0".ToCharArray();
         _filledGenCharList64 = GenGenericList64<char>.FromSpan(_expectedUtf16Payload);
 
@@ -115,10 +163,6 @@ public class GeneratedTypesAndHandlesBenchmarks
             _uintHandlesB[i] = new GenUInt32Handle(ub);
         }
     }
-
-    // =========================================================================
-    // 1. Generated [InlineBuffer] vs [InlineList] Partial Init (Odd 29) & SkipLocalsInit
-    // =========================================================================
 
     [Benchmark]
     public int GenBuffer64_FromSpan_Odd29_Int32()
@@ -159,10 +203,6 @@ public class GeneratedTypesAndHandlesBenchmarks
         list.Clear();
         return edgeLen + ConsumeGenStringList(ref list);
     }
-
-    // =========================================================================
-    // 2. Generated [InlineList(64)] vs Runtime InlineList<int, InlineBuffer64<int>>
-    // =========================================================================
 
     [Benchmark]
     [SkipLocalsInit]
@@ -213,29 +253,17 @@ public class GeneratedTypesAndHandlesBenchmarks
         return res;
     }
 
-    // =========================================================================
-    // 3. Generic Dispatch: IInlineBuffer & IInlineList (static abstract in/ref)
-    // =========================================================================
+    [Benchmark]
+    public int GenericDispatch_IInlineBuffer_Sum53_ByIn() => SumViaBufferInterface(in _filledGenIntBuf64, 53);
 
     [Benchmark]
-    public int GenericDispatch_IInlineBuffer_Sum53_ByIn()
-        => SumViaBufferInterface(in _filledGenIntBuf64, 53);
+    public int GenericDispatch_IInlineList_Sum53_ByIn() => SumViaListInterfaceByIn(in _filledGenIntList53);
 
     [Benchmark]
-    public int GenericDispatch_IInlineList_Sum53_ByIn()
-        => SumViaListInterfaceByIn(in _filledGenIntList53);
+    public int GenericDispatch_IInlineList_ReadCount_ByIn_ZeroCopy() => ReadCountViaListInterfaceByIn(in _filledGenIntList53);
 
     [Benchmark]
-    public int GenericDispatch_IInlineList_ReadCount_ByIn_ZeroCopy()
-        => ReadCountViaListInterfaceByIn(in _filledGenIntList53);
-
-    [Benchmark]
-    public int GenericDispatch_IInlineList_ReadCount_ByRef_ZeroCopy()
-        => ReadCountViaListInterfaceByRef(ref _filledGenIntList53);
-
-    // =========================================================================
-    // 4. UTF-8 & UTF-16 View Projections on Generated [InlineList] & [InlineBuffer]
-    // =========================================================================
+    public int GenericDispatch_IInlineList_ReadCount_ByRef_ZeroCopy() => ReadCountViaListInterfaceByRef(ref _filledGenIntList53);
 
     [Benchmark]
     public bool ViewProj_GenByteList64_ReadOnlyUtf8Equals()
@@ -252,16 +280,10 @@ public class GeneratedTypesAndHandlesBenchmarks
     }
 
     [Benchmark]
-    public int ViewProj_GenByteBuffer64_ReadOnlyUtf8NullScan()
-    {
-        ReadOnlyUtf8StringView view = _filledGenByteBuf64.AsReadOnlyUtf8View();
-        int len = ReadOnlyUtf8StringView.GetNullTerminatedLength(view.Span);
-        return view.Slice(0, len).Length;
-    }
+    public int ViewProj_GenByteBuffer64_AsNullTerminatedUtf8View() => _filledGenByteBuf64.AsNullTerminatedUtf8View().Length;
 
-    // =========================================================================
-    // 5. Source-Generated [Handle] & [Handle<uint>]: Operators, CompareTo & TryFormat
-    // =========================================================================
+    [Benchmark]
+    public int ViewProj_GenCharBuffer64_AsNullTerminatedUtf16View() => _filledGenCharBuf64.AsNullTerminatedUtf16View().Length;
 
     [Benchmark]
     public int Handle_TruthinessAndEquality_Batch64()
@@ -274,11 +296,19 @@ public class GeneratedTypesAndHandlesBenchmarks
             GenNativeHandle ha = a[i];
             GenNativeHandle hb = b[i];
             if (ha)
+            {
                 acc++;
+            }
+
             if (!hb)
+            {
                 acc += 2;
+            }
+
             if (ha == hb)
+            {
                 acc += 4;
+            }
         }
 
         return acc;
@@ -293,7 +323,9 @@ public class GeneratedTypesAndHandlesBenchmarks
         for (int i = 0; i < a.Length; i++)
         {
             if (a[i] < b[i])
+            {
                 count++;
+            }
         }
 
         return count;
@@ -308,7 +340,9 @@ public class GeneratedTypesAndHandlesBenchmarks
         for (int i = 0; i < a.Length; i++)
         {
             if (a[i] < b[i])
+            {
                 count++;
+            }
         }
 
         return count;
@@ -355,56 +389,4 @@ public class GeneratedTypesAndHandlesBenchmarks
 
         return written;
     }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ConsumeGenBuffer(in GenGenericBuffer64<int> buf)
-        => buf[0] + buf[28] + buf[63];
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ConsumeGenList(ref GenGenericList64<int> list)
-        => list.Count + list[0] + list[28];
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ConsumePrimList(ref InlineList<int, InlineBuffer64<int>> list)
-        => list.Count + list[0] + list[28];
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ConsumeGenStringList(ref GenGenericList64<string> list)
-        => list.Count;
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int SumViaBufferInterface<TBuffer>(in TBuffer buffer, int activeLength)
-        where TBuffer : struct, IInlineBuffer<TBuffer, int>
-    {
-        int sum = 0;
-        foreach (int item in TBuffer.AsReadOnlySpan(in buffer, activeLength))
-        {
-            sum += item;
-        }
-
-        return sum;
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int SumViaListInterfaceByIn<TList>(in TList list)
-        where TList : struct, IInlineList<TList, int>
-    {
-        int sum = 0;
-        foreach (int item in TList.AsReadOnlySpan(in list))
-        {
-            sum += item;
-        }
-
-        return sum;
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ReadCountViaListInterfaceByIn<TList>(in TList list)
-        where TList : struct, IInlineList<TList, int>
-        => TList.GetCount(in list);
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ReadCountViaListInterfaceByRef<TList>(ref TList list)
-        where TList : struct, IInlineList<TList, int>
-        => TList.GetCount(in list);
 }

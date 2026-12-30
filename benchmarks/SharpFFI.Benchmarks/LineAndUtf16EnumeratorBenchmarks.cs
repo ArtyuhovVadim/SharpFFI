@@ -59,11 +59,12 @@ public class LineAndUtf16EnumeratorBenchmarks
         var line63 = TestData.GetString(63, Charset.Ascii);
         var line64 = TestData.GetString(64, Charset.Ascii);
         var sbCrLfBoundary = new StringBuilder();
-        for (int i = 0; i < 8; i++)
+        for (var i = 0; i < 8; i++)
         {
             sbCrLfBoundary.Append(line63).Append("\r\n");
             sbCrLfBoundary.Append(line64).Append("\r\n");
         }
+
         _utf8CrLfAtByte63Boundary = Encoding.UTF8.GetBytes(sbCrLfBoundary.ToString());
 
         // 7. U+2028 (E2 80 A8) & U+2029 (E2 80 A9) & U+0085 (C2 85) straddling exact byte 63..65 boundary,
@@ -71,7 +72,7 @@ public class LineAndUtf16EnumeratorBenchmarks
         var baseTypoBytes = Encoding.UTF8.GetBytes("«Quote» — “Price €99” ©2026\u00A0Status=");
         var exact63Prefix = new byte[63];
         baseTypoBytes.CopyTo(exact63Prefix, 0);
-        for (int i = baseTypoBytes.Length; i < 63; i++)
+        for (var i = baseTypoBytes.Length; i < 63; i++)
         {
             exact63Prefix[i] = (byte)('a' + (i % 26));
         }
@@ -79,30 +80,33 @@ public class LineAndUtf16EnumeratorBenchmarks
         var prefix63Str = Encoding.UTF8.GetString(exact63Prefix); // Guaranteed exact 63 UTF-8 bytes
         var sbLsBoundary = new StringBuilder();
         string[] unicodeBreaks = ["\u2028", "\u2029", "\u0085", "\u2028"];
-        for (int i = 0; i < 16; i++)
+        for (var i = 0; i < 16; i++)
         {
             sbLsBoundary.Append(prefix63Str).Append(unicodeBreaks[i & 3]);
         }
+
         _utf8LsE2AtByte63Boundary = Encoding.UTF8.GetBytes(sbLsBoundary.ToString());
 
         // 8. Long ~160 B lines rich in non-newline 0xC2 and 0xE2 lead bytes (exercises Vector512 unicodeLead lookahead)
-        const string latin1Chunk = "«Item\u00A0#01»\u00A0©2026\u00A0SharpFFI®\u00A0Temp=25°\u00A0±2%\u00A0";
-        const string typoE2Chunk = "“SharpFFI” — ‘UTF-8’ • Price: €199 → Ready… ";
-        var latin1Line160 = latin1Chunk + latin1Chunk + latin1Chunk;
-        var typoE2Line160 = typoE2Chunk + typoE2Chunk + "“End—€1”";
+        const string Latin1Chunk = "«Item\u00A0#01»\u00A0©2026\u00A0SharpFFI®\u00A0Temp=25°\u00A0±2%\u00A0";
+        const string TypoE2Chunk = "“SharpFFI” — ‘UTF-8’ • Price: €199 → Ready… ";
+        var latin1Line160 = Latin1Chunk + Latin1Chunk + Latin1Chunk;
+        var typoE2Line160 = TypoE2Chunk + TypoE2Chunk + "“End—€1”";
 
         var sbLatin1Long = new StringBuilder();
         var sbTypoE2Long = new StringBuilder();
-        for (int i = 0; i < 16; i++)
+        for (var i = 0; i < 16; i++)
         {
             if (i > 0)
             {
                 sbLatin1Long.Append('\n');
                 sbTypoE2Long.Append('\n');
             }
+
             sbLatin1Long.Append(latin1Line160);
             sbTypoE2Long.Append(typoE2Line160);
         }
+
         _utf8Latin1C2Long160B = Encoding.UTF8.GetBytes(sbLatin1Long.ToString());
         _strTypographyE2Long160B = sbTypoE2Long.ToString();
         _utf8TypographyE2Long160B = Encoding.UTF8.GetBytes(_strTypographyE2Long160B);
@@ -111,23 +115,25 @@ public class LineAndUtf16EnumeratorBenchmarks
         int[] mixedLengths = [0, 5, 13, 29, 37, 63, 64, 65, 95, 173, 11, 0, 48, 129, 19, 77];
         string[] allNewLines = ["\n", "\r\n", "\r", "\f", "\u0085", "\u2028", "\u2029"];
         var sbMixedDoc = new StringBuilder();
-        for (int i = 0; i < 32; i++)
+        for (var i = 0; i < 32; i++)
         {
-            int len = mixedLengths[i & 15];
-            Charset cs = (i & 3) switch
+            var len = mixedLengths[i & 15];
+            var cs = (i & 3) switch
             {
                 0 => Charset.Ascii,
                 1 => Charset.Cyrillic,
                 2 => Charset.MixedUnicode,
-                _ => Charset.Ascii,
+                _ => Charset.Ascii
             };
             if (len > 0)
             {
                 sbMixedDoc.Append(i % 5 == 0 ? "«€—»" : string.Empty);
                 sbMixedDoc.Append(TestData.GetString(len, cs));
             }
+
             sbMixedDoc.Append(allNewLines[i % allNewLines.Length]);
         }
+
         _strMixedRealisticDoc = sbMixedDoc.ToString();
         _utf8MixedRealisticDoc = Encoding.UTF8.GetBytes(_strMixedRealisticDoc);
 
@@ -136,15 +142,15 @@ public class LineAndUtf16EnumeratorBenchmarks
         _utf16Emoji257 = TestData.GetString(257, Charset.EmojiHeavy).ToCharArray();
 
         _utf16MixedUnpredictable257 = new char[257];
-        uint rng = 0xC0FFEE11u;
-        int pos = 0;
+        var rng = 0xC0FFEE11u;
+        var pos = 0;
         while (pos < _utf16MixedUnpredictable257.Length)
         {
             rng ^= rng << 13;
             rng ^= rng >> 17;
             rng ^= rng << 5;
 
-            uint mode = rng & 3;
+            var mode = rng & 3u;
             if (mode == 0)
             {
                 _utf16MixedUnpredictable257[pos++] = (char)('a' + (rng % 26));
@@ -167,249 +173,267 @@ public class LineAndUtf16EnumeratorBenchmarks
         }
     }
 
-    // --- Utf8LineEnumerator: Scalar / Vector256 / Vector512 / 63..65 Boundaries / Heterogeneous ---
-
     [Benchmark]
     public int Utf8LineEnumerator_TinyBuffer_15B_ScalarOnly()
     {
-        int total = 0;
+        var total = 0;
         foreach (var line in ReadOnlyUtf8StringView.FromUtf8Span(_utf8Tiny15BScalar).EnumerateLines())
         {
             total += line.Length;
         }
+
         return total;
     }
 
     [Benchmark]
     public int Utf8LineEnumerator_ShortLines_11B()
     {
-        int total = 0;
+        var total = 0;
         foreach (var line in ReadOnlyUtf8StringView.FromUtf8Span(_utf8Short11B).EnumerateLines())
         {
             total += line.Length;
         }
+
         return total;
     }
 
     [Benchmark]
     public int Baseline_SpanChar_EnumerateLines_ShortLines_11B()
     {
-        int total = 0;
+        var total = 0;
         foreach (var line in _strShort11B.AsSpan().EnumerateLines())
         {
             total += line.Length;
         }
+
         return total;
     }
 
     [Benchmark]
     public int Utf8LineEnumerator_MediumBuffer_45B_Vector256Only()
     {
-        int total = 0;
+        var total = 0;
         foreach (var line in ReadOnlyUtf8StringView.FromUtf8Span(_utf8Medium45BVec256).EnumerateLines())
         {
             total += line.Length;
         }
+
         return total;
     }
 
     [Benchmark]
     public int Utf8LineEnumerator_MediumLines_40B()
     {
-        int total = 0;
+        var total = 0;
         foreach (var line in ReadOnlyUtf8StringView.FromUtf8Span(_utf8Medium40BLines).EnumerateLines())
         {
             total += line.Length;
         }
+
         return total;
     }
 
     [Benchmark]
     public int Utf8LineEnumerator_LongLines_160B_Vector512()
     {
-        int total = 0;
+        var total = 0;
         foreach (var line in ReadOnlyUtf8StringView.FromUtf8Span(_utf8Long160B).EnumerateLines())
         {
             total += line.Length;
         }
+
         return total;
     }
 
     [Benchmark]
     public int Baseline_SpanChar_EnumerateLines_LongLines_160B()
     {
-        int total = 0;
+        var total = 0;
         foreach (var line in _strLong160B.AsSpan().EnumerateLines())
         {
             total += line.Length;
         }
+
         return total;
     }
 
     [Benchmark]
     public int Utf8LineEnumerator_CrLf_AtByte63_Vector512Boundary()
     {
-        int total = 0;
+        var total = 0;
         foreach (var line in ReadOnlyUtf8StringView.FromUtf8Span(_utf8CrLfAtByte63Boundary).EnumerateLines())
         {
             total += line.Length;
         }
+
         return total;
     }
 
     [Benchmark]
     public int Utf8LineEnumerator_LS_0xE2_AtByte63_Vector512Boundary()
     {
-        int total = 0;
+        var total = 0;
         foreach (var line in ReadOnlyUtf8StringView.FromUtf8Span(_utf8LsE2AtByte63Boundary).EnumerateLines())
         {
             total += line.Length;
         }
+
         return total;
     }
 
     [Benchmark]
     public int Utf8LineEnumerator_Latin1_0xC2_FalsePositives_Long160B()
     {
-        int total = 0;
+        var total = 0;
         foreach (var line in ReadOnlyUtf8StringView.FromUtf8Span(_utf8Latin1C2Long160B).EnumerateLines())
         {
             total += line.Length;
         }
+
         return total;
     }
 
     [Benchmark]
     public int Utf8LineEnumerator_Typography_0xE2_FalsePositives_Long160B()
     {
-        int total = 0;
+        var total = 0;
         foreach (var line in ReadOnlyUtf8StringView.FromUtf8Span(_utf8TypographyE2Long160B).EnumerateLines())
         {
             total += line.Length;
         }
+
         return total;
     }
 
     [Benchmark]
     public int Baseline_SpanChar_EnumerateLines_Typography_Long160B()
     {
-        int total = 0;
+        var total = 0;
         foreach (var line in _strTypographyE2Long160B.AsSpan().EnumerateLines())
         {
             total += line.Length;
         }
+
         return total;
     }
 
     [Benchmark]
     public int Utf8LineEnumerator_MixedRealisticDoc_AllNewLines()
     {
-        int total = 0;
+        var total = 0;
         foreach (var line in ReadOnlyUtf8StringView.FromUtf8Span(_utf8MixedRealisticDoc).EnumerateLines())
         {
             total += line.Length;
         }
+
         return total;
     }
 
     [Benchmark]
     public int Baseline_SpanChar_EnumerateLines_MixedRealisticDoc()
     {
-        int total = 0;
+        var total = 0;
         foreach (var line in _strMixedRealisticDoc.AsSpan().EnumerateLines())
         {
             total += line.Length;
         }
+
         return total;
     }
-
-    // --- Utf16RuneEnumerator & Utf16CharEnumerator: 257 Chars & Unpredictable Surrogate Branching ---
 
     [Benchmark]
     public int Utf16RuneEnumerator_Ascii_257()
     {
-        int sum = 0;
-        foreach (Rune r in ReadOnlyUtf16StringView.FromUtf16Span(_utf16Ascii257).EnumerateRunes())
+        var sum = 0;
+        foreach (var r in ReadOnlyUtf16StringView.FromUtf16Span(_utf16Ascii257).EnumerateRunes())
         {
             sum += r.Value;
         }
+
         return sum;
     }
 
     [Benchmark]
     public int Baseline_SpanChar_EnumerateRunes_Ascii_257()
     {
-        int sum = 0;
-        foreach (Rune r in ((ReadOnlySpan<char>)_utf16Ascii257).EnumerateRunes())
+        var sum = 0;
+        foreach (var r in ((ReadOnlySpan<char>)_utf16Ascii257).EnumerateRunes())
         {
             sum += r.Value;
         }
+
         return sum;
     }
 
     [Benchmark]
     public int Utf16RuneEnumerator_Emoji_257()
     {
-        int sum = 0;
-        foreach (Rune r in ReadOnlyUtf16StringView.FromUtf16Span(_utf16Emoji257).EnumerateRunes())
+        var sum = 0;
+        foreach (var r in ReadOnlyUtf16StringView.FromUtf16Span(_utf16Emoji257).EnumerateRunes())
         {
             sum += r.Value;
         }
+
         return sum;
     }
 
     [Benchmark]
     public int Baseline_SpanChar_EnumerateRunes_Emoji_257()
     {
-        int sum = 0;
-        foreach (Rune r in ((ReadOnlySpan<char>)_utf16Emoji257).EnumerateRunes())
+        var sum = 0;
+        foreach (var r in ((ReadOnlySpan<char>)_utf16Emoji257).EnumerateRunes())
         {
             sum += r.Value;
         }
+
         return sum;
     }
 
     [Benchmark]
     public int Utf16RuneEnumerator_MixedUnpredictable_257()
     {
-        int sum = 0;
-        foreach (Rune r in ReadOnlyUtf16StringView.FromUtf16Span(_utf16MixedUnpredictable257).EnumerateRunes())
+        var sum = 0;
+        foreach (var r in ReadOnlyUtf16StringView.FromUtf16Span(_utf16MixedUnpredictable257).EnumerateRunes())
         {
             sum += r.Value;
         }
+
         return sum;
     }
 
     [Benchmark]
     public int Baseline_SpanChar_EnumerateRunes_MixedUnpredictable_257()
     {
-        int sum = 0;
-        foreach (Rune r in ((ReadOnlySpan<char>)_utf16MixedUnpredictable257).EnumerateRunes())
+        var sum = 0;
+        foreach (var r in ((ReadOnlySpan<char>)_utf16MixedUnpredictable257).EnumerateRunes())
         {
             sum += r.Value;
         }
+
         return sum;
     }
 
     [Benchmark]
     public int Utf16CharEnumerator_Ascii_257()
     {
-        int sum = 0;
-        foreach (char c in ReadOnlyUtf16StringView.FromUtf16Span(_utf16Ascii257).EnumerateChars())
+        var sum = 0;
+        foreach (var c in ReadOnlyUtf16StringView.FromUtf16Span(_utf16Ascii257).EnumerateChars())
         {
             sum += c;
         }
+
         return sum;
     }
 
     [Benchmark]
     public int Baseline_SpanChar_Foreach_Ascii_257()
     {
-        int sum = 0;
-        foreach (char c in (ReadOnlySpan<char>)_utf16Ascii257)
+        var sum = 0;
+        foreach (var c in (ReadOnlySpan<char>)_utf16Ascii257)
         {
             sum += c;
         }
+
         return sum;
     }
 }

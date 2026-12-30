@@ -61,7 +61,7 @@ public unsafe class Utf8StringBenchmarks
         _halfStr129 = str257[..129];
         _halfStr128 = str257[129..];
 
-        char[] embeddedNullChars257 = str257.ToCharArray();
+        var embeddedNullChars257 = str257.ToCharArray();
         embeddedNullChars257[EmbeddedNullOffset] = '\0';
         _str257EmbeddedNullAt250 = new string(embeddedNullChars257);
 
@@ -99,14 +99,14 @@ public unsafe class Utf8StringBenchmarks
         _eqLeftBatch64 = new Utf8String[BatchSize];
         _eqRightBatch64 = new Utf8String[BatchSize];
 
-        uint rng = 0x9E3779B9u;
-        for (int i = 0; i < BatchSize; i++)
+        var rng = 0x9E3779B9u;
+        for (var i = 0; i < BatchSize; i++)
         {
             rng ^= rng << 13;
             rng ^= rng >> 17;
             rng ^= rng << 5;
 
-            int len = AwkwardLengths[(int)(rng % (uint)AwkwardLengths.Length)];
+            var len = AwkwardLengths[(int)(rng % (uint)AwkwardLengths.Length)];
             if (len == 0)
             {
                 _hashBatch64[i] = (i & 1) == 0 ? default : Utf8String.Empty;
@@ -241,8 +241,8 @@ public unsafe class Utf8StringBenchmarks
     {
         var left = _eqLeftBatch64;
         var right = _eqRightBatch64;
-        int matches = 0;
-        for (int i = 0; i < left.Length; i++)
+        var matches = 0;
+        for (var i = 0; i < left.Length; i++)
         {
             if (left[i].Equals(right[i]))
             {
@@ -273,8 +273,8 @@ public unsafe class Utf8StringBenchmarks
     public int GetHashCode_Batch64_Heterogeneous()
     {
         var batch = _hashBatch64;
-        int acc = 0;
-        for (int i = 0; i < batch.Length; i++)
+        var acc = 0;
+        for (var i = 0; i < batch.Length; i++)
         {
             acc ^= batch[i].GetHashCode();
         }

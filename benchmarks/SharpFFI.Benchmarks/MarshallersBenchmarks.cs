@@ -11,7 +11,7 @@ using SharpUtf8StringMarshaller = SharpFFI.Primitives.Utf8.Utf8StringMarshaller;
 namespace SharpFFI.Benchmarks;
 
 [MemoryDiagnoser]
-public unsafe class MarshallersBenchmarks
+public class MarshallersBenchmarks
 {
     private const int BatchSize = 64;
 
@@ -26,13 +26,13 @@ public unsafe class MarshallersBenchmarks
     private byte[] _utf8Bytes95 = null!;
     private byte[] _utf8Bytes257 = null!;
 
-    private byte* _nativeUtf8Ptr16;
-    private byte* _nativeUtf8Ptr257;
-    private byte* _nativeUtf8Mismatch0Ptr257;
-    private byte* _nativeUtf8MismatchLastPtr257;
-    private byte* _unalignedBlock1;
-    private byte* _unalignedBlock2;
-    private char* _nativeUtf16Ptr16;
+    private unsafe byte* _nativeUtf8Ptr16;
+    private unsafe byte* _nativeUtf8Ptr257;
+    private unsafe byte* _nativeUtf8Mismatch0Ptr257;
+    private unsafe byte* _nativeUtf8MismatchLastPtr257;
+    private unsafe byte* _unalignedBlock1;
+    private unsafe byte* _unalignedBlock2;
+    private unsafe char* _nativeUtf16Ptr16;
 
     private Utf8CString _utf8CString16;
     private ReadOnlyUtf8CString _roUtf8CString16;
@@ -50,8 +50,17 @@ public unsafe class MarshallersBenchmarks
 
     private string[] _scopedMixedRegimesBatch64 = null!;
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static unsafe byte ConsumeUtf8(ReadOnlyPtr<byte> ptr) => *ptr.Value;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static unsafe char ConsumeUtf16(ReadOnlyPtr<char> ptr) => *ptr.Value;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static unsafe byte ReadFirstUnmanagedByte(scoped ref BclUtf8StringMarshaller.ManagedToUnmanagedIn marshaller) => ConsumeUtf8(marshaller.ToUnmanaged());
+
     [GlobalSetup]
-    public void Setup()
+    public unsafe void Setup()
     {
         _str16 = TestData.GetString(16, Charset.Ascii);
         _str95 = TestData.GetString(95, Charset.Ascii);
@@ -140,7 +149,7 @@ public unsafe class MarshallersBenchmarks
     }
 
     [GlobalCleanup]
-    public void Cleanup()
+    public unsafe void Cleanup()
     {
         NativeMemory.AlignedFree(_nativeUtf8Ptr16);
         _nativeUtf8Ptr16 = null;
@@ -176,16 +185,9 @@ public unsafe class MarshallersBenchmarks
         _nativeUtf16_16 = null!;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static byte ConsumeUtf8(ReadOnlyPtr<byte> ptr) => *ptr.Value;
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static char ConsumeUtf16(ReadOnlyPtr<char> ptr) => *ptr.Value;
-
-    // 1. SharpFFI Utf8StringMarshaller pinning fast-path (zero-copy, zero-alloc, O(1))
     [Benchmark]
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public byte SharpUtf8String_PinFastPath_16()
+    public unsafe byte SharpUtf8String_PinFastPath_16()
     {
         fixed (byte* ptr = &SharpUtf8StringMarshaller.GetPinnableReference(_u8Str16))
         {
@@ -195,7 +197,7 @@ public unsafe class MarshallersBenchmarks
 
     [Benchmark]
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public byte SharpUtf8String_PinFastPath_257()
+    public unsafe byte SharpUtf8String_PinFastPath_257()
     {
         fixed (byte* ptr = &SharpUtf8StringMarshaller.GetPinnableReference(_u8Str257))
         {
@@ -203,25 +205,22 @@ public unsafe class MarshallersBenchmarks
         }
     }
 
-    // 2. Input marshalling from UTF-16 string: BCL stateful ManagedToUnmanagedIn vs Utf8ScopedCString across 16, 95, 120-multibyte-overflow, 257, and mixed batch
-#pragma warning disable CS9080
     [Benchmark]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public byte BclUtf8StringMarshaller_In_16()
     {
         Span<byte> buffer = stackalloc byte[BclUtf8StringMarshaller.ManagedToUnmanagedIn.BufferSize];
-        BclUtf8StringMarshaller.ManagedToUnmanagedIn marshaller = new();
+        scoped BclUtf8StringMarshaller.ManagedToUnmanagedIn marshaller = new();
         try
         {
             marshaller.FromManaged(_str16, buffer);
-            return ConsumeUtf8(marshaller.ToUnmanaged());
+            return ReadFirstUnmanagedByte(ref marshaller);
         }
         finally
         {
             marshaller.Free();
         }
     }
-#pragma warning restore CS9080
 
     [Benchmark]
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -232,24 +231,22 @@ public unsafe class MarshallersBenchmarks
         return ConsumeUtf8(scoped.Pointer);
     }
 
-#pragma warning disable CS9080
     [Benchmark]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public byte BclUtf8StringMarshaller_In_95()
     {
         Span<byte> buffer = stackalloc byte[BclUtf8StringMarshaller.ManagedToUnmanagedIn.BufferSize];
-        BclUtf8StringMarshaller.ManagedToUnmanagedIn marshaller = new();
+        scoped BclUtf8StringMarshaller.ManagedToUnmanagedIn marshaller = new();
         try
         {
             marshaller.FromManaged(_str95, buffer);
-            return ConsumeUtf8(marshaller.ToUnmanaged());
+            return ReadFirstUnmanagedByte(ref marshaller);
         }
         finally
         {
             marshaller.Free();
         }
     }
-#pragma warning restore CS9080
 
     [Benchmark]
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -260,24 +257,22 @@ public unsafe class MarshallersBenchmarks
         return ConsumeUtf8(scoped.Pointer);
     }
 
-#pragma warning disable CS9080
     [Benchmark]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public byte BclUtf8StringMarshaller_In_120Multibyte_Overflow()
     {
         Span<byte> buffer = stackalloc byte[BclUtf8StringMarshaller.ManagedToUnmanagedIn.BufferSize];
-        BclUtf8StringMarshaller.ManagedToUnmanagedIn marshaller = new();
+        scoped BclUtf8StringMarshaller.ManagedToUnmanagedIn marshaller = new();
         try
         {
             marshaller.FromManaged(_str120MultibyteOverflow, buffer);
-            return ConsumeUtf8(marshaller.ToUnmanaged());
+            return ReadFirstUnmanagedByte(ref marshaller);
         }
         finally
         {
             marshaller.Free();
         }
     }
-#pragma warning restore CS9080
 
     [Benchmark]
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -288,24 +283,22 @@ public unsafe class MarshallersBenchmarks
         return ConsumeUtf8(scoped.Pointer);
     }
 
-#pragma warning disable CS9080
     [Benchmark]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public byte BclUtf8StringMarshaller_In_257_HeapFallback()
     {
         Span<byte> buffer = stackalloc byte[BclUtf8StringMarshaller.ManagedToUnmanagedIn.BufferSize];
-        BclUtf8StringMarshaller.ManagedToUnmanagedIn marshaller = new();
+        scoped BclUtf8StringMarshaller.ManagedToUnmanagedIn marshaller = new();
         try
         {
             marshaller.FromManaged(_str257, buffer);
-            return ConsumeUtf8(marshaller.ToUnmanaged());
+            return ReadFirstUnmanagedByte(ref marshaller);
         }
         finally
         {
             marshaller.Free();
         }
     }
-#pragma warning restore CS9080
 
     [Benchmark]
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -332,9 +325,8 @@ public unsafe class MarshallersBenchmarks
         return acc;
     }
 
-    // 3. SharpFFI Utf8StringMarshaller non-pinnable ElementIn & ReadOnlyUtf8CString -> Utf8String vs BCL
     [Benchmark]
-    public byte SharpUtf8String_NonPinnable_AllocFree_257()
+    public unsafe byte SharpUtf8String_NonPinnable_AllocFree_257()
     {
         byte* ptr = SharpUtf8StringMarshaller.ElementIn.ConvertToUnmanaged(_u8Str257);
         try
@@ -348,26 +340,20 @@ public unsafe class MarshallersBenchmarks
     }
 
     [Benchmark]
-    public Utf8String SharpUtf8String_FromReturnedCString_16()
-        => ReadOnlyUtf8CString.FromPointer(_nativeUtf8Ptr16).ToUtf8String();
+    public unsafe Utf8String SharpUtf8String_FromReturnedCString_16() => ReadOnlyUtf8CString.FromPointer(_nativeUtf8Ptr16).ToUtf8String();
 
     [Benchmark]
-    public string? BclUtf8StringMarshaller_ConvertToManaged_16()
-        => BclUtf8StringMarshaller.ConvertToManaged(_nativeUtf8Ptr16);
+    public unsafe string? BclUtf8StringMarshaller_ConvertToManaged_16() => BclUtf8StringMarshaller.ConvertToManaged(_nativeUtf8Ptr16);
 
     [Benchmark]
-    public Utf8String SharpUtf8String_FromReturnedCString_257()
-        => ReadOnlyUtf8CString.FromPointer(_nativeUtf8Ptr257).ToUtf8String();
+    public unsafe Utf8String SharpUtf8String_FromReturnedCString_257() => ReadOnlyUtf8CString.FromPointer(_nativeUtf8Ptr257).ToUtf8String();
 
     [Benchmark]
-    public string? BclUtf8StringMarshaller_ConvertToManaged_257()
-        => BclUtf8StringMarshaller.ConvertToManaged(_nativeUtf8Ptr257);
-
-    // 4. Stateful/ElementIn Native*CString marshallers
+    public unsafe string? BclUtf8StringMarshaller_ConvertToManaged_257() => BclUtf8StringMarshaller.ConvertToManaged(_nativeUtf8Ptr257);
 
     [Benchmark]
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public byte NativeUtf8CStringMarshaller_In_16()
+    public unsafe byte NativeUtf8CStringMarshaller_In_16()
     {
         NativeUtf8CStringMarshaller.ManagedToUnmanagedIn marshaller = default;
         try
@@ -383,12 +369,11 @@ public unsafe class MarshallersBenchmarks
 
     [Benchmark]
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public byte NativeUtf8CStringMarshaller_ElementIn_16()
-        => ConsumeUtf8(NativeUtf8CStringMarshaller.ElementIn.ConvertToUnmanaged(_native16B));
+    public unsafe byte NativeUtf8CStringMarshaller_ElementIn_16() => ConsumeUtf8(NativeUtf8CStringMarshaller.ElementIn.ConvertToUnmanaged(_native16B));
 
     [Benchmark]
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public char NativeUtf16CStringMarshaller_In_16()
+    public unsafe char NativeUtf16CStringMarshaller_In_16()
     {
         NativeUtf16CStringMarshaller.ManagedToUnmanagedIn marshaller = default;
         try
@@ -402,7 +387,6 @@ public unsafe class MarshallersBenchmarks
         }
     }
 
-    // 5. Boundary cross-comparisons: GetHashCode 16B / 17B / 33B regimes, UTF-8 -> UTF-16 Scoped, and CString Equals [0] vs [N-1] vs Unaligned
     [Benchmark]
     public int NativeUtf8_GetHashCode_16B_FastPath() => _native16B.GetHashCode();
 
@@ -422,14 +406,11 @@ public unsafe class MarshallersBenchmarks
     }
 
     [Benchmark]
-    public bool ReadOnlyUtf8CString_Equals_FirstByteMismatch_257()
-        => _roUtf8CString257.Equals(_roUtf8CString257Mismatch0);
+    public bool ReadOnlyUtf8CString_Equals_FirstByteMismatch_257() => _roUtf8CString257.Equals(_roUtf8CString257Mismatch0);
 
     [Benchmark]
-    public bool ReadOnlyUtf8CString_Equals_LastByteMismatch_257()
-        => _roUtf8CString257.Equals(_roUtf8CString257MismatchLast);
+    public bool ReadOnlyUtf8CString_Equals_LastByteMismatch_257() => _roUtf8CString257.Equals(_roUtf8CString257MismatchLast);
 
     [Benchmark]
-    public bool ReadOnlyUtf8CString_Equals_UnalignedPtrPlus1_LastByteMismatch_257()
-        => _roUtf8UnalignedPlus1_257.Equals(_roUtf8UnalignedPlus3_257MismatchLast);
+    public bool ReadOnlyUtf8CString_Equals_UnalignedPtrPlus1_LastByteMismatch_257() => _roUtf8UnalignedPlus1_257.Equals(_roUtf8UnalignedPlus3_257MismatchLast);
 }

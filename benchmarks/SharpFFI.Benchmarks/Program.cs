@@ -15,15 +15,18 @@ public static class Program
 {
     public static void Main(string[] args)
     {
-        bool isBalanced = false;
-        bool isDisasm = false;
-        bool isCompareNet10Net11 = false;
-        bool isNet10Only = false;
-        bool hasExplicitCliJob = false;
+        var isBalanced = false;
+        var isDisasm = false;
+        var isCompareNet10Net11 = false;
+        var isNet10Only = false;
+        var isNet11Only = false;
+        Job? cliBaseJob = null;
+        var passthroughUnknownCliJob = false;
 
         var filteredArgsList = new List<string>(args.Length);
-        foreach (string arg in args)
+        for (var i = 0; i < args.Length; i++)
         {
+            var arg = args[i];
             if (arg.Equals("--balanced", StringComparison.OrdinalIgnoreCase))
             {
                 isBalanced = true;
@@ -40,21 +43,33 @@ public static class Program
             {
                 isNet10Only = true;
             }
+            else if (arg.Equals("--net11", StringComparison.OrdinalIgnoreCase))
+            {
+                isNet11Only = true;
+            }
+            else if ((arg.Equals("-j", StringComparison.OrdinalIgnoreCase) ||
+                      arg.Equals("--job", StringComparison.OrdinalIgnoreCase)) &&
+                     i + 1 < args.Length)
+            {
+                if (TryResolveCliJob(args[i + 1], out var resolvedJob))
+                {
+                    cliBaseJob = resolvedJob;
+                    i++;
+                }
+                else
+                {
+                    passthroughUnknownCliJob = true;
+                    filteredArgsList.Add(arg);
+                }
+            }
             else
             {
-                if (arg.Equals("-j", StringComparison.OrdinalIgnoreCase) ||
-                    arg.Equals("--job", StringComparison.OrdinalIgnoreCase))
-                {
-                    hasExplicitCliJob = true;
-                }
-
                 filteredArgsList.Add(arg);
             }
         }
 
         string[] filteredArgs = [.. filteredArgsList];
-        string? localNuGetCache = ResolveLocalNuGetCache();
-
+        var localNuGetCache = ResolveLocalNuGetCache();
         var config = ManualConfig.Create(DefaultConfig.Instance);
 
         EnsureDefaultDiagnosersAndExporters(config);
@@ -69,14 +84,9 @@ public static class Program
                 exportCombinedDisassemblyReport: true)));
         }
 
-        if (isCompareNet10Net11)
+        if (isCompareNet10Net11 || (isNet10Only && isNet11Only))
         {
-            var baseJob = isBalanced
-                ? CreateBalancedBaseJob()
-                : Job.Default
-                    .WithWarmupCount(4)
-                    .WithIterationCount(6)
-                    .WithIterationTime(TimeInterval.FromMilliseconds(250));
+            var baseJob = cliBaseJob ?? (isBalanced ? CreateBalancedBaseJob() : CreateCompareDefaultBaseJob());
 
             config.AddJob(ConfigureNetCoreJob(baseJob, "net10.0", ".NET 10.0", localNuGetCache)
                 .WithId(".NET 10.0")
@@ -85,49 +95,71 @@ public static class Program
             config.AddJob(ConfigureNetCoreJob(baseJob, "net11.0", ".NET 11.0", localNuGetCache)
                 .WithId(".NET 11.0"));
         }
-        else if (isBalanced)
+        else if (!passthroughUnknownCliJob)
         {
-            var baseJob = CreateBalancedBaseJob();
-            if (isNet10Only)
-            {
-                config.AddJob(ConfigureNetCoreJob(baseJob, "net10.0", ".NET 10.0", localNuGetCache)
-                    .WithId(".NET 10.0"));
-            }
-            else
-            {
-                config.AddJob(ConfigureNetCoreJob(baseJob, "net11.0", ".NET 11.0", localNuGetCache)
-                    .WithId(".NET 11.0"));
-            }
-        }
-        else if (isNet10Only)
-        {
-            config.AddJob(ConfigureNetCoreJob(Job.Default, "net10.0", ".NET 10.0", localNuGetCache)
-                .WithId(".NET 10.0"));
-        }
-        else if (!hasExplicitCliJob && localNuGetCache is not null)
-        {
-            (string tfm, string displayName) = Environment.Version.Major >= 11
-                ? ("net11.0", ".NET 11.0")
-                : ("net10.0", ".NET 10.0");
-
-            config.AddJob(ConfigureNetCoreJob(Job.Default, tfm, displayName, localNuGetCache)
+            var baseJob = cliBaseJob ?? (isBalanced ? CreateBalancedBaseJob() : Job.Default);
+            var (tfm, displayName) = ResolveSingleTargetFramework(isNet10Only, isNet11Only);
+            config.AddJob(ConfigureNetCoreJob(baseJob, tfm, displayName, localNuGetCache)
                 .WithId(displayName));
         }
 
         BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(filteredArgs, config);
     }
 
-    private static Job CreateBalancedBaseJob() =>
-        Job.Default
-            .WithWarmupCount(3)
-            .WithIterationCount(5)
-            .WithIterationTime(TimeInterval.FromMilliseconds(200));
+    private static bool TryResolveCliJob(string value, out Job job)
+    {
+        switch (value.ToLowerInvariant())
+        {
+            case "dry":
+                job = Job.Dry;
+                return true;
+            case "short":
+            case "shortrun":
+                job = Job.ShortRun;
+                return true;
+            case "medium":
+            case "mediumrun":
+                job = Job.MediumRun;
+                return true;
+            case "long":
+            case "longrun":
+                job = Job.LongRun;
+                return true;
+            case "verylong":
+            case "verylongrun":
+                job = Job.VeryLongRun;
+                return true;
+            case "default":
+                job = Job.Default;
+                return true;
+            default:
+                job = Job.Default;
+                return false;
+        }
+    }
+
+    private static (string Tfm, string DisplayName) ResolveSingleTargetFramework(bool isNet10Only, bool isNet11Only) =>
+        (isNet10Only, isNet11Only) switch
+        {
+            (true, _) => ("net10.0", ".NET 10.0"),
+            (_, true) => ("net11.0", ".NET 11.0"),
+            _ => Environment.Version.Major >= 11 ? ("net11.0", ".NET 11.0") : ("net10.0", ".NET 10.0")
+        };
+
+    private static Job CreateBalancedBaseJob() => Job.Default
+        .WithWarmupCount(3)
+        .WithIterationCount(5)
+        .WithIterationTime(TimeInterval.FromMilliseconds(200));
+
+    private static Job CreateCompareDefaultBaseJob() => Job.Default
+        .WithWarmupCount(4)
+        .WithIterationCount(6)
+        .WithIterationTime(TimeInterval.FromMilliseconds(250));
 
     private static Job ConfigureNetCoreJob(Job baseJob, string tfm, string displayName, string? localNuGetCache)
     {
-        // Note: BenchmarkDotNet 0.15.8 defines CoreRuntime up to Core10_0 (CoreRuntime.CreateForNewVersion sets
-        // RuntimeMoniker.NotRecognized). Using CoreRuntime.Core10_0 paired with CsProjCoreToolchain("net11.0")
-        // compiles and executes against the real .NET 11.0 runtime cleanly.
+        // BenchmarkDotNet 0.15.8 defines CoreRuntime up to Core10_0. Pairing CoreRuntime.Core10_0 with
+        // CsProjCoreToolchain("net11.0") compiles and executes against the real .NET 11.0 runtime cleanly.
         var settings = new NetCoreAppSettings(
             targetFrameworkMoniker: tfm,
             runtimeFrameworkVersion: null,
@@ -155,7 +187,7 @@ public static class Program
 
         var existingExporters = config.GetExporters().ToHashSet();
         IExporter[] requiredExporters = [MarkdownExporter.GitHub, CsvExporter.Default, HtmlExporter.Default];
-        foreach (IExporter exporter in requiredExporters)
+        foreach (var exporter in requiredExporters)
         {
             if (!existingExporters.Contains(exporter))
             {
@@ -166,20 +198,18 @@ public static class Program
 
     private static string? ResolveLocalNuGetCache()
     {
-        string? envPackages = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
+        var envPackages = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
         if (!string.IsNullOrWhiteSpace(envPackages) &&
             Directory.Exists(Path.Combine(envPackages, "benchmarkdotnet")))
         {
             return envPackages;
         }
 
-        string defaultPackages = Path.Combine(
+        var defaultPackages = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             ".nuget",
             "packages");
 
-        return Directory.Exists(Path.Combine(defaultPackages, "benchmarkdotnet"))
-            ? defaultPackages
-            : null;
+        return Directory.Exists(Path.Combine(defaultPackages, "benchmarkdotnet")) ? defaultPackages : null;
     }
 }

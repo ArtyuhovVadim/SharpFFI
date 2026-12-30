@@ -133,7 +133,7 @@ public unsafe class BooleanAndFormattingBenchmarks
             _charParseBatch64[i] = charTemplates[idx];
         }
 
-        // 22 UTF-8 bytes, 16 UTF-16 chars -> exposes double pass in Utf8FormatHelper when 16 <= dest.Length (18) < 22
+        // 22 UTF-8 bytes, 16 UTF-16 chars -> exercises single-pass Utf8.ToUtf16 decoding when 16 <= dest.Length (18) < 22 <= dest.Length * 3
         const string sample = "Sensor_Привет_42";
         _utf8Str = Utf8String.FromString(sample);
         _utf8RawBytes22 = Encoding.UTF8.GetBytes(sample);
@@ -159,13 +159,8 @@ public unsafe class BooleanAndFormattingBenchmarks
         }
     }
 
-    // =========================================================================
-    // 1. Bool8 & Bool32 Raw Memory Normalization & Unpredictable Batch ALU
-    // =========================================================================
-
     [Benchmark]
-    public byte Bool8_NormalizedValue_Single()
-        => (byte)Unsafe.As<byte, Bool8>(ref _rawByteDirty);
+    public byte Bool8_NormalizedValue_Single() => (byte)Unsafe.As<byte, Bool8>(ref _rawByteDirty);
 
     [Benchmark]
     public int Bool8_NormalizedValue_HeterogeneousBatch64()
@@ -210,36 +205,25 @@ public unsafe class BooleanAndFormattingBenchmarks
     }
 
     [Benchmark]
-    public int Bool32_CompareTo_Single()
-        => _b32Dirty.CompareTo(_b32False);
+    public int Bool32_CompareTo_Single() => _b32Dirty.CompareTo(_b32False);
 
     [Benchmark]
-    public int Baseline_ManagedBool_CompareTo_Single()
-        => _managedTrue.CompareTo(_managedFalse);
-
-    // =========================================================================
-    // 2. UTF-8 & UTF-16 Boolean Parsing (Clean vs 5B C-Null vs Unicode vs Shuffled Batch)
-    // =========================================================================
+    public int Baseline_ManagedBool_CompareTo_Single() => _managedTrue.CompareTo(_managedFalse);
 
     [Benchmark]
-    public byte Bool8_TryParse_Utf8_TrueClean()
-        => Bool8.TryParse((ReadOnlySpan<byte>)_utf8True, out var result) ? (byte)result : (byte)255;
+    public byte Bool8_TryParse_Utf8_TrueClean() => Bool8.TryParse((ReadOnlySpan<byte>)_utf8True, out var result) ? (byte)result : (byte)255;
 
     [Benchmark]
-    public byte Bool8_TryParse_Utf8_FalseClean()
-        => Bool8.TryParse((ReadOnlySpan<byte>)_utf8False, out var result) ? (byte)result : (byte)255;
+    public byte Bool8_TryParse_Utf8_FalseClean() => Bool8.TryParse((ReadOnlySpan<byte>)_utf8False, out var result) ? (byte)result : (byte)255;
 
     [Benchmark]
-    public byte Bool8_TryParse_Utf8_TrueNull5B()
-        => Bool8.TryParse((ReadOnlySpan<byte>)_utf8TrueNull5, out var result) ? (byte)result : (byte)255;
+    public byte Bool8_TryParse_Utf8_TrueNull5B() => Bool8.TryParse((ReadOnlySpan<byte>)_utf8TrueNull5, out var result) ? (byte)result : (byte)255;
 
     [Benchmark]
-    public byte Bool8_TryParse_Utf8_PaddedAndNull()
-        => Bool8.TryParse((ReadOnlySpan<byte>)_utf8PaddedNull, out var result) ? (byte)result : (byte)255;
+    public byte Bool8_TryParse_Utf8_PaddedAndNull() => Bool8.TryParse((ReadOnlySpan<byte>)_utf8PaddedNull, out var result) ? (byte)result : (byte)255;
 
     [Benchmark]
-    public byte Bool8_TryParse_Utf8_UnicodeWhitespace()
-        => Bool8.TryParse((ReadOnlySpan<byte>)_utf8UnicodeWs, out var result) ? (byte)result : (byte)255;
+    public byte Bool8_TryParse_Utf8_UnicodeWhitespace() => Bool8.TryParse((ReadOnlySpan<byte>)_utf8UnicodeWs, out var result) ? (byte)result : (byte)255;
 
     [Benchmark]
     public int Bool8_TryParse_Utf8_HeterogeneousBatch64()
@@ -274,12 +258,7 @@ public unsafe class BooleanAndFormattingBenchmarks
     }
 
     [Benchmark]
-    public bool Baseline_Utf8Parser_TryParse_FalseClean()
-        => Utf8Parser.TryParse(_utf8False, out bool value, out _) && !value;
-
-    // =========================================================================
-    // 3. Formatting: Shuffled Batch, Tight Non-ASCII Buffer & DestinationTooSmall Retry
-    // =========================================================================
+    public bool Baseline_Utf8Parser_TryParse_FalseClean() => Utf8Parser.TryParse(_utf8False, out bool value, out _) && !value;
 
     [Benchmark]
     public int Bool8_TryFormat_Utf8_False_Single()
@@ -341,7 +320,7 @@ public unsafe class BooleanAndFormattingBenchmarks
     [Benchmark]
     public int Format_StringView_TryFormatChars_Tight18()
     {
-        // 22 UTF-8 bytes -> 16 UTF-16 chars into 18-char buffer: utf8Source.Length > dest.Length triggers extra GetCharCount pass
+        // 22 UTF-8 bytes -> 16 UTF-16 chars into 18-char buffer: single-pass Utf8.ToUtf16 decoding when 16 <= dest.Length (18) < 22 <= dest.Length * 3
         var view = ReadOnlyUtf8StringView.FromUtf8Span(_utf8RawBytes22);
         _ = view.TryFormat(_charDestTight18.AsSpan(), out int written);
         return written;
@@ -362,16 +341,8 @@ public unsafe class BooleanAndFormattingBenchmarks
     }
 
     [Benchmark]
-    public int Format_StringInterp_ISpanFormattable()
-    {
-        string formatted = $"[{_utf8Str}:{_b8True}:{_roCString}]";
-        return formatted.Length;
-    }
+    public int Format_StringInterp_ISpanFormattable() => $"[{_utf8Str}:{_b8True}:{_roCString}]".Length;
 
     [Benchmark]
-    public int Baseline_StringInterp_WithToString()
-    {
-        string formatted = $"[{_utf8Str.ToString()}:{_b8True.ToString()}:{_roCString.ToString()}]";
-        return formatted.Length;
-    }
+    public int Baseline_StringInterp_WithToString() => $"[{_utf8Str.ToString()}:{_b8True.ToString()}:{_roCString.ToString()}]".Length;
 }

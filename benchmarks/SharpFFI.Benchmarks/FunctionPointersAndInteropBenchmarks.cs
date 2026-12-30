@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -291,12 +292,12 @@ public unsafe class FunctionPointersAndInteropBenchmarks
     private long _longOffset;
     private nuint _byteCount257;
 
-    private nint _ucrtLibraryHandle;
+    private nint _cRuntimeHandle;
     private delegate* unmanaged[Cdecl]<int, int, int, int> _rawScalarFn;
 
     private BenchScalarMathFn _scalarFn;
-    private BenchNativeLeafCdeclFn _ucrtAbsNormalFn;
-    private BenchNativeLeafSuppressGcFn _ucrtAbsSuppressGcFn;
+    private BenchNativeLeafCdeclFn _cRuntimeAbsNormalFn;
+    private BenchNativeLeafSuppressGcFn _cRuntimeAbsSuppressGcFn;
     private GenTransformFn<int> _genTransformIntFn;
     private GenTransformFn<long> _genTransformLongFn;
     private BenchStruct64InRefOutFn _struct64Fn;
@@ -395,10 +396,10 @@ public unsafe class FunctionPointersAndInteropBenchmarks
         _scalarFn = BenchScalarMathCallback.Instance;
         _rawScalarFn = _scalarFn.Pointer;
 
-        _ucrtLibraryHandle = NativeLibrary.Load("ucrtbase");
-        Ptr absPtr = Ptr.FromPointer(NativeLibrary.GetExport(_ucrtLibraryHandle, "abs"));
-        _ucrtAbsNormalFn = BenchNativeLeafCdeclFn.FromPointer(absPtr);
-        _ucrtAbsSuppressGcFn = BenchNativeLeafSuppressGcFn.FromPointer(absPtr);
+        _cRuntimeHandle = CRuntimeNative.LoadCRuntime();
+        Ptr absPtr = Ptr.FromPointer(NativeLibrary.GetExport(_cRuntimeHandle, "abs"));
+        _cRuntimeAbsNormalFn = BenchNativeLeafCdeclFn.FromPointer(absPtr);
+        _cRuntimeAbsSuppressGcFn = BenchNativeLeafSuppressGcFn.FromPointer(absPtr);
 
         _genTransformIntFn = BenchMonomorphizedTransformCallback.Instance;
         _genTransformLongFn = BenchMonomorphizedTransformCallback.Instance;
@@ -447,7 +448,11 @@ public unsafe class FunctionPointersAndInteropBenchmarks
         _roUtf8CString95 = _nativeUtf8Str95.AsCString();
         _roUtf8CString257 = _nativeUtf8Str257.AsCString();
 
-        _callbackContext = new BenchCallbackContext { Accumulator = 100, LastTagByte = 0 };
+        _callbackContext = new BenchCallbackContext
+        {
+            Accumulator = 100,
+            LastTagByte = 0
+        };
         _gcHandleContext = new GCHandle<BenchCallbackContext>(_callbackContext);
 
         _dispatchArena = NativeBuffer<byte>.Allocate(DispatchArenaBytes, clear: false, alignment: 64);
@@ -505,10 +510,10 @@ public unsafe class FunctionPointersAndInteropBenchmarks
         _nativeUtf8Str257?.Dispose();
         _nativeUtf8Str257 = null!;
 
-        if (_ucrtLibraryHandle != 0)
+        if (_cRuntimeHandle != 0)
         {
-            NativeLibrary.Free(_ucrtLibraryHandle);
-            _ucrtLibraryHandle = 0;
+            NativeLibrary.Free(_cRuntimeHandle);
+            _cRuntimeHandle = 0;
         }
     }
 
@@ -522,10 +527,10 @@ public unsafe class FunctionPointersAndInteropBenchmarks
     public int FnPtr_Scalar_Cdecl_RawDelegatePtr_Baseline() => _rawScalarFn(_seed, _factor, _bias);
 
     [Benchmark]
-    public int FnPtr_NativeUcrtAbs_Cdecl_WithGCTransition() => _ucrtAbsNormalFn.InvokeUnchecked(_negativeSeed);
+    public int FnPtr_NativeAbs_Cdecl_WithGCTransition() => _cRuntimeAbsNormalFn.InvokeUnchecked(_negativeSeed);
 
     [Benchmark]
-    public int FnPtr_NativeUcrtAbs_Cdecl_SuppressGCTransition() => _ucrtAbsSuppressGcFn.InvokeUnchecked(_negativeSeed);
+    public int FnPtr_NativeAbs_Cdecl_SuppressGCTransition() => _cRuntimeAbsSuppressGcFn.InvokeUnchecked(_negativeSeed);
 
     [Benchmark]
     public int FnPtr_GenericMonomorphized_Int32() => _genTransformIntFn.Invoke(_seed, in _intScale, in _intOffset);
@@ -615,16 +620,16 @@ public unsafe class FunctionPointersAndInteropBenchmarks
     }
 
     [Benchmark]
-    public nuint PInvoke_StrLen_Utf8String_ZeroCopy_257B() => UcrtNative.StrLenUtf8String(_utf8Str257);
+    public nuint PInvoke_StrLen_Utf8String_ZeroCopy_257B() => CRuntimeNative.StrLenUtf8String(_utf8Str257);
 
     [Benchmark]
-    public nuint PInvoke_StrLen_ReadOnlyUtf8CString_Blittable_257B() => UcrtNative.StrLenReadOnlyCString(_roUtf8CString257);
+    public nuint PInvoke_StrLen_ReadOnlyUtf8CString_Blittable_257B() => CRuntimeNative.StrLenReadOnlyCString(_roUtf8CString257);
 
     [Benchmark]
-    public nuint PInvoke_StrLen_NativeUtf8CString_KeepAlive_257B() => UcrtNative.StrLenNativeUtf8CString(_nativeUtf8Str257);
+    public nuint PInvoke_StrLen_NativeUtf8CString_KeepAlive_257B() => CRuntimeNative.StrLenNativeUtf8CString(_nativeUtf8Str257);
 
     [Benchmark]
-    public nuint PInvoke_StrLen_InlineUtf8Str64_ByIn_53B() => UcrtNative.StrLenInlineUtf8Str64(in _inlineUtf8Str53);
+    public nuint PInvoke_StrLen_InlineUtf8Str64_ByIn_53B() => CRuntimeNative.StrLenInlineUtf8Str64(in _inlineUtf8Str53);
 
     [Benchmark]
     [SkipLocalsInit]
@@ -632,11 +637,11 @@ public unsafe class FunctionPointersAndInteropBenchmarks
     {
         Span<byte> buffer = stackalloc byte[256];
         using Utf8ScopedCString scoped = Utf8ScopedCString.FromString(_str95Mixed, buffer);
-        return UcrtNative.StrLenReadOnlyCString(scoped.AsCString());
+        return CRuntimeNative.StrLenReadOnlyCString(scoped.AsCString());
     }
 
     [Benchmark]
-    public nuint PInvoke_StrLen_BclStringUtf8_Odd95Mixed_Stack() => UcrtNative.StrLenBclUtf8(_str95Mixed);
+    public nuint PInvoke_StrLen_BclStringUtf8_Odd95Mixed_Stack() => CRuntimeNative.StrLenBclUtf8(_str95Mixed);
 
     [Benchmark]
     [SkipLocalsInit]
@@ -644,20 +649,20 @@ public unsafe class FunctionPointersAndInteropBenchmarks
     {
         Span<byte> buffer = stackalloc byte[256];
         using Utf8ScopedCString scoped = Utf8ScopedCString.FromString(_str257Mixed, buffer);
-        return UcrtNative.StrLenReadOnlyCString(scoped.AsCString());
+        return CRuntimeNative.StrLenReadOnlyCString(scoped.AsCString());
     }
 
     [Benchmark]
-    public nuint PInvoke_StrLen_BclStringUtf8_Odd257_Heap() => UcrtNative.StrLenBclUtf8(_str257Mixed);
+    public nuint PInvoke_StrLen_BclStringUtf8_Odd257_Heap() => CRuntimeNative.StrLenBclUtf8(_str257Mixed);
 
     [Benchmark]
-    public int PInvoke_MemCmp_NativeBuffer_LateDiff257B() => UcrtNative.MemCmpNativeBuffer(_nativeBuf257A, _nativeBuf257B, _byteCount257);
+    public int PInvoke_MemCmp_NativeBuffer_LateDiff257B() => CRuntimeNative.MemCmpNativeBuffer(_nativeBuf257A, _nativeBuf257B, _byteCount257);
 
     [Benchmark]
-    public int PInvoke_MemCmp_ReadOnlyPtr_LateDiff257B() => UcrtNative.MemCmpReadOnlyPtr(_roPtr257A, _roPtr257B, _byteCount257);
+    public int PInvoke_MemCmp_ReadOnlyPtr_LateDiff257B() => CRuntimeNative.MemCmpReadOnlyPtr(_roPtr257A, _roPtr257B, _byteCount257);
 
     [Benchmark]
-    public int PInvoke_MemCmp_BclReadOnlySpan_LateDiff257B() => UcrtNative.MemCmpBclReadOnlySpan(_memCmpBytes257A, _memCmpBytes257B, _byteCount257);
+    public int PInvoke_MemCmp_BclReadOnlySpan_LateDiff257B() => CRuntimeNative.MemCmpBclReadOnlySpan(_memCmpBytes257A, _memCmpBytes257B, _byteCount257);
 }
 
 internal static unsafe class BenchNativeTargets
@@ -683,29 +688,50 @@ internal static unsafe class BenchNativeTargets
     }
 }
 
-internal static partial class UcrtNative
+internal static partial class CRuntimeNative
 {
-    [LibraryImport("ucrtbase", EntryPoint = "strlen")]
+    private const string CLibName = "clib";
+
+    static CRuntimeNative() => NativeLibrary.SetDllImportResolver(typeof(CRuntimeNative).Assembly, ResolveCRuntime);
+
+    internal static nint LoadCRuntime()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return NativeLibrary.Load("ucrtbase");
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            return NativeLibrary.Load("libSystem.dylib");
+        }
+
+        return NativeLibrary.TryLoad("libc.so.6", out nint handle) ? handle : NativeLibrary.Load("c");
+    }
+
+    [LibraryImport(CLibName, EntryPoint = "strlen")]
     internal static partial nuint StrLenUtf8String(Utf8String str);
 
-    [LibraryImport("ucrtbase", EntryPoint = "strlen")]
+    [LibraryImport(CLibName, EntryPoint = "strlen")]
     internal static partial nuint StrLenReadOnlyCString(ReadOnlyUtf8CString str);
 
-    [LibraryImport("ucrtbase", EntryPoint = "strlen")]
+    [LibraryImport(CLibName, EntryPoint = "strlen")]
     internal static partial nuint StrLenNativeUtf8CString(NativeUtf8CString? str);
 
-    [LibraryImport("ucrtbase", EntryPoint = "strlen")]
+    [LibraryImport(CLibName, EntryPoint = "strlen")]
     internal static partial nuint StrLenInlineUtf8Str64(in BenchInlineUtf8Str64 str);
 
-    [LibraryImport("ucrtbase", EntryPoint = "strlen", StringMarshalling = StringMarshalling.Utf8)]
+    [LibraryImport(CLibName, EntryPoint = "strlen", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial nuint StrLenBclUtf8(string str);
 
-    [LibraryImport("ucrtbase", EntryPoint = "memcmp")]
+    [LibraryImport(CLibName, EntryPoint = "memcmp")]
     internal static partial int MemCmpNativeBuffer(NativeBuffer<byte>? left, NativeBuffer<byte>? right, nuint byteCount);
 
-    [LibraryImport("ucrtbase", EntryPoint = "memcmp")]
+    [LibraryImport(CLibName, EntryPoint = "memcmp")]
     internal static partial int MemCmpReadOnlyPtr(ReadOnlyPtr<byte> left, ReadOnlyPtr<byte> right, nuint byteCount);
 
-    [LibraryImport("ucrtbase", EntryPoint = "memcmp")]
+    [LibraryImport(CLibName, EntryPoint = "memcmp")]
     internal static partial int MemCmpBclReadOnlySpan(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right, nuint byteCount);
+
+    private static nint ResolveCRuntime(string libraryName, Assembly assembly, DllImportSearchPath? searchPath) => libraryName == CLibName ? LoadCRuntime() : 0;
 }

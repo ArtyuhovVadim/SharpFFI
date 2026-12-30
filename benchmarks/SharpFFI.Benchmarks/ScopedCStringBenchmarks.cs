@@ -27,6 +27,12 @@ public unsafe class ScopedCStringBenchmarks
     private ReadOnlyUtf8CString _roUtf8CString;
     private ReadOnlyUtf16CString _roUtf16CString;
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static byte ConsumeFirstByte(byte* ptr) => *ptr;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static char ConsumeFirstChar(char* ptr) => *ptr;
+
     [GlobalSetup]
     public void Setup()
     {
@@ -88,12 +94,13 @@ public unsafe class ScopedCStringBenchmarks
     }
 
     [Benchmark]
-    public int Baseline_Marshal_Utf8()
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public byte Baseline_Marshal_Utf8()
     {
         IntPtr ptr = Marshal.StringToCoTaskMemUTF8(_str);
         try
         {
-            return (int)ptr;
+            return ConsumeFirstByte((byte*)ptr);
         }
         finally
         {
@@ -108,6 +115,21 @@ public unsafe class ScopedCStringBenchmarks
         Span<char> buffer = stackalloc char[256];
         using var s = Utf16ScopedCString.FromString(_str, buffer);
         return s.Length;
+    }
+
+    [Benchmark]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public char Baseline_Marshal_Utf16()
+    {
+        IntPtr ptr = Marshal.StringToCoTaskMemUni(_str);
+        try
+        {
+            return ConsumeFirstChar((char*)ptr);
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(ptr);
+        }
     }
 
     [Benchmark]

@@ -40,7 +40,7 @@ public unsafe class PointersAndPtrSpanBenchmarks
     private byte* _unalignedUtf8Block95;
 
     private Ptr<byte> _ntByteAligned135;
-    private Ptr<byte> _ntByteUnalignedPlus1_135;
+    private Ptr<byte> _ntByteUnaligned135;
     private ReadOnlyPtr<char> _ntCharOdd135;
     private Ptr<int> _ntIntOdd135;
     private PtrSpan<int> _ptrSpan53;
@@ -49,7 +49,7 @@ public unsafe class PointersAndPtrSpanBenchmarks
     private ReadOnlyPtrSpan<int> _roPtrSpan257;
     private PtrSpan<int> _overlapPtrSpan270;
     private Ptr _formatPtr;
-    private Ptr<byte> _unalignedUtf8PtrPlus3_95;
+    private Ptr<byte> _unalignedUtf8Ptr95;
 
     private Ptr<int>[] _mutPtrBatch64 = null!;
     private ReadOnlyPtr<int>[] _roPtrBatch64 = null!;
@@ -183,7 +183,7 @@ public unsafe class PointersAndPtrSpanBenchmarks
         _ntByteUnalignedBlock = (byte*)NativeMemory.AlignedAlloc((nuint)(OddLen135 + 16), 64);
         ascii135.AsSpan().CopyTo(new Span<byte>(_ntByteUnalignedBlock + 1, OddLen135));
         _ntByteUnalignedBlock[1 + OddLen135] = 0;
-        _ntByteUnalignedPlus1_135 = Ptr<byte>.FromPointer(_ntByteUnalignedBlock + 1);
+        _ntByteUnaligned135 = Ptr<byte>.FromPointer(_ntByteUnalignedBlock + 1);
 
         string mixed135 = TestData.GetString(OddLen135, Charset.MixedUnicode);
         _ntCharBlock = (char*)NativeMemory.AlignedAlloc((nuint)((OddLen135 + 8) * sizeof(char)), 64);
@@ -224,13 +224,16 @@ public unsafe class PointersAndPtrSpanBenchmarks
         _formatPtr = Ptr.FromPointer(unchecked((nuint)0x7FFF_1234_ABCDUL));
         _utf8FormatDest = new byte[64];
 
-        byte[] mixedUtf8_95 = BuildExactMixedUtf8Bytes(OddLen95);
+        byte[] mixedUtf8Bytes95 = BuildExactMixedUtf8Bytes(OddLen95);
         _unalignedUtf8Block95 = (byte*)NativeMemory.AlignedAlloc((nuint)(OddLen95 + 16), 64);
-        mixedUtf8_95.AsSpan().CopyTo(new Span<byte>(_unalignedUtf8Block95 + 3, OddLen95));
+        mixedUtf8Bytes95.AsSpan().CopyTo(new Span<byte>(_unalignedUtf8Block95 + 3, OddLen95));
         _unalignedUtf8Block95[3 + OddLen95] = 0;
-        _unalignedUtf8PtrPlus3_95 = Ptr<byte>.FromPointer(_unalignedUtf8Block95 + 3);
+        _unalignedUtf8Ptr95 = Ptr<byte>.FromPointer(_unalignedUtf8Block95 + 3);
 
-        _callbackTarget = new CallbackState { Token = 0x1357_2468 };
+        _callbackTarget = new CallbackState
+        {
+            Token = 0x1357_2468
+        };
         _pinnedArray = new int[OddLen53];
         for (int i = 0; i < OddLen53; i++)
         {
@@ -559,7 +562,7 @@ public unsafe class PointersAndPtrSpanBenchmarks
     [Benchmark]
     public int AsNullTerminatedSpan_Byte_UnalignedPlus1_Odd135()
     {
-        Span<byte> span = _ntByteUnalignedPlus1_135.AsNullTerminatedSpan();
+        Span<byte> span = _ntByteUnaligned135.AsNullTerminatedSpan();
         return span.Length + span[^1];
     }
 
@@ -714,13 +717,13 @@ public unsafe class PointersAndPtrSpanBenchmarks
     public int PtrUtf8_AsUtf8View_UnalignedPlus3_Odd95()
     {
         int len = _len95;
-        Utf8StringView view = _unalignedUtf8PtrPlus3_95.AsUtf8View(len);
-        ReadOnlyUtf8StringView spanView = _unalignedUtf8PtrPlus3_95.AsPtrSpan(len).AsReadOnlyUtf8View();
+        Utf8StringView view = _unalignedUtf8Ptr95.AsUtf8View(len);
+        ReadOnlyUtf8StringView spanView = _unalignedUtf8Ptr95.AsPtrSpan(len).AsReadOnlyUtf8View();
         return (view.IsValidUtf8 ? 1 : 0) + view[0] + spanView[^1] + spanView.Length;
     }
 
     [Benchmark]
-    public string PtrUtf8_DecodeToString_UnalignedPlus3_Odd95() => _unalignedUtf8PtrPlus3_95.AsReadOnlyUtf8View(_len95).ToString();
+    public string PtrUtf8_DecodeToString_UnalignedPlus3_Odd95() => _unalignedUtf8Ptr95.AsReadOnlyUtf8View(_len95).ToString();
 
     private sealed class CallbackState
     {
